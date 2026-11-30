@@ -123,7 +123,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .avatar-circle { width: 52px; height: 52px; border-radius: 50%; background: #1a73e8; color: #fff; font-weight: 700; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; border: 2px solid #8ab4f8; transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
     .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
     .avatar-circle.large { width: 82px; height: 82px; font-size: 1.7rem; }
-    .video-tile .avatar-circle.large { width: clamp(72px, 34%, 150px); height: auto; aspect-ratio: 1 / 1; font-size: clamp(1.2rem, 2.8vw, 2.4rem); border-width: 2px; border-color: rgba(255,255,255,0.22); }
+    .video-tile .avatar-circle.large { width: clamp(56px, 30%, 140px); height: auto; aspect-ratio: 1 / 1; font-size: clamp(1rem, 2.5vw, 2.2rem); border-width: 2px; border-color: rgba(255,255,255,0.22); }
     .avatar-circle.small { width: 34px; height: 34px; font-size: 0.85rem; border-width: 1.5px; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
     .card { background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
@@ -191,10 +191,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #leave-btn.meet-hangup { background: #ea4335; color: #fff; width: 58px; height: 44px; border-radius: 999px; padding: 0; }
     #leave-btn.meet-hangup:hover { background: #d93025; }
 
-    .audio-switch { display: inline-flex; background: var(--bg-surface); border-radius: 999px; padding: 3px; gap: 2px; height: 44px; align-items: center; }
-    .audio-switch button { background: transparent; color: var(--text-muted); padding: 0 0.72rem; height: 38px; border-radius: 999px; font-size: 0.82rem; }
-    .audio-switch button.selected-mic { background: #1e8e3e; color: #fff; }
-    .audio-switch button.selected-speaker { background: #8ab4f8; color: #202124; }
+    /* Single Mic Button + Hidden Speaker-Only Option Popover */
+    .mic-menu-wrap { position: relative; display: inline-flex; align-items: center; }
+    .mic-popover { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 215px; z-index: 60; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); animation: popIn 0.14s ease-out; }
+    .mic-popover button { width: 100%; justify-content: flex-start; padding: 0.55rem 0.75rem; border-radius: 8px; background: transparent; color: var(--text-main); font-size: 0.84rem; }
+    .mic-popover button:hover { background: rgba(255, 255, 255, 0.08); }
+    :root[data-theme="light"] .mic-popover button:hover { background: rgba(0, 0, 0, 0.06); }
+    .mic-popover button.selected-mic { background: #1e8e3e; color: #fff; }
+    .mic-popover button.selected-speaker { background: #8ab4f8; color: #202124; }
 
     .meet-bar-right { display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem; }
     .meet-right-btn { position: relative; width: 42px; height: 42px; padding: 0; border-radius: 999px; background: transparent; color: var(--text-main); font-size: 1.12rem; }
@@ -236,14 +240,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .banner-card.denied { border-color: #ea4335; background: #3b1212; color: #f4f4f5; }
     .banner-card.waiting-req { border-color: #fbbc04; background: #2d2612; color: #f4f4f5; }
     .banner-text { font-size: 0.88rem; line-height: 1.4; display: flex; align-items: center; gap: 0.55rem; }
-    #screen-stage { background: #17181b; margin: 10px 16px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.6rem 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; max-height: 55dvh; position: relative; flex-shrink: 0; }
-    .screen-stage-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.4rem; flex-shrink: 0; }
-    #screen-stage-label { font-size: 0.84rem; color: var(--link-color); font-weight: 600; }
+
+    /* Screen Share Stage + Pinch-to-Zoom + Fullscreen Warning Popup */
+    #screen-stage { background: #17181b; margin: 10px 16px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.55rem 0.9rem; display: flex; flex-direction: column; align-items: center; justify-content: center; max-height: 56dvh; position: relative; flex-shrink: 0; }
+    .screen-stage-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; flex-shrink: 0; z-index: 2; }
+    #screen-stage-label { font-size: 0.84rem; color: var(--link-color); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #screen-fullscreen-btn { padding: 0.3rem 0.7rem; font-size: 0.8rem; flex-shrink: 0; border-radius: 999px; }
-    #screen-stage video { max-height: 45dvh; max-width: 100%; border-radius: 10px; background: #000; cursor: pointer; }
+    #screen-video-wrap { width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; background: #000; touch-action: none; position: relative; }
+    #screen-stage video { max-height: 46dvh; max-width: 100%; border-radius: 10px; background: #000; cursor: grab; transform-origin: center center; will-change: transform; user-select: none; -webkit-user-select: none; touch-action: none; }
+    #screen-stage video:active { cursor: grabbing; }
+    .screen-warning-popup { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 25; background: #2d2612; color: #fde68a; border: 1px solid #f59e0b; border-radius: 12px; padding: 0.6rem 0.95rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; max-width: min(94%, 460px); box-shadow: 0 10px 28px rgba(0,0,0,0.65); animation: popIn 0.2s ease-out; font-size: 0.86rem; }
     #screen-stage:fullscreen, #screen-stage:-webkit-full-screen { max-height: 100vh; width: 100vw; height: 100vh; margin: 0; border-radius: 0; padding: 0.45rem 0.75rem; background: #000; justify-content: flex-start; }
     #screen-stage:fullscreen .screen-stage-header, #screen-stage:-webkit-full-screen .screen-stage-header { margin-bottom: 0.35rem; }
-    #screen-stage:fullscreen video, #screen-stage:-webkit-full-screen video { flex: 1; min-height: 0; max-height: none; width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+    #screen-stage:fullscreen #screen-video-wrap, #screen-stage:-webkit-full-screen #screen-video-wrap { flex: 1; min-height: 0; width: 100%; height: 100%; border-radius: 0; }
+    #screen-stage:fullscreen video, #screen-stage:-webkit-full-screen video { max-height: none; width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+
     #whiteboard-stage { background: var(--bg-drawer); margin: 10px 16px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.55rem 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 0.45rem; max-height: 64dvh; flex-shrink: 0; position: relative; }
     .wb-toolbar { width: 100%; display: flex; align-items: center; gap: 0.4rem; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; flex-shrink: 0; }
     .wb-toolbar button { padding: 0.34rem 0.6rem; font-size: 0.78rem; white-space: nowrap; flex-shrink: 0; }
@@ -259,13 +270,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #whiteboard-stage:fullscreen .wb-canvas-wrap, #whiteboard-stage:-webkit-full-screen .wb-canvas-wrap { max-width: none; max-height: calc(100vh - 70px); height: calc(100vh - 70px); width: auto; }
 
     /* Google Meet Video Grid & Tiles */
-    #video-grid { flex: 1; padding: 14px 18px 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
-    #video-grid.mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-content: safe center; justify-items: center; }
-    #video-grid.mode-grid[data-cols="1"] { grid-template-columns: minmax(0, 920px); justify-content: center; }
-    #video-grid.mode-grid[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #video-grid.mode-grid[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    #video-grid.mode-grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    #video-grid.mode-grid .video-tile { width: min(100%, calc(var(--tile-max-h, 74dvh) * 16 / 9)); }
+    #video-grid { flex: 1; min-height: 0; padding: 14px 18px 64px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+    #video-grid.mode-grid { display: grid; grid-template-columns: repeat(var(--grid-cols, 2), minmax(0, var(--tile-w, 320px))); grid-auto-rows: var(--tile-h, auto); gap: 14px; align-content: safe center; justify-content: center; }
+    #video-grid.mode-grid .video-tile { width: 100%; height: 100%; aspect-ratio: auto; }
     #video-grid.mode-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; align-content: start; justify-items: center; }
     #video-grid.mode-compact .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
     #video-grid.mode-compact .ph-text { font-size: 0.72rem; }
@@ -283,8 +290,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .video-tile.speaking::after { content: ""; position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; z-index: 3; background-color: #1a73e8; box-shadow: 0 2px 6px rgba(0,0,0,0.45); background-repeat: no-repeat; background-position: center; background-size: 16px 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Crect x='4' y='9' width='3' height='6' rx='1.5'/%3E%3Crect x='10.5' y='5' width='3' height='14' rx='1.5'/%3E%3Crect x='17' y='8' width='3' height='8' rx='1.5'/%3E%3C/svg%3E"); }
     .video-tile.speaking .avatar-circle { transform: scale(1.04); border-color: #8ab4f8; }
     .video-tile video { position: relative; z-index: 0; width: 100%; height: 100%; object-fit: cover; background: #141517; }
-    .placeholder { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.75rem; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.85rem; background: var(--bg-surface); text-align: center; padding: 0.85rem; }
-    .label { position: absolute; bottom: 10px; left: 12px; background: rgba(0, 0, 0, 0.38); backdrop-filter: blur(4px); color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.82rem; font-weight: 500; z-index: 2; max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
+    .placeholder { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.7rem; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.84rem; background: var(--bg-surface); text-align: center; padding: 0.75rem; }
+    .label { position: absolute; bottom: 8px; left: 10px; background: rgba(0, 0, 0, 0.42); backdrop-filter: blur(4px); color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.8rem; font-weight: 500; z-index: 2; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
     .tile-actions { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; gap: 4px; align-items: center; }
     .pin-btn, .snap-btn { background: rgba(32, 33, 36, 0.72); color: #e8eaed; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; opacity: 0; transition: opacity 0.15s, background 0.15s; }
     .video-tile:hover .pin-btn, .video-tile:hover .snap-btn, .pin-btn.pinned { opacity: 1; }
@@ -376,24 +383,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #lobby-view { margin: 1rem auto; padding: 0 0.85rem; gap: 1rem; }
       .lobby-header h1 { font-size: 1.25rem; }
       .profile-setup { width: 100%; }
-      #call-view { padding-top: 40px; }
-      #controls-dock { display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom)); gap: 0.3rem; }
-      .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 40px; padding: 0 0.75rem; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: space-between; }
-      .call-title-inline { max-width: 42vw; font-size: 0.86rem; }
-      .primary-controls { flex: 1; justify-content: center; gap: 0.3rem; }
-      .audio-switch { height: 38px; }
-      .audio-switch button { height: 32px; padding: 0 0.45rem; font-size: 0.78rem; }
-      .meet-btn { height: 38px; min-width: 38px; padding: 0 0.55rem; font-size: 0.8rem; }
-      .meet-btn.icon-only { width: 38px; padding: 0; font-size: 0.98rem; }
-      #leave-btn.meet-hangup { width: 46px; height: 38px; }
-      .meet-bar-right { gap: 0.15rem; }
+      #call-view { padding-top: 42px; }
+      #controls-dock { display: flex; justify-content: center; align-items: center; padding: 0.45rem 0.55rem calc(0.5rem + env(safe-area-inset-bottom)); gap: 0.35rem; }
+      .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 42px; padding: 0 92px 0 10px; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: flex-start; gap: 0.4rem; }
+      .meet-bar-right { position: fixed; top: 2px; right: 6px; z-index: 33; gap: 0.15rem; }
       .meet-right-btn { width: 38px; height: 38px; font-size: 1rem; }
-      .secondary-controls { bottom: 62px; width: calc(100vw - 16px); }
+      .call-title-inline { max-width: 38vw; font-size: 0.86rem; }
+      .primary-controls { flex: 1; justify-content: center; gap: 0.4rem; }
+      .meet-btn { height: 40px; min-width: 40px; padding: 0 0.7rem; font-size: 0.82rem; }
+      .meet-btn.icon-only { width: 40px; padding: 0; font-size: 1.02rem; }
+      #leave-btn.meet-hangup { width: 52px; height: 40px; }
+      .secondary-controls { bottom: 64px; width: calc(100vw - 16px); }
       .secondary-controls button, .secondary-controls select { flex: 1 1 44%; font-size: 0.82rem; }
-      #video-grid { padding: 8px; }
-      #video-grid.mode-grid, #video-grid.mode-grid[data-cols="3"], #video-grid.mode-grid[data-cols="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
-      #video-grid.mode-grid[data-cols="1"] { grid-template-columns: 1fr; align-content: center; }
-      #video-grid.mode-grid .video-tile { width: 100%; }
+      #video-grid { padding: 8px 8px 56px; }
+      #video-grid.mode-grid { gap: 8px; align-content: start; }
       #video-grid.mode-compact { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 5px; }
       #video-grid.mode-speaker { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
       #video-grid.mode-speaker .video-tile.featured-tile { max-height: 36dvh; }
@@ -401,12 +404,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #video-grid.mode-sidebar .video-tile { grid-column: 2; }
       #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-height: 44dvh; }
       .pin-btn, .snap-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
-      .avatar-circle.large { width: 50px; height: 50px; font-size: 1.05rem; }
-      .video-tile .avatar-circle.large:has(img) { width: clamp(50px, 40%, 105px); height: auto; aspect-ratio: 1 / 1; }
-      .placeholder { font-size: 0.75rem; gap: 0.4rem; }
+      .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
+      .video-tile .avatar-circle.large:has(img) { width: clamp(48px, 38%, 96px); height: auto; aspect-ratio: 1 / 1; }
+      .placeholder { font-size: 0.74rem; gap: 0.4rem; }
       .label { font-size: 0.72rem; padding: 2px 6px; bottom: 5px; left: 6px; }
-      #screen-stage { max-height: 40dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
-      #screen-stage video { max-height: 31dvh; }
+      #screen-stage { max-height: 43dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
+      #screen-stage video { max-height: 34dvh; }
       #whiteboard-stage { max-height: 54dvh; margin: 6px 8px 0; padding: 0.45rem 0.55rem; }
       .wb-canvas-wrap { max-height: 36dvh; }
       #reaction-bar { bottom: 6px; padding: 4px 8px; gap: 2px; max-width: 96vw; overflow-x: auto; }
@@ -544,7 +547,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <div id="reaction-layer"></div>
         <div id="audio-container" style="position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
         <div id="mobile-view-bar"><button type="button" class="m-view-pill" data-mode="grid">📐 Grid</button><button type="button" class="m-view-pill" data-mode="speaker">🎤 Speaker</button><button type="button" class="m-view-pill" data-mode="sidebar">◫ Sidebar</button><button type="button" class="m-view-pill" data-mode="compact">🪪 Compact</button><span class="swipe-hint">⇄ Swipe</span></div>
-        <div id="screen-stage" class="hidden"><div class="screen-stage-header"><div id="screen-stage-label">Screen Share</div><button id="screen-fullscreen-btn" class="secondary hidden" type="button">⛶ Fullscreen</button></div><video id="screen-stage-video" autoplay playsinline muted title="Double-click for fullscreen"></video></div>
+        <div id="screen-stage" class="hidden">
+          <div class="screen-stage-header">
+            <div id="screen-stage-label">Screen Share</div>
+            <div class="row" style="gap:6px;flex-wrap:nowrap;">
+              <span id="screen-fs-timer" class="timer-pill hidden">⏱️ 00:00</span>
+              <button id="screen-zoom-reset-btn" class="secondary hidden" type="button" style="padding:0.28rem 0.6rem;font-size:0.78rem;border-radius:999px;" title="Reset Zoom">🔍 1.0x</button>
+              <button id="screen-fullscreen-btn" class="secondary hidden" type="button">⛶ Fullscreen</button>
+            </div>
+          </div>
+          <div id="screen-warning-popup" class="screen-warning-popup hidden"></div>
+          <div id="screen-video-wrap"><video id="screen-stage-video" autoplay playsinline muted title="Double-click for fullscreen"></video></div>
+        </div>
         <div id="whiteboard-stage" class="hidden">
           <div class="wb-toolbar">
             <button class="secondary wb-tool wb-tool-active" data-tool="pen">✏️ Pen</button><button class="secondary wb-tool" data-tool="highlighter">🖍️ Marker</button><button class="secondary wb-tool" data-tool="line">📏 Line</button><button class="secondary wb-tool" data-tool="rect">⬜ Rect</button><button class="secondary wb-tool" data-tool="circle">⭕ Circle</button><button class="secondary wb-tool" data-tool="text">🔤 Text</button><button class="secondary wb-tool" data-tool="eraser">🧹 Eraser</button>
@@ -578,13 +592,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="copy-call-link-btn" class="meet-right-btn" type="button" title="Copy Meeting Link" style="width:32px;height:32px;font-size:0.88rem;">🔗</button>
       </div>
       <div class="primary-controls">
-        <div class="audio-switch" title="Switch audio mode"><button id="use-mic-btn" type="button">🎤<span class="hide-sm"> Mic</span></button><button id="use-speaker-btn" type="button">🔊<span class="hide-sm"> Speaker</span></button></div>
+        <div id="mic-menu-wrap" class="mic-menu-wrap">
+          <button id="mic-main-btn" class="meet-btn" type="button" title="Microphone / Speaker Only Options">🎤 <span class="hide-sm">Mic</span> ▾</button>
+          <div id="mic-popover" class="mic-popover hidden">
+            <button id="use-mic-btn" type="button">🎤 Use Microphone</button>
+            <button id="use-speaker-btn" type="button">🔊 Speaker Only (Mic Off)</button>
+          </div>
+        </div>
         <button id="mute-speaker-btn" class="meet-btn icon-only" type="button" title="Mute or unmute incoming speaker audio">🔊</button>
         <button id="cam-btn" class="meet-btn icon-only" type="button" title="Toggle Camera">📷</button>
-        <button id="cc-btn" class="meet-btn icon-only" type="button" title="Live Captions">CC</button>
         <button id="toggle-reactions-btn" class="meet-btn icon-only meet-blue" type="button" title="Show / Hide Reactions">😊</button>
         <button id="screen-btn" class="meet-btn icon-only" type="button" title="Share Screen">🖥️</button>
-        <button id="mobile-more-btn" class="meet-btn icon-only" type="button" title="More Options (Cam FX, View, Quality, Whiteboard, Host)">⋮</button>
+        <button id="mobile-more-btn" class="meet-btn icon-only" type="button" title="More Options (CC, Cam FX, View, Quality, Whiteboard, Host)">⋮</button>
         <button id="leave-btn" class="meet-hangup" type="button" title="Leave Meeting"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></button>
       </div>
       <div class="meet-bar-right">
@@ -594,6 +613,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="wb-toggle-btn" class="meet-right-btn hide-sm" type="button" title="Whiteboard">🎨</button>
       </div>
       <div class="secondary-controls">
+        <button id="cc-btn" class="secondary" type="button">💬 CC: Off</button>
         <button id="cam-fx-btn" class="secondary" type="button" title="Change background (no green screen), styles &amp; camera effects">🎭 Cam FX</button>
         <select id="view-mode-select" title="Switch Meeting View"><option value="grid">📐 Grid View</option><option value="speaker">🎤 Speaker View</option><option value="sidebar">◫ Sidebar View</option><option value="compact">🪪 Compact View</option></select>
         <select id="quality-mode-select" title="Video Quality &amp; Smoothness"><option value="auto">🎥 Auto HD (Smooth)</option><option value="hd">🌟 Full HD (1080p Real-Time)</option><option value="saver">📶 Data Saver (360p)</option></select>
@@ -711,6 +731,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const wakeLockBtn = document.getElementById("wake-lock-btn");
     const pipBtn = document.getElementById("pip-btn");
     const viewSwipeToast = document.getElementById("view-swipe-toast");
+    const micMenuWrap = document.getElementById("mic-menu-wrap");
+    const micMainBtn = document.getElementById("mic-main-btn");
+    const micPopover = document.getElementById("mic-popover");
     const useMicBtn = document.getElementById("use-mic-btn");
     const useSpeakerBtn = document.getElementById("use-speaker-btn");
     const muteSpeakerBtn = document.getElementById("mute-speaker-btn");
@@ -731,6 +754,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const audioContainer = document.getElementById("audio-container");
     const screenStage = document.getElementById("screen-stage");
     const screenStageLabel = document.getElementById("screen-stage-label");
+    const screenFsTimer = document.getElementById("screen-fs-timer");
+    const screenZoomResetBtn = document.getElementById("screen-zoom-reset-btn");
+    const screenWarningPopup = document.getElementById("screen-warning-popup");
+    const screenVideoWrap = document.getElementById("screen-video-wrap");
     const screenStageVideo = document.getElementById("screen-stage-video");
     const screenFullscreenBtn = document.getElementById("screen-fullscreen-btn");
     const whiteboardStage = document.getElementById("whiteboard-stage");
@@ -799,7 +826,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let waitingCount = 0, currentHostId = null, tileOrder = ["local"], currentPage = 1, tileReactionTimers = {};
     const seenMsgIds = new Set();
 
-    let meetingEndsAtMs = null, serverTimeOffsetMs = 0, countdownTimer = null, realtimeSyncTimer = null;
+    let meetingEndsAtMs = null, serverTimeOffsetMs = 0, countdownTimer = null, realtimeSyncTimer = null, screenWarningTimer = null;
     let themeMode = localStorage.getItem("vc_theme") || "dark";
     let keepAwakeEnabled = localStorage.getItem("vc_keep_awake") !== "0";
     let wakeLockSentinel = null, bgKeepaliveCtx = null, bgKeepaliveAudio = null, bgKeepaliveStream = null, keepaliveWorker = null, keepaliveWorkerUrl = null, uiSoundCtx = null;
@@ -809,13 +836,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let qualityMode = localStorage.getItem("vc_quality_mode") || "auto";
     let pinnedTileId = null, lastActiveSpeakerTileId = null, lastSpeakerSwitchAt = 0, lastSpeakingKey = "";
     let lkSpeakingIds = new Set(), localMicSpeaking = false, localHoldTimer = null, localVadCtx = null, localVadTimer = null, swipeToastTimer = null;
-    let participantsRenderTimer = null, dmRefreshTimer = null;
+    let participantsRenderTimer = null, dmRefreshTimer = null, lastVisibleTileCount = 1;
     const appliedTrackQuality = new Map();
 
     let wantMicOnJoin = false, wantCamOnJoin = false, micEnabled = false, camEnabled = false, speakerMuted = false;
     let isSharingScreen = false, hasJoinedRoom = false, isHost = false;
     let requireScreenApproval = true, requireJoinApproval = false, autoRecordOnJoin = false, isMeetingRecording = false;
     let activeSharer = null, activeSharerName = null, screenRequestPending = false, screenShareApproved = false;
+
+    let screenZoomScale = 1, screenZoomTx = 0, screenZoomTy = 0;
 
     let camBgMode = localStorage.getItem("vc_cam_bg_mode") || "none";
     let camBgColor = localStorage.getItem("vc_cam_bg_color") || "#1e3a8a";
@@ -854,16 +883,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       toggleReactionsBtn.classList.toggle("meet-blue", show);
     };
 
+    micMainBtn.onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      controlsDock.classList.remove("more-open");
+      micPopover.classList.toggle("hidden");
+    };
+
     const secondaryControlsEl = document.querySelector(".secondary-controls");
     mobileMoreBtn.onclick = (e) => {
       e.preventDefault(); e.stopPropagation();
+      micPopover.classList.add("hidden");
       const willOpen = !controlsDock.classList.contains("more-open");
       if (willOpen && secondaryControlsEl) {
         secondaryControlsEl.style.bottom = window.innerWidth <= 900 ? `${controlsDock.offsetHeight + 8}px` : "";
       }
       controlsDock.classList.toggle("more-open", willOpen);
     };
-    document.addEventListener("click", (e) => { if (!controlsDock.contains(e.target)) controlsDock.classList.remove("more-open"); });
+    document.addEventListener("click", (e) => {
+      if (!controlsDock.contains(e.target)) controlsDock.classList.remove("more-open");
+      if (micMenuWrap && !micMenuWrap.contains(e.target)) micPopover.classList.add("hidden");
+    });
 
     async function checkOwnerAccess() {
       try { isMainHostServer = Boolean((await (await fetch("/api/owner-status")).json()).is_main_host); } catch { isMainHostServer = false; }
@@ -1155,7 +1194,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (document.pictureInPictureElement === pipVideo) return;
         if (document.pictureInPictureEnabled && typeof pipVideo.requestPictureInPicture === "function") {
           await pipVideo.requestPictureInPicture();
-          showNoticeBanner("🪟 Floating Screen ON — you stay connected & can keep speaking even with screen off.", "approved", 4000);
+          showNoticeBanner("🪟 Floating Screen ON — you stay connected & can keep speaking while switching apps.", "approved", 4000);
         } else if (typeof pipVideo.webkitSetPresentationMode === "function") {
           pipVideo.webkitSetPresentationMode("picture-in-picture");
           isPipActive = true; updateControlButtons();
@@ -1177,11 +1216,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     pipVideo.addEventListener("leavepictureinpicture", () => { isPipActive = false; pipWorker?.postMessage("idle"); updateControlButtons(); });
     pipBtn.onclick = async () => { controlsDock.classList.remove("more-open"); if (isPipActive) await exitFloatingPip(); else await enterFloatingPip(); };
 
+    async function restartMicrophoneIfOsMuted() {
+      if (!hasJoinedRoom || isLeavingCall || !wantMicOnJoin || !lkRoom || lkRoom.state !== "connected") return;
+      const lp = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
+      const track = lp?.track?.mediaStreamTrack;
+      if (!track || track.readyState === "ended" || track.muted) {
+        try { await lkRoom.localParticipant.setMicrophoneEnabled(false); } catch {}
+        await enableMicrophone();
+      }
+    }
+
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         if (hasJoinedRoom && keepAwakeEnabled) requestWakeLock();
         runBackgroundKeepaliveTick();
         enforceRealtimeMediaSync();
+        setTimeout(restartMicrophoneIfOsMuted, 600);
       } else if (hasJoinedRoom) {
         updateMediaSession();
         runBackgroundKeepaliveTick();
@@ -1205,6 +1255,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         meetingEndsAtMs = null;
         clearInterval(countdownTimer); countdownTimer = null;
         timerPill.classList.add("hidden");
+        screenFsTimer.classList.add("hidden");
         extendTimeBtn.classList.add("hidden");
         return;
       }
@@ -1216,14 +1267,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     function updateCountdownDisplay() {
-      if (!meetingEndsAtMs) { timerPill.classList.add("hidden"); extendTimeBtn.classList.add("hidden"); return; }
+      if (!meetingEndsAtMs) {
+        timerPill.classList.add("hidden");
+        screenFsTimer.classList.add("hidden");
+        extendTimeBtn.classList.add("hidden");
+        return;
+      }
       const remSec = Math.max(0, Math.ceil((meetingEndsAtMs - (Date.now() + serverTimeOffsetMs)) / 1000));
       const hrs = Math.floor(remSec / 3600), mins = Math.floor((remSec % 3600) / 60), secs = remSec % 60;
       const pad = (n) => String(n).padStart(2, "0");
-      timerPill.textContent = hrs > 0 ? `⏱️ ${hrs}:${pad(mins)}:${pad(secs)}` : `⏱️ ${pad(mins)}:${pad(secs)}`;
-      timerPill.classList.remove("hidden", "warning", "danger");
-      if (remSec <= 60) timerPill.classList.add("danger");
-      else if (remSec <= 300) timerPill.classList.add("warning");
+      const text = hrs > 0 ? `⏱️ ${hrs}:${pad(mins)}:${pad(secs)}` : `⏱️ ${pad(mins)}:${pad(secs)}`;
+      for (const el of [timerPill, screenFsTimer]) {
+        el.textContent = text;
+        el.classList.remove("hidden", "warning", "danger");
+        if (remSec <= 60) el.classList.add("danger");
+        else if (remSec <= 300) el.classList.add("warning");
+      }
       extendTimeBtn.classList.toggle("hidden", !(isHost && currentHostId === clientId));
     }
 
@@ -1233,14 +1292,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function showTimeWarningBanner(minutesLeft) {
       document.getElementById("time-warning-banner")?.remove();
-      const card = document.createElement("div"); card.id = "time-warning-banner"; card.className = "banner-card waiting-req";
       const strictHost = Boolean(isHost && currentHostId === clientId);
-      card.innerHTML = `<span class="banner-text">⏳ <b>${minutesLeft} minute${minutesLeft > 1 ? "s" : ""} remaining</b> in this meeting.</span>${strictHost ? `<div class="row" style="flex-shrink:0;"><button class="active extend-banner-btn" style="padding:0.4rem 0.7rem;">+15 min</button></div>` : ""}`;
+      const html = `<span class="banner-text">⏳ <b>${minutesLeft} minute${minutesLeft > 1 ? "s" : ""} remaining</b> in this meeting.</span>${strictHost ? `<div class="row" style="flex-shrink:0;"><button class="active extend-banner-btn" style="padding:0.35rem 0.7rem;">+15 min</button></div>` : ""}`;
+      const card = document.createElement("div"); card.id = "time-warning-banner"; card.className = "banner-card waiting-req";
+      card.innerHTML = html;
       if (strictHost) {
-        card.querySelector(".extend-banner-btn").onclick = () => { sendSignal({ type: "extend_meeting", minutes: 15 }); card.remove(); };
+        card.querySelector(".extend-banner-btn").onclick = () => { sendSignal({ type: "extend_meeting", minutes: 15 }); card.remove(); screenWarningPopup.classList.add("hidden"); };
       }
       bannerContainer.appendChild(card);
       setTimeout(() => card.remove(), 12000);
+
+      if (!screenStage.classList.contains("hidden")) {
+        screenWarningPopup.innerHTML = `${html}<button class="secondary close-sw-btn" type="button" style="padding:0.25rem 0.5rem;font-size:0.75rem;">✕</button>`;
+        if (strictHost) {
+          screenWarningPopup.querySelector(".extend-banner-btn").onclick = () => { sendSignal({ type: "extend_meeting", minutes: 15 }); card.remove(); screenWarningPopup.classList.add("hidden"); };
+        }
+        screenWarningPopup.querySelector(".close-sw-btn").onclick = () => screenWarningPopup.classList.add("hidden");
+        screenWarningPopup.classList.remove("hidden");
+        clearTimeout(screenWarningTimer);
+        screenWarningTimer = setTimeout(() => screenWarningPopup.classList.add("hidden"), 12000);
+      }
     }
 
     function downloadCanvasPng(canvas, filename, copyToClipboard = false) {
@@ -1442,6 +1513,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       wbLockedPill.classList.toggle("hidden", !wbLocked || isHost); wbClearBtn.disabled = !writable; wbUndoBtn.disabled = !writable;
       wbLockBtn.classList.toggle("hidden", !isHost);
       if (isHost) { wbLockBtn.textContent = wbLocked ? "🔒 Host Only Draws" : "🔓 Everyone Draws"; wbLockBtn.classList.toggle("warning", wbLocked); wbLockBtn.classList.toggle("secondary", !wbLocked); }
+      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     function drawSingleStroke(ctx, stroke) {
       const w = wbCanvas.width, h = wbCanvas.height; ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -1600,17 +1672,45 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function getPageSize() { return currentViewMode === "compact" ? 24 : 12; }
     function updateGridCols(visibleCount) {
+      lastVisibleTileCount = Math.max(1, visibleCount || 1);
       if (currentViewMode !== "grid") {
-        videoGrid.removeAttribute("data-cols");
-        videoGrid.style.removeProperty("--tile-max-h");
+        videoGrid.style.removeProperty("--grid-cols");
+        videoGrid.style.removeProperty("--tile-w");
+        videoGrid.style.removeProperty("--tile-h");
         return;
       }
-      const cols = visibleCount <= 1 ? 1 : (visibleCount <= 4 ? 2 : (visibleCount <= 9 ? 3 : 4));
-      const rows = Math.max(1, Math.ceil(visibleCount / cols));
-      videoGrid.setAttribute("data-cols", String(cols));
-      const dockReserve = 125 + Math.max(0, rows - 1) * 16;
-      videoGrid.style.setProperty("--tile-max-h", `calc((100dvh - ${dockReserve}px) / ${rows})`);
+      const isMob = window.innerWidth <= 900;
+      const gap = isMob ? 8 : 14;
+      const padX = isMob ? 16 : 36;
+      const padBottom = isMob ? 64 : 78;
+      const availW = Math.max(220, (videoGrid.clientWidth || window.innerWidth) - padX);
+      const availH = Math.max(120, (videoGrid.clientHeight || (window.innerHeight - 160)) - padBottom);
+      const stageShared = !screenStage.classList.contains("hidden") || !whiteboardStage.classList.contains("hidden");
+
+      let cols;
+      if (isMob) {
+        cols = lastVisibleTileCount <= 1 ? 1 : (stageShared ? Math.min(3, lastVisibleTileCount) : 2);
+      } else if (stageShared) {
+        cols = Math.min(4, lastVisibleTileCount);
+      } else {
+        cols = lastVisibleTileCount <= 1 ? 1 : (lastVisibleTileCount <= 4 ? 2 : (lastVisibleTileCount <= 9 ? 3 : 4));
+      }
+      const rows = Math.max(1, Math.ceil(lastVisibleTileCount / cols));
+      const maxWByCol = (availW - (cols - 1) * gap) / cols;
+      const minTileH = isMob ? 92 : 125;
+      const maxHByRow = Math.max(minTileH, (availH - (rows - 1) * gap) / rows);
+      const tileW = Math.max(130, Math.floor(Math.min(maxWByCol, maxHByRow * 16 / 9)));
+      const tileH = Math.max(76, Math.floor(tileW * 9 / 16));
+      videoGrid.style.setProperty("--grid-cols", String(cols));
+      videoGrid.style.setProperty("--tile-w", `${tileW}px`);
+      videoGrid.style.setProperty("--tile-h", `${tileH}px`);
     }
+    if (typeof ResizeObserver !== "undefined") {
+      const gridRo = new ResizeObserver(() => updateGridCols(lastVisibleTileCount));
+      gridRo.observe(videoGrid);
+    }
+    window.addEventListener("resize", () => updateGridCols(lastVisibleTileCount));
+
     function showSwipeViewToast(mode) {
       viewSwipeToast.textContent = VIEW_LABELS[mode] || mode; viewSwipeToast.classList.remove("hidden");
       clearTimeout(swipeToastTimer); swipeToastTimer = setTimeout(() => viewSwipeToast.classList.add("hidden"), 1400);
@@ -1844,7 +1944,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     toggleParticipantsBtn.onclick = () => {
       const opening = participantsPanel.classList.contains("hidden");
       participantsPanel.classList.toggle("hidden", !opening);
-      if (opening) { chatPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); syncPeersFromLiveKit(); renderParticipantsList(); }
+      if (opening) { chatPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); renderParticipantsList(); }
       updateUnreadBadges();
     };
     closeParticipantsBtn.onclick = () => { participantsPanel.classList.add("hidden"); };
@@ -1891,8 +1991,72 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       applyHighQualityScreenShare();
       wbFullscreenBtn.textContent = (document.fullscreenElement || document.webkitFullscreenElement) === whiteboardStage ? "✕ Exit" : "⛶ Fullscreen";
     }
-    screenFullscreenBtn.onclick = toggleScreenFullscreen; screenStageVideo.ondblclick = toggleScreenFullscreen;
+    screenFullscreenBtn.onclick = toggleScreenFullscreen;
     document.addEventListener("fullscreenchange", onFullscreenChange); document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+
+    /* Screen Share Pinch-to-Zoom & Pan (Mobile & Desktop) */
+    function clampScreenPan() {
+      if (screenZoomScale <= 1) { screenZoomTx = 0; screenZoomTy = 0; return; }
+      const rect = screenVideoWrap.getBoundingClientRect();
+      const maxX = Math.max(0, (rect.width * (screenZoomScale - 1)) / 2);
+      const maxY = Math.max(0, (rect.height * (screenZoomScale - 1)) / 2);
+      screenZoomTx = Math.max(-maxX, Math.min(maxX, screenZoomTx));
+      screenZoomTy = Math.max(-maxY, Math.min(maxY, screenZoomTy));
+    }
+    function applyScreenZoom() {
+      clampScreenPan();
+      screenStageVideo.style.transform = screenZoomScale > 1
+        ? `translate3d(${screenZoomTx}px, ${screenZoomTy}px, 0) scale(${screenZoomScale})`
+        : "";
+      screenZoomResetBtn.textContent = `🔍 ${screenZoomScale.toFixed(1)}x`;
+      screenZoomResetBtn.classList.toggle("hidden", screenZoomScale <= 1.02);
+    }
+    function resetScreenZoom() {
+      screenZoomScale = 1; screenZoomTx = 0; screenZoomTy = 0;
+      applyScreenZoom();
+    }
+    screenZoomResetBtn.onclick = resetScreenZoom;
+    screenStageVideo.ondblclick = () => {
+      if (screenZoomScale > 1.05) resetScreenZoom();
+      else { screenZoomScale = 2.2; applyScreenZoom(); }
+    };
+    let sPinchStartDist = 0, sPinchStartScale = 1, sPanStartX = 0, sPanStartY = 0, sPanOrigTx = 0, sPanOrigTy = 0, sLastTapAt = 0;
+    screenVideoWrap.addEventListener("touchstart", (e) => {
+      if (screenStageVideo.classList.contains("hidden")) return;
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        sPinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+        sPinchStartScale = screenZoomScale;
+      } else if (e.touches.length === 1) {
+        const now = Date.now();
+        if (now - sLastTapAt < 280) {
+          e.preventDefault();
+          sLastTapAt = 0;
+          if (screenZoomScale > 1.05) resetScreenZoom();
+          else { screenZoomScale = 2.2; applyScreenZoom(); }
+          return;
+        }
+        sLastTapAt = now;
+        if (screenZoomScale > 1.02) {
+          sPanStartX = e.touches[0].clientX; sPanStartY = e.touches[0].clientY;
+          sPanOrigTx = screenZoomTx; sPanOrigTy = screenZoomTy;
+        }
+      }
+    }, { passive: false });
+    screenVideoWrap.addEventListener("touchmove", (e) => {
+      if (screenStageVideo.classList.contains("hidden")) return;
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        screenZoomScale = Math.max(1, Math.min(4, sPinchStartScale * (dist / sPinchStartDist)));
+        applyScreenZoom();
+      } else if (e.touches.length === 1 && screenZoomScale > 1.02) {
+        e.preventDefault();
+        screenZoomTx = sPanOrigTx + (e.touches[0].clientX - sPanStartX);
+        screenZoomTy = sPanOrigTy + (e.touches[0].clientY - sPanStartY);
+        applyScreenZoom();
+      }
+    }, { passive: false });
 
     function showNoticeBanner(text, variant = "", durationMs = 4500) {
       const card = document.createElement("div"); card.className = `banner-card ${variant}`;
@@ -2271,7 +2435,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     tabPublic.onclick = () => switchChatTab("public"); tabPrivate.onclick = () => switchChatTab("private");
     toggleChatBtn.onclick = () => {
       const opening = chatPanel.classList.contains("hidden"); chatPanel.classList.toggle("hidden", !opening);
-      if (opening) { participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); syncPeersFromLiveKit(); if (activeChatTab === "public") unreadPublic = 0; else unreadPrivate = 0; }
+      if (opening) { participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); if (activeChatTab === "public") unreadPublic = 0; else unreadPrivate = 0; }
       else emojiPicker.classList.add("hidden");
       updateUnreadBadges();
     };
@@ -3054,6 +3218,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function showRemoteScreenStage(presenterName, track, publication) {
       activeScreenPublication = publication || null;
       tuneLowLatencyTrack(track);
+      resetScreenZoom();
       screenStage.classList.remove("hidden"); screenStageVideo.classList.remove("hidden"); screenFullscreenBtn.classList.remove("hidden");
       onFullscreenChange();
       const sharerParticipant = publication?.participant || (activeSharer ? lkRoom?.remoteParticipants?.get(activeSharer) : null);
@@ -3064,11 +3229,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       track.attach(screenStageVideo);
       screenStageVideo.play().catch(() => {});
       applyHighQualityScreenShare();
+      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     async function hideScreenStage() {
       activeScreenPublication = null; await exitScreenFullscreenIfActive();
+      resetScreenZoom();
+      clearTimeout(screenWarningTimer);
+      screenWarningPopup.classList.add("hidden");
       screenStage.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden"); screenStageVideo.classList.remove("hidden"); screenStageVideo.srcObject = null;
       if (localScreenMirrorVideo) { localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo = null; }
+      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     async function stopScreenShare(notifyServer = true) {
       if (lkRoom) {
@@ -3110,9 +3280,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShare);
       if (pub?.track?.mediaStreamTrack) { localScreenMirrorVideo = document.createElement("video"); localScreenMirrorVideo.muted = true; localScreenMirrorVideo.autoplay = true; localScreenMirrorVideo.playsInline = true; localScreenMirrorVideo.srcObject = new MediaStream([pub.track.mediaStreamTrack]); localScreenMirrorVideo.play().catch(() => {}); }
       const hasScreenAudio = Boolean(lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio)?.track);
+      resetScreenZoom();
       screenStage.classList.remove("hidden"); screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
       screenStageLabel.textContent = hasScreenAudio ? "🖥️ You are sharing your screen (1080p HD + Audio)" : "🖥️ You are sharing your screen in 1080p HD (No Audio)";
       if (!hasScreenAudio) showNoticeBanner("ℹ️ No screen sound was shared — choose a Browser Tab and check 'Share tab audio' (or 'Share system audio').", "", 5000);
+      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
       updateControlButtons();
     }
 
@@ -3313,6 +3485,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
+      micMainBtn.innerHTML = micEnabled ? '🎤 <span class="hide-sm">Mic</span> ▾' : '🔇 <span class="hide-sm">Speaker</span> ▾';
+      micMainBtn.classList.toggle("active", micEnabled);
+      micMainBtn.classList.toggle("meet-blue", !micEnabled);
+      micMainBtn.title = micEnabled ? "Microphone On (tap for Speaker Only option)" : "Speaker Only / Mic Off (tap to enable Microphone)";
       muteSpeakerBtn.textContent = speakerMuted ? "🔇" : "🔊";
       muteSpeakerBtn.title = speakerMuted ? "Speaker Muted (tap to unmute)" : "Mute Speaker Audio";
       muteSpeakerBtn.classList.toggle("danger", speakerMuted);
@@ -3327,9 +3503,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       camBtn.title = camEnabled ? "Turn Off Camera" : "Turn On Camera";
       camBtn.classList.toggle("active", camEnabled);
       modalCamBtn.textContent = camEnabled ? "📷 Disable Camera" : "📷 Enable Camera"; modalCamBtn.classList.toggle("active", camEnabled); modalCamBtn.classList.toggle("secondary", !camEnabled);
-      ccBtn.textContent = "CC";
-      ccBtn.title = captionsEnabled ? "Turn Off Captions" : "Turn On Live Captions";
-      ccBtn.classList.toggle("meet-blue", captionsEnabled);
+      ccBtn.textContent = captionsEnabled ? "💬 CC: On" : "💬 CC: Off";
+      ccBtn.classList.toggle("active", captionsEnabled);
+      ccBtn.classList.toggle("secondary", !captionsEnabled);
       hostBadge.classList.toggle("hidden", !strictHost); hostRecordBtn.classList.toggle("hidden", !strictHost);
       extendTimeBtn.classList.toggle("hidden", !(strictHost && meetingEndsAtMs));
       if (strictHost) { hostRecordBtn.textContent = isRecordingLocally ? "⏹ Stop Recording" : "🔴 Record"; hostRecordBtn.classList.toggle("danger", isRecordingLocally); hostRecordBtn.classList.toggle("secondary", !isRecordingLocally); }
@@ -3354,8 +3530,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     hostRecordBtn.onclick = async () => { if (!isHost || currentHostId !== clientId) return; controlsDock.classList.remove("more-open"); if (isRecordingLocally) await stopHostRecording(true); else await startHostRecording(); };
     hostJoinPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_join_policy", require_approval: !requireJoinApproval }); };
-    useMicBtn.onclick = async () => { await enableMicrophone(); };
-    useSpeakerBtn.onclick = async () => { await useSpeakerOnly(); showNoticeBanner("🔊 Switched to Computer Speaker Only (microphone off).", "", 2500); };
+    useMicBtn.onclick = async () => { micPopover.classList.add("hidden"); await enableMicrophone(); };
+    useSpeakerBtn.onclick = async () => { micPopover.classList.add("hidden"); await useSpeakerOnly(); showNoticeBanner("🔊 Switched to Computer Speaker Only (microphone off).", "", 2500); };
     muteSpeakerBtn.onclick = async () => {
       speakerMuted = !speakerMuted;
       applySpeakerMuteState();
@@ -3397,7 +3573,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = "";
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear();
-      clearPendingAttachments(); emojiPicker.classList.add("hidden"); camFxModal.classList.add("hidden"); leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
+      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
+      clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
       syncMeetingCountdown(null, null);
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard();
@@ -3441,7 +3618,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (msg.type === "join_denied") { isLeavingCall = true; const r = msg.reason || "The meeting owner declined your request to join."; await performLeaveMeeting(); showNoticeBanner(`❌ ${r}`, "denied", 5000); alert(r); return; }
         if (msg.type === "meeting_ended") { isLeavingCall = true; const r = msg.reason || "Meeting time limit reached. The meeting has ended."; await performLeaveMeeting(); showNoticeBanner(`⏰ ${r}`, "denied", 6000); alert(`⏰ ${r}`); return; }
         if (msg.type === "meeting_time_warning") { showTimeWarningBanner(msg.minutes_left || 1); return; }
-        if (msg.type === "meeting_extended") { showNoticeBanner(`⏱️ ${msg.by || "Host"} extended the meeting by ${msg.minutes || 15} minutes.`, "approved", 4000); return; }
+        if (msg.type === "meeting_extended") { screenWarningPopup.classList.add("hidden"); showNoticeBanner(`⏱️ ${msg.by || "Host"} extended the meeting by ${msg.minutes || 15} minutes.`, "approved", 4000); return; }
 
         if (msg.type === "waiting_user_joined") {
           if (isHost) { waitingUsers[msg.user.id] = msg.user; waitingCount = Object.keys(waitingUsers).length; playWaitingKnockSound(); showWaitingUserBanner(msg.user); scheduleParticipantsRender(); }
@@ -3513,8 +3690,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function performLeaveMeeting() {
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); wsPingTimer = null;
       clearInterval(realtimeSyncTimer); realtimeSyncTimer = null; appliedTrackQuality.clear();
-      clearPendingAttachments(); emojiPicker.classList.add("hidden"); imgLightboxClose.click();
+      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); imgLightboxClose.click();
       camFxModal.classList.add("hidden"); leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
+      clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
       syncMeetingCountdown(null, null);
       await exitFloatingPip(); stopPipStream(); stopBackgroundKeepalive(); await releaseWakeLock();
       clearTimeout(participantsRenderTimer); participantsRenderTimer = null; clearTimeout(dmRefreshTimer); dmRefreshTimer = null;
