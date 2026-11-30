@@ -259,13 +259,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #whiteboard-stage:fullscreen .wb-canvas-wrap, #whiteboard-stage:-webkit-full-screen .wb-canvas-wrap { max-width: none; max-height: calc(100vh - 70px); height: calc(100vh - 70px); width: auto; }
 
     /* Google Meet Video Grid & Tiles */
-    #video-grid { flex: 1; padding: 14px 16px 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
-    #video-grid.mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-content: center; justify-items: center; }
-    #video-grid.mode-grid[data-cols="1"] { grid-template-columns: minmax(0, 880px); justify-content: center; }
+    #video-grid { flex: 1; padding: 14px 18px 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+    #video-grid.mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-content: safe center; justify-items: center; }
+    #video-grid.mode-grid[data-cols="1"] { grid-template-columns: minmax(0, 920px); justify-content: center; }
     #video-grid.mode-grid[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #video-grid.mode-grid[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     #video-grid.mode-grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    #video-grid.mode-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; align-content: start; justify-items: center; }
+    #video-grid.mode-grid .video-tile { width: min(100%, calc(var(--tile-max-h, 74dvh) * 16 / 9)); }
+    #video-grid.mode-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; align-content: start; justify-items: center; }
     #video-grid.mode-compact .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
     #video-grid.mode-compact .ph-text { font-size: 0.72rem; }
     #video-grid.mode-compact .label { font-size: 0.72rem; padding: 2px 6px; bottom: 6px; left: 6px; }
@@ -277,12 +278,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #video-grid.mode-sidebar .video-tile { grid-column: 2; max-width: none; }
     #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-width: none; max-height: calc(100dvh - 130px); height: 100%; align-self: stretch; }
 
-    .video-tile { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--bg-surface); border-radius: 12px; overflow: hidden; border: 3px solid transparent; display: flex; align-items: center; justify-content: center; contain: layout style; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    .video-tile { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--bg-surface); border-radius: 12px; overflow: hidden; border: 3px solid transparent; display: flex; align-items: center; justify-content: center; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
     .video-tile.speaking { border-color: #8ab4f8; box-shadow: 0 0 0 1px rgba(138, 180, 248, 0.4); }
     .video-tile.speaking::after { content: ""; position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; z-index: 3; background-color: #1a73e8; box-shadow: 0 2px 6px rgba(0,0,0,0.45); background-repeat: no-repeat; background-position: center; background-size: 16px 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Crect x='4' y='9' width='3' height='6' rx='1.5'/%3E%3Crect x='10.5' y='5' width='3' height='14' rx='1.5'/%3E%3Crect x='17' y='8' width='3' height='8' rx='1.5'/%3E%3C/svg%3E"); }
     .video-tile.speaking .avatar-circle { transform: scale(1.04); border-color: #8ab4f8; }
     .video-tile video { position: relative; z-index: 0; width: 100%; height: 100%; object-fit: cover; background: #141517; }
-    .placeholder { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.45rem; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.84rem; background: var(--bg-surface); text-align: center; padding: 0.65rem; }
+    .placeholder { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.75rem; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.85rem; background: var(--bg-surface); text-align: center; padding: 0.85rem; }
     .label { position: absolute; bottom: 10px; left: 12px; background: rgba(0, 0, 0, 0.38); backdrop-filter: blur(4px); color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.82rem; font-weight: 500; z-index: 2; max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
     .tile-actions { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; gap: 4px; align-items: center; }
     .pin-btn, .snap-btn { background: rgba(32, 33, 36, 0.72); color: #e8eaed; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; opacity: 0; transition: opacity 0.15s, background 0.15s; }
@@ -390,8 +391,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .secondary-controls { bottom: 62px; width: calc(100vw - 16px); }
       .secondary-controls button, .secondary-controls select { flex: 1 1 44%; font-size: 0.82rem; }
       #video-grid { padding: 8px; }
-      #video-grid.mode-grid, #video-grid.mode-grid[data-cols="3"], #video-grid.mode-grid[data-cols="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-content: start; }
+      #video-grid.mode-grid, #video-grid.mode-grid[data-cols="3"], #video-grid.mode-grid[data-cols="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
       #video-grid.mode-grid[data-cols="1"] { grid-template-columns: 1fr; align-content: center; }
+      #video-grid.mode-grid .video-tile { width: 100%; }
       #video-grid.mode-compact { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 5px; }
       #video-grid.mode-speaker { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
       #video-grid.mode-speaker .video-tile.featured-tile { max-height: 36dvh; }
@@ -401,7 +403,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .pin-btn, .snap-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
       .avatar-circle.large { width: 50px; height: 50px; font-size: 1.05rem; }
       .video-tile .avatar-circle.large:has(img) { width: clamp(50px, 40%, 105px); height: auto; aspect-ratio: 1 / 1; }
-      .placeholder { font-size: 0.75rem; gap: 0.3rem; }
+      .placeholder { font-size: 0.75rem; gap: 0.4rem; }
       .label { font-size: 0.72rem; padding: 2px 6px; bottom: 5px; left: 6px; }
       #screen-stage { max-height: 40dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
       #screen-stage video { max-height: 31dvh; }
@@ -800,7 +802,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let meetingEndsAtMs = null, serverTimeOffsetMs = 0, countdownTimer = null, realtimeSyncTimer = null;
     let themeMode = localStorage.getItem("vc_theme") || "dark";
     let keepAwakeEnabled = localStorage.getItem("vc_keep_awake") !== "0";
-    let wakeLockSentinel = null, bgKeepaliveCtx = null, bgKeepaliveAudio = null, bgKeepaliveStream = null, uiSoundCtx = null;
+    let wakeLockSentinel = null, bgKeepaliveCtx = null, bgKeepaliveAudio = null, bgKeepaliveStream = null, keepaliveWorker = null, keepaliveWorkerUrl = null, uiSoundCtx = null;
     let pipCanvas = null, pipWorker = null, pipWorkerUrl = null, pipDrawTimer = null, pipStream = null, isPipActive = false;
 
     let currentViewMode = localStorage.getItem("vc_view_mode") || "grid";
@@ -990,6 +992,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       controlsDock.classList.remove("more-open");
     };
 
+    function runBackgroundKeepaliveTick() {
+      if (!hasJoinedRoom || isLeavingCall) return;
+      if (ws?.readyState === WebSocket.OPEN) {
+        try { ws.send(JSON.stringify({ type: "ping" })); } catch {}
+      } else if (!ws || ws.readyState === WebSocket.CLOSED) {
+        clearTimeout(wsReconnectTimer);
+        connectToRoomSocket(true);
+      }
+      if (bgKeepaliveCtx?.state === "suspended") bgKeepaliveCtx.resume().catch(() => {});
+      if (bgKeepaliveAudio?.paused) bgKeepaliveAudio.play().catch(() => {});
+      if (isPipActive && pipVideo?.srcObject && pipVideo.paused) pipVideo.play().catch(() => {});
+      if (!speakerMuted) audioContainer.querySelectorAll("audio").forEach((a) => { if (a.paused) a.play().catch(() => {}); });
+      if (micEnabled && lkRoom?.state === "connected") {
+        const lp = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
+        if (!lp?.track || lp.track.mediaStreamTrack?.readyState === "ended") enableMicrophone();
+      }
+    }
     function startBackgroundKeepalive() {
       unlockUiAudio();
       if (!bgKeepaliveAudio) {
@@ -998,9 +1017,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           bgKeepaliveCtx = new AudioCtx({ latencyHint: "interactive" });
           if (bgKeepaliveCtx.state === "suspended") bgKeepaliveCtx.resume().catch(() => {});
           const dest = bgKeepaliveCtx.createMediaStreamDestination();
+          const silentBuf = bgKeepaliveCtx.createBuffer(1, bgKeepaliveCtx.sampleRate, bgKeepaliveCtx.sampleRate);
+          const src = bgKeepaliveCtx.createBufferSource();
+          src.buffer = silentBuf; src.loop = true;
           const osc = bgKeepaliveCtx.createOscillator(), gain = bgKeepaliveCtx.createGain();
-          gain.gain.value = 0.00001;
-          osc.connect(gain); gain.connect(dest); osc.start();
+          gain.gain.value = 0.0001;
+          osc.connect(gain); gain.connect(dest); src.connect(dest);
+          osc.start(); src.start();
           bgKeepaliveStream = dest.stream;
           bgKeepaliveAudio = document.createElement("audio");
           bgKeepaliveAudio.playsInline = true;
@@ -1008,9 +1031,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           bgKeepaliveAudio.play().catch(() => {});
         } catch {}
       }
+      if (!keepaliveWorker) {
+        try {
+          const code = `let t=null; self.onmessage=(e)=>{ if(e.data==="start"){clearInterval(t);t=setInterval(()=>self.postMessage(0),5000);} else if(e.data==="stop"){clearInterval(t);t=null;} };`;
+          keepaliveWorkerUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+          keepaliveWorker = new Worker(keepaliveWorkerUrl);
+          keepaliveWorker.onmessage = runBackgroundKeepaliveTick;
+          keepaliveWorker.postMessage("start");
+        } catch {}
+      }
       updateMediaSession();
     }
     function stopBackgroundKeepalive() {
+      if (keepaliveWorker) { keepaliveWorker.postMessage("stop"); keepaliveWorker.terminate(); keepaliveWorker = null; }
+      if (keepaliveWorkerUrl) { URL.revokeObjectURL(keepaliveWorkerUrl); keepaliveWorkerUrl = null; }
       if (bgKeepaliveAudio) {
         try { bgKeepaliveAudio.pause(); bgKeepaliveAudio.srcObject = null; } catch {}
         bgKeepaliveAudio = null;
@@ -1035,6 +1069,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (pipVideo?.srcObject && pipVideo.paused) pipVideo.play().catch(() => {});
         });
         navigator.mediaSession.setActionHandler("pause", () => {});
+        try { navigator.mediaSession.setActionHandler("togglemicrophone", () => { if (micEnabled) useSpeakerOnly(); else enableMicrophone(); }); } catch {}
         try { navigator.mediaSession.setActionHandler("enterpictureinpicture", () => { if (hasJoinedRoom && !isPipActive) enterFloatingPip(); }); } catch {}
       } catch {}
     }
@@ -1096,11 +1131,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       if (!pipWorker && !pipDrawTimer) {
         try {
-          const code = `let t=null,ms=900; function run(){clearInterval(t);t=setInterval(()=>self.postMessage(0),ms);} self.onmessage=(e)=>{ if(e.data==="fast"){ms=66;run();} else if(e.data==="idle"){ms=900;run();} else if(e.data==="stop"){clearInterval(t);t=null;} };`;
+          const code = `let t=null,ms=900; function run(){clearInterval(t);t=setInterval(()=>self.postMessage(0),ms);} self.onmessage=(e)=>{ if(e.data==="fast"){ms=120;run();} else if(e.data==="idle"){ms=900;run();} else if(e.data==="stop"){clearInterval(t);t=null;} };`;
           pipWorkerUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
           pipWorker = new Worker(pipWorkerUrl); pipWorker.onmessage = drawPipFrame;
           pipWorker.postMessage(isPipActive ? "fast" : "idle");
-        } catch { pipDrawTimer = setInterval(drawPipFrame, 120); }
+        } catch { pipDrawTimer = setInterval(drawPipFrame, 150); }
       }
       pipVideo.play().catch(() => {});
     }
@@ -1113,12 +1148,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     async function enterFloatingPip() {
       if (!hasJoinedRoom) return;
+      startBackgroundKeepalive();
       ensurePipStreamStarted();
       if (pipVideo.paused) { try { await pipVideo.play(); } catch {} }
       try {
         if (document.pictureInPictureElement === pipVideo) return;
         if (document.pictureInPictureEnabled && typeof pipVideo.requestPictureInPicture === "function") {
           await pipVideo.requestPictureInPicture();
+          showNoticeBanner("🪟 Floating Screen ON — you stay connected & can keep speaking even with screen off.", "approved", 4000);
         } else if (typeof pipVideo.webkitSetPresentationMode === "function") {
           pipVideo.webkitSetPresentationMode("picture-in-picture");
           isPipActive = true; updateControlButtons();
@@ -1143,13 +1180,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         if (hasJoinedRoom && keepAwakeEnabled) requestWakeLock();
-        if (bgKeepaliveCtx?.state === "suspended") bgKeepaliveCtx.resume().catch(() => {});
-        if (recAudioCtx?.state === "suspended") recAudioCtx.resume().catch(() => {});
+        runBackgroundKeepaliveTick();
         enforceRealtimeMediaSync();
       } else if (hasJoinedRoom) {
         updateMediaSession();
-        if (bgKeepaliveCtx?.state === "suspended") bgKeepaliveCtx.resume().catch(() => {});
-        if (!speakerMuted) audioContainer.querySelectorAll("audio").forEach((a) => { if (a.paused) a.play().catch(() => {}); });
+        runBackgroundKeepaliveTick();
       }
     });
 
@@ -1565,9 +1600,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function getPageSize() { return currentViewMode === "compact" ? 24 : 12; }
     function updateGridCols(visibleCount) {
-      if (currentViewMode !== "grid") { videoGrid.removeAttribute("data-cols"); return; }
+      if (currentViewMode !== "grid") {
+        videoGrid.removeAttribute("data-cols");
+        videoGrid.style.removeProperty("--tile-max-h");
+        return;
+      }
       const cols = visibleCount <= 1 ? 1 : (visibleCount <= 4 ? 2 : (visibleCount <= 9 ? 3 : 4));
+      const rows = Math.max(1, Math.ceil(visibleCount / cols));
       videoGrid.setAttribute("data-cols", String(cols));
+      const dockReserve = 125 + Math.max(0, rows - 1) * 16;
+      videoGrid.style.setProperty("--tile-max-h", `calc((100dvh - ${dockReserve}px) / ${rows})`);
     }
     function showSwipeViewToast(mode) {
       viewSwipeToast.textContent = VIEW_LABELS[mode] || mode; viewSwipeToast.classList.remove("hidden");
@@ -2562,7 +2604,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         catch (err) { handleMediaError(err, "microphone"); return false; }
       }
       try {
-        await lkRoom.localParticipant.setMicrophoneEnabled(true, MIC_CONSTRAINTS); micEnabled = true;
+        await lkRoom.localParticipant.setMicrophoneEnabled(true, MIC_CONSTRAINTS); wantMicOnJoin = true; micEnabled = true;
         const lp = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
         if (lp?.track?.mediaStreamTrack) startLocalVoiceMonitor(lp.track.mediaStreamTrack);
         syncAllAudioToRecorder(); if (captionsEnabled) { startSpeechRecognition(); syncWhisperAudioTracks(); }
@@ -3132,6 +3174,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (state === LivekitClient.ConnectionState.Disconnected && !isLeavingCall) {
           showNoticeBanner("⚠️ LiveKit media disconnected — camera & screen share won't show until reconnected.", "denied", 5000);
         }
+      });
+      lkRoom.on(LivekitClient.RoomEvent.Reconnecting, () => {
+        if (!isLeavingCall) showNoticeBanner("🔄 Reconnecting media...", "waiting-req", 2500);
+      });
+      lkRoom.on(LivekitClient.RoomEvent.Reconnected, () => {
+        showNoticeBanner("✅ Reconnected!", "approved", 2000);
+        if (wantMicOnJoin && !lkRoom.localParticipant.isMicrophoneEnabled) enableMicrophone();
+        if (wantCamOnJoin && !lkRoom.localParticipant.isCameraEnabled) enableCamera();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackSubscriptionFailed, (trackSid, participant, reason) => {
         showNoticeBanner(`❌ Failed to receive media from ${participant?.name || participant?.identity}: ${reason || "WebRTC blocked"}`, "denied", 6000);
