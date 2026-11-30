@@ -44,9 +44,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
   <title>Fire-Hub Video Conference</title>
-  <link rel="icon" type="image/png" href="/favicon.png?v=1" />
-  <link rel="shortcut icon" href="/favicon.ico?v=1" />
-  <link rel="apple-touch-icon" href="/favicon.png?v=1" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=3" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png?v=3" />
+  <link rel="apple-touch-icon" href="/favicon.png?v=3" />
   <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/yusitnikov/fix-webm-duration/fix-webm-duration.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
@@ -426,7 +426,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 <body>
   <div id="lobby-view">
     <div class="lobby-header">
-      <h1>Fire-Hub Video Conferencing</h1>
+      <h1 style="display:flex;align-items:center;gap:0.65rem;"><img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" /> Fire-Hub Video Conferencing</h1>
       <div class="profile-setup">
         <div id="profile-avatar-preview" class="avatar-circle">U</div>
         <div style="flex: 1; min-width: 140px;"><label for="name-input" style="margin-bottom: 2px;">Your Display Name</label><input id="name-input" type="text" placeholder="Enter your name" style="padding: 0.45rem 0.65rem;" /></div>
@@ -583,7 +583,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </div>
     <footer id="controls-dock">
       <div class="meet-bar-left">
-        <span class="meet-brand"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="2" y="5" width="14" height="14" rx="3" fill="#34a853"/><path d="M16 10l6-4v12l-6-4V10z" fill="#4285f4"/></svg><span class="hide-sm">Fire-Hub</span></span>
+        <span class="meet-brand"><img src="/favicon.png?v=3" alt="Fire-Hub" width="24" height="24" style="border-radius:6px;object-fit:cover;" /><span class="hide-sm">Fire-Hub</span></span>
         <span class="meet-sep hide-sm">|</span>
         <span id="call-title-text" class="call-title-inline">Meeting</span>
         <span id="host-badge" class="host-pill hidden">Host</span>
@@ -3928,14 +3928,27 @@ class MeetingCreate(BaseModel):
     duration_minutes: int = 0
 
 
-FAVICON_PATH = BASE_DIR / "logo.png"
+def _find_favicon() -> tuple[Path | None, str]:
+    for name, mime in (
+        ("logo.png", "image/png"),
+        ("Logo.png", "image/png"),
+        ("logo.jpg", "image/jpeg"),
+        ("logo.jpeg", "image/jpeg"),
+        ("logo.webp", "image/webp"),
+        ("favicon.png", "image/png"),
+    ):
+        p = BASE_DIR / name
+        if p.exists():
+            return p, mime
+    return None, "image/png"
 
 
 @app.get("/favicon.ico", include_in_schema=False)
 @app.get("/favicon.png", include_in_schema=False)
 async def favicon():
-    if FAVICON_PATH.exists():
-        return FileResponse(FAVICON_PATH, media_type="image/png")
+    path, mime = _find_favicon()
+    if path:
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "no-cache, must-revalidate"})
     raise HTTPException(status_code=404, detail="Favicon not found")
 @app.get("/")
 @app.get("/room/{room_id}")
