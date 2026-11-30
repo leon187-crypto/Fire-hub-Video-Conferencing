@@ -7,7 +7,7 @@ import sqlite3
 import string
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
@@ -533,7 +533,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <div id="reaction-layer"></div>
         <div id="audio-container" style="position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
         <div id="mobile-view-bar"><button type="button" class="m-view-pill" data-mode="grid">📐 Grid</button><button type="button" class="m-view-pill" data-mode="speaker">🎤 Speaker</button><button type="button" class="m-view-pill" data-mode="sidebar">◫ Sidebar</button><button type="button" class="m-view-pill" data-mode="compact">🪪 Compact</button><span class="swipe-hint">⇄ Swipe</span></div>
-        <div id="screen-stage" class="hidden"><div class="screen-stage-header"><div id="screen-stage-label">Screen Share</div><button id="screen-fullscreen-btn" class="secondary hidden" type="button">⛶ Fullscreen</button></div><video id="screen-stage-video" autoplay playsinline title="Double-click for fullscreen"></video></div>
+        <div id="screen-stage" class="hidden"><div class="screen-stage-header"><div id="screen-stage-label">Screen Share</div><button id="screen-fullscreen-btn" class="secondary hidden" type="button">⛶ Fullscreen</button></div><video id="screen-stage-video" autoplay playsinline muted title="Double-click for fullscreen"></video></div>
         <div id="whiteboard-stage" class="hidden">
           <div class="wb-toolbar">
             <button class="secondary wb-tool wb-tool-active" data-tool="pen">✏️ Pen</button><button class="secondary wb-tool" data-tool="highlighter">🖍️ Marker</button><button class="secondary wb-tool" data-tool="line">📏 Line</button><button class="secondary wb-tool" data-tool="rect">⬜ Rect</button><button class="secondary wb-tool" data-tool="circle">⭕ Circle</button><button class="secondary wb-tool" data-tool="text">🔤 Text</button><button class="secondary wb-tool" data-tool="eraser">🧹 Eraser</button>
@@ -1450,7 +1450,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function getTargetVideoQuality(isFeatured) {
       if (qualityMode === "saver") return LivekitClient.VideoQuality.LOW;
-      if (qualityMode === "hd" || isFeatured || tileOrder.length <= 9) return LivekitClient.VideoQuality.HIGH;
+      if (qualityMode === "hd" || isFeatured) return LivekitClient.VideoQuality.HIGH;
       return LivekitClient.VideoQuality.MEDIUM;
     }
 
@@ -2418,6 +2418,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       return tile;
     }
 
+    function attachRemoteCameraToTile(pid, pName, pAvatar, track, publication) {
+      const tile = ensureVideoTile(pid, pName, true, pAvatar);
+      const vid = tile.querySelector("video");
+      const isFeatured = tile.classList.contains("featured-tile");
+      const isVisible = !tile.classList.contains("page-hidden");
+      applyPublicationQuality(publication, isVisible, isFeatured);
+      if (track && vid) {
+        track.attach(vid);
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.play().catch(() => {});
+      }
+      const isMuted = Boolean(publication?.isMuted || track?.isMuted);
+      setTilePlaceholder(pid, !isMuted, "Camera Off");
+    }
+
     function setTilePlaceholder(id, showVideo, placeholderText = "Camera Off") {
       const tile = document.getElementById(`tile-${id}`); if (!tile) return;
       const ph = tile.querySelector(".placeholder"), phText = ph.querySelector(".ph-text");
@@ -2773,9 +2789,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return t;
       }
       stopFxPipeline();
-      const cloned = rawTrack.clone();
-      cloned.contentHint = "motion";
-      return cloned;
+      rawTrack.contentHint = "motion";
+      return rawTrack;
     }
 
     async function syncLiveCameraOutput() {
@@ -2788,17 +2803,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (lkRoom && lkRoom.state === "connected") {
         const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera);
         if (pub?.track) {
-          try { await pub.track.replaceTrack(nextTrack); pub.track.attach(lv); }
-          catch {
-            try { await lkRoom.localParticipant.unpublishTrack(pub.track, false); } catch {}
+          if (pub.track.mediaStreamTrack !== nextTrack) {
+            const wasFxTrack = Boolean(fxStream && fxStream.getVideoTracks().includes(pub.track.mediaStreamTrack));
+            try { await lkRoom.localParticipant.unpublishTrack(pub.track, wasFxTrack); } catch {}
             await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Camera, ...CAM_PUBLISH_DEFAULTS });
+          } else if (lv) {
+            pub.track.attach(lv);
           }
         } else {
           await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Camera, ...CAM_PUBLISH_DEFAULTS });
         }
+        if (lv) lv.play().catch(() => {});
       } else if (lv) {
-        if (lv.srcObject && lv.srcObject !== fxStream) lv.srcObject.getTracks().forEach(t => t.stop());
         lv.srcObject = previewStream;
+        lv.play().catch(() => {});
+        if (hasJoinedRoom) showNoticeBanner("⚠️ Video server (LiveKit) is not connected — others cannot see your camera yet.", "denied", 4000);
       }
       if (!camFxModal.classList.contains("hidden")) { fxPreviewVideo.srcObject = previewStream; fxPreviewVideo.play().catch(() => {}); }
     }
@@ -2860,8 +2879,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function enableCamera() {
       if (!(await checkDeviceExists("videoinput"))) { showNoticeBanner("❌ No camera found on this device.", "denied", 5000); return false; }
       try {
-        if (!rawCamStream || !rawCamStream.active) {
-          rawCamStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 }, frameRate: { ideal: 30, min: 20 }, facingMode: "user" } });
+        if (!rawCamStream || !rawCamStream.active || rawCamStream.getVideoTracks()[0]?.readyState === "ended") {
+          stopRawCamStream();
+          rawCamStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" } });
           rawCamVideo = document.createElement("video");
           rawCamVideo.muted = true; rawCamVideo.autoplay = true; rawCamVideo.playsInline = true;
           rawCamVideo.srcObject = rawCamStream;
@@ -2888,10 +2908,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (lv) pub.track.detach(lv);
           try { await lkRoom.localParticipant.unpublishTrack(pub.track, true); } catch {}
         }
-      } else if (lv?.srcObject) {
-        if (lv.srcObject !== fxStream) lv.srcObject.getTracks().forEach(t => t.stop());
-        lv.srcObject = null;
       }
+      if (lv) lv.srcObject = null;
       fxPreviewVideo.srcObject = null;
       stopFxPipeline(); stopRawCamStream();
       setTilePlaceholder("local", false, "Camera Disabled"); updateFxModalUI(); updateControlButtons();
@@ -2912,7 +2930,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const sharerParticipant = publication?.participant || (activeSharer ? lkRoom?.remoteParticipants?.get(activeSharer) : null);
       if (sharerParticipant) updateRemoteScreenAudioLabel(sharerParticipant, presenterName);
       else screenStageLabel.textContent = `🖥️ ${presenterName} is presenting (1080p HD)`;
-      track.attach(screenStageVideo); applyHighQualityScreenShare();
+      screenStageVideo.muted = true;
+      screenStageVideo.playsInline = true;
+      track.attach(screenStageVideo);
+      screenStageVideo.play().catch(() => {});
+      applyHighQualityScreenShare();
     }
     async function hideScreenStage() {
       activeScreenPublication = null; await exitScreenFullscreenIfActive();
@@ -2930,6 +2952,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     async function launchDisplayMedia() {
       if (!lkRoom) return;
+      if (lkRoom.state !== "connected") { showNoticeBanner("⚠️ Video server (LiveKit) is not connected yet — cannot share screen.", "denied", 4000); return; }
       const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
       const videoOpts = {
         selfBrowserSurface: "exclude",
@@ -3001,7 +3024,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       clearInterval(realtimeSyncTimer); realtimeSyncTimer = null;
 
       lkRoom = new LivekitClient.Room({
-        adaptiveStream: false,
+        adaptiveStream: true,
         dynacast: true,
         audioCaptureDefaults: MIC_CONSTRAINTS,
         videoCaptureDefaults: { resolution: LivekitClient.VideoPresets.h1080.resolution, frameRate: 30, facingMode: "user" },
@@ -3017,6 +3040,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lkRoom.on(LivekitClient.RoomEvent.AudioPlaybackStatusChanged, () => {
         if (!lkRoom.canPlaybackAudio && !speakerMuted) showUnlockAudioBanner();
         else document.getElementById("unlock-audio-banner")?.remove();
+      });
+      lkRoom.on(LivekitClient.RoomEvent.ConnectionStateChanged, (state) => {
+        if (state === LivekitClient.ConnectionState.Disconnected && !isLeavingCall) {
+          showNoticeBanner("⚠️ LiveKit media disconnected — camera & screen share won't show until reconnected.", "denied", 5000);
+        }
+      });
+      lkRoom.on(LivekitClient.RoomEvent.TrackSubscriptionFailed, (trackSid, participant, reason) => {
+        showNoticeBanner(`❌ Failed to receive media from ${participant?.name || participant?.identity}: ${reason || "WebRTC blocked"}`, "denied", 6000);
       });
       lkRoom.on(LivekitClient.RoomEvent.ParticipantConnected, (p) => {
         if (!p.identity || p.identity === clientId) return;
@@ -3052,12 +3083,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           showRemoteScreenStage(pName, track, publication);
           updateRemoteScreenAudioLabel(participant, pName);
         } else if (publication.source === LivekitClient.Track.Source.Camera) {
-          const tile = ensureVideoTile(pid, pName, true, pAvatar);
-          const isFeatured = tile.classList.contains("featured-tile");
-          const isVisible = !tile.classList.contains("page-hidden");
-          applyPublicationQuality(publication, isVisible, isFeatured);
-          track.attach(tile.querySelector("video"));
-          setTilePlaceholder(pid, !publication.isMuted, "Camera Off");
+          attachRemoteCameraToTile(pid, pName, pAvatar, track, publication);
         }
         scheduleParticipantsRender();
       });
@@ -3090,9 +3116,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lkRoom.on(LivekitClient.RoomEvent.TrackUnmuted, (pub, p) => {
         if (pub.track) tuneLowLatencyTrack(pub.track);
         if (pub.source === LivekitClient.Track.Source.Camera && p.identity !== clientId) {
-          setTilePlaceholder(p.identity, true, "Camera Off");
-          const tile = document.getElementById(`tile-${p.identity}`);
-          applyPublicationQuality(pub, tile ? !tile.classList.contains("page-hidden") : true, Boolean(tile?.classList.contains("featured-tile")));
+          attachRemoteCameraToTile(p.identity, p.name || peerNames[p.identity] || `User ${p.identity}`, peerAvatars[p.identity] || "", pub.track, pub);
         }
         if (pub.source === LivekitClient.Track.Source.ScreenShareAudio && p.identity !== clientId) updateRemoteScreenAudioLabel(p, p.name || peerNames[p.identity] || "Presenter");
         scheduleParticipantsRender();
@@ -3100,7 +3124,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lkRoom.on(LivekitClient.RoomEvent.LocalTrackPublished, (pub) => {
         if (pub.source === LivekitClient.Track.Source.Camera && pub.track) {
           if (pub.track.mediaStreamTrack) pub.track.mediaStreamTrack.contentHint = "motion";
-          pub.track.attach(ensureVideoTile("local", `${getDisplayName()} (You)`, true, localAvatar).querySelector("video"));
+          const lv = ensureVideoTile("local", `${getDisplayName()} (You)`, true, localAvatar).querySelector("video");
+          pub.track.attach(lv);
+          if (lv) lv.play().catch(() => {});
           setTilePlaceholder("local", true, "Camera Disabled");
         }
         else if (pub.source === LivekitClient.Track.Source.Microphone && pub.track?.mediaStreamTrack) { startLocalVoiceMonitor(pub.track.mediaStreamTrack); attachAudioTrackToRecorder(pub.track.mediaStreamTrack); syncWhisperAudioTracks(); }
@@ -3121,7 +3147,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) {
-        if (lv.srcObject !== fxStream) lv.srcObject.getTracks().forEach(t => t.stop());
+        if (lv.srcObject !== fxStream && !rawCamStream?.getVideoTracks().includes(lv.srcObject.getVideoTracks()[0])) {
+          lv.srcObject.getTracks().forEach(t => t.stop());
+        }
         lv.srcObject = null;
       }
       if (wantMicOnJoin) await enableMicrophone();
@@ -3135,7 +3163,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             tuneLowLatencyTrack(pub.track);
             if (pub.track.kind === LivekitClient.Track.Kind.Audio) { attachRemoteAudio(pub.track); if (pub.source === LivekitClient.Track.Source.ScreenShareAudio) updateRemoteScreenAudioLabel(participant, pName); }
             else if (pub.source === LivekitClient.Track.Source.ScreenShare) { showRemoteScreenStage(pName, pub.track, pub); updateRemoteScreenAudioLabel(participant, pName); }
-            else if (pub.source === LivekitClient.Track.Source.Camera) { pub.track.attach(ensureVideoTile(pid, pName, true, pAvatar).querySelector("video")); setTilePlaceholder(pid, !pub.isMuted, "Camera Off"); }
+            else if (pub.source === LivekitClient.Track.Source.Camera) { attachRemoteCameraToTile(pid, pName, pAvatar, pub.track, pub); }
           }
         }
       }
@@ -3200,10 +3228,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
     camBtn.onclick = async () => { if (camEnabled) await disableCamera(); else await enableCamera(); };
     modalCamBtn.onclick = async () => { if (camEnabled) await disableCamera(); else await enableCamera(); };
-    modalMicBtn.onclick = async () => { startBackgroundKeepalive(); ensurePipStreamStarted(); await enableMicrophone(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
     modalMicBtn.onclick = async () => { pushMeetingBackGuard(); startBackgroundKeepalive(); ensurePipStreamStarted(); await enableMicrophone(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
     modalSpeakerBtn.onclick = async () => { pushMeetingBackGuard(); startBackgroundKeepalive(); ensurePipStreamStarted(); await useSpeakerOnly(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
-    modalSpeakerBtn.onclick = async () => { startBackgroundKeepalive(); ensurePipStreamStarted(); await useSpeakerOnly(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
     cancelWaitingBtn.onclick = () => { performLeaveMeeting(); };
     hostPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_screen_policy", require_approval: !requireScreenApproval }); };
     hostStopShareBtn.onclick = () => { if (isHost) sendSignal({ type: "host_stop_share" }); controlsDock.classList.remove("more-open"); };
@@ -3374,14 +3400,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       checkUrlForRoom(); if (isMainHostServer) { loadMeetings(); loadRecordings(); }
     }
 
-    leaveBtn.onclick = () => { openLeaveConfirmModal(); };
-    leaveConfirmNo.onclick = () => {
-      leaveConfirmModal.classList.add("hidden");
-      if (isInActiveMeeting()) pushMeetingBackGuard();
-    };
-    leaveConfirmModal.onclick = (e) => { if (e.target === leaveConfirmModal) leaveConfirmModal.classList.add("hidden"); };
-    leaveConfirmYes.onclick = async () => { await performLeaveMeeting(); };
-
     function isInActiveMeeting() {
       return !isLeavingCall && !callView.classList.contains("hidden");
     }
@@ -3402,14 +3420,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       leaveConfirmModal.classList.remove("hidden");
     }
 
+    leaveBtn.onclick = () => { openLeaveConfirmModal(); };
+    leaveConfirmNo.onclick = () => {
+      leaveConfirmModal.classList.add("hidden");
+      if (isInActiveMeeting()) pushMeetingBackGuard();
+    };
+    leaveConfirmModal.onclick = (e) => { if (e.target === leaveConfirmModal) leaveConfirmNo.click(); };
+    leaveConfirmYes.onclick = async () => { await performLeaveMeeting(); };
+
     function handlePageExit() {
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); clearInterval(realtimeSyncTimer);
       releaseWakeLock(); stopBackgroundKeepalive(); stopPipStream(); stopFxPipeline(); stopRawCamStream();
       if (ws) try { ws.close(); } catch {}
       if (lkRoom) try { lkRoom.disconnect(); } catch {}
     }
-
-    // Ask before Refresh / Close Tab (do NOT disconnect here in case user clicks Stay/Cancel)
     window.addEventListener("beforeunload", (e) => {
       if (isInActiveMeeting()) {
         e.preventDefault();
@@ -3417,11 +3441,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return "";
       }
     });
-
-    // Only clean up when the page actually unloads
     window.addEventListener("pagehide", handlePageExit);
-
-    // Ask before Browser Back Button / Mobile Back Swipe
     window.addEventListener("popstate", () => {
       if (isInActiveMeeting()) {
         try {
@@ -3432,6 +3452,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       checkUrlForRoom();
     });
+    checkOwnerAccess();
+    checkUrlForRoom();
   </script>
 </body>
 </html>"""
@@ -3538,6 +3560,23 @@ def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool) -
         .with_grants(lk_api.VideoGrants(room_join=True, room=room_id, can_publish=True, can_subscribe=True, can_publish_data=True, room_admin=is_host))
         .to_jwt()
     )
+
+
+def resolve_livekit_url_for_ws(ws: WebSocket) -> str:
+    lk_parsed = urlsplit(LIVEKIT_URL)
+    if lk_parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return LIVEKIT_URL
+    req_host = (ws.headers.get("host") or "").strip()
+    if not req_host:
+        return LIVEKIT_URL
+    host_only = urlsplit(f"//{req_host}").hostname
+    if not host_only or host_only in ("localhost", "127.0.0.1", "::1"):
+        return LIVEKIT_URL
+    port = lk_parsed.port or 7880
+    scheme = "wss" if (ws.headers.get("x-forwarded-proto") == "https" or ws.url.scheme == "wss") else (lk_parsed.scheme or "ws")
+    if ":" in host_only and not host_only.startswith("["):
+        host_only = f"[{host_only}]"
+    return f"{scheme}://{host_only}:{port}"
 
 
 def cleanup_room_resources(room_id: str):
@@ -3869,7 +3908,7 @@ async def admit_user_to_room(room_id: str, uid: str, ws: WebSocket, name: str, a
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
         "rejoin_token": rejoin_token,
-        "livekit_url": LIVEKIT_URL, "livekit_token": lk_token, "max_users": MAX_USERS_PER_ROOM,
+        "livekit_url": resolve_livekit_url_for_ws(ws), "livekit_token": lk_token, "max_users": MAX_USERS_PER_ROOM,
     }
     if is_host and meta.get("host_secret"):
         payload["host_secret"] = meta["host_secret"]
