@@ -44,6 +44,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
   <title>Fire-Hub Video Conference</title>
+  <link rel="icon" type="image/png" href="/favicon.png?v=1" />
+  <link rel="shortcut icon" href="/favicon.ico?v=1" />
+  <link rel="apple-touch-icon" href="/favicon.png?v=1" />
   <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/yusitnikov/fix-webm-duration/fix-webm-duration.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
@@ -3925,6 +3928,15 @@ class MeetingCreate(BaseModel):
     duration_minutes: int = 0
 
 
+FAVICON_PATH = BASE_DIR / "logo.png"
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/favicon.png", include_in_schema=False)
+async def favicon():
+    if FAVICON_PATH.exists():
+        return FileResponse(FAVICON_PATH, media_type="image/png")
+    raise HTTPException(status_code=404, detail="Favicon not found")
 @app.get("/")
 @app.get("/room/{room_id}")
 async def serve_app(room_id: str | None = None):
