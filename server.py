@@ -2,9 +2,11 @@ import asyncio
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sqlite3
 import string
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -14,7 +16,12 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from livekit import api as lk_api
 from pydantic import BaseModel
 
-app = FastAPI()
+DEBUG_MODE = os.getenv("DEBUG", "0") == "1"
+app = FastAPI(
+    docs_url="/docs" if DEBUG_MODE else None,
+    redoc_url="/redoc" if DEBUG_MODE else None,
+    openapi_url="/openapi.json" if DEBUG_MODE else None,
+)
 
 BASE_DIR = Path(__file__).parent
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "meetings.db")))
@@ -25,9 +32,35 @@ RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
 CHAT_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_USERS_PER_ROOM = 100
+MAX_WAITING_PER_ROOM = 100
 MAX_WB_STROKES = 2500
 MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024
+MAX_CHAT_FILES_PER_ROOM = 60
+MAX_CHAT_ROOM_BYTES = 150 * 1024 * 1024
+MAX_RECORDING_BYTES = 250 * 1024 * 1024
+MAX_WS_MSG_BYTES = 700_000
 SAFE_INLINE_MIME = {"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"}
+SAFE_AVATAR_PREFIXES = (
+    "data:image/png;base64,",
+    "data:image/jpeg;base64,",
+    "data:image/webp;base64,",
+    "data:image/gif;base64,",
+)
+SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,64}$")
+BASE64_BODY_RE = re.compile(r"^[A-Za-z0-9+/=]+$")
+
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "media-src 'self' blob: data:; "
+    "worker-src 'self' blob:; "
+    "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
 
 LIVEKIT_URL = os.getenv("LIVEKIT_URL", "ws://localhost:7880")
 LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "devkey")
@@ -36,6 +69,48 @@ LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "secret")
 rooms: dict[str, dict[str, dict]] = {}
 waiting_rooms: dict[str, dict[str, dict]] = {}
 room_meta: dict[str, dict] = {}
+rate_buckets: dict[str, list[float]] = {}
+
+
+def get_client_ip(request: Request) -> str:
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if fwd:
+        return fwd[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+def check_rate_limit(key: str, max_hits: int, window_sec: float):
+    now = time.monotonic()
+    hits = [t for t in rate_buckets.get(key, []) if now - t < window_sec]
+    if len(hits) >= max_hits:
+        rate_buckets[key] = hits
+        raise HTTPException(status_code=429, detail="Too many requests. Please slow down.")
+    hits.append(now)
+    rate_buckets[key] = hits
+    if len(rate_buckets) > 5000:
+        for k in list(rate_buckets.keys())[:1000]:
+            if not rate_buckets[k] or now - rate_buckets[k][-1] > window_sec:
+                rate_buckets.pop(k, None)
+
+
+def validate_safe_id(val: str, label: str = "ID") -> str:
+    if not val or ".." in val or not SAFE_ID_RE.match(val):
+        raise HTTPException(status_code=400, detail=f"Invalid {label}.")
+    return val
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self)")
+    response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
+    if request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
 
 HTML_CONTENT = r"""<!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -713,6 +788,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="snapshot-btn" class="secondary" title="Take clean snapshot of video stage">📸 Snapshot</button>
         <button id="wb-menu-btn" class="secondary mobile-only" type="button">🎨 Whiteboard</button>
         <button id="host-record-btn" class="secondary hidden">🔴 Record</button>
+        <button id="host-lock-room-btn" class="secondary hidden"></button>
         <button id="host-join-policy-btn" class="secondary hidden"></button>
         <button id="host-policy-btn" class="secondary hidden"></button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
@@ -825,6 +901,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const controlsDock = document.getElementById("controls-dock");
     const mobileMoreBtn = document.getElementById("mobile-more-btn");
     const hostRecordBtn = document.getElementById("host-record-btn");
+    const hostLockRoomBtn = document.getElementById("host-lock-room-btn");
     const hostJoinPolicyBtn = document.getElementById("host-join-policy-btn");
     const hostPolicyBtn = document.getElementById("host-policy-btn");
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
@@ -925,7 +1002,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const sendChatBtn = document.getElementById("send-chat-btn");
 
     const clientId = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 6);
-    let rejoinToken = "";
+    let rejoinToken = "", uploadToken = "";
 
     let isMainHostServer = false, currentRoomId = null, currentMeetingTitle = "Meeting", maxUsersInRoom = 100;
     let ws = null, wsPingTimer = null, wsReconnectTimer = null, isLeavingCall = false, lkRoom = null, activeScreenPublication = null;
@@ -948,7 +1025,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     let wantMicOnJoin = false, wantCamOnJoin = false, micEnabled = false, camEnabled = false, speakerMuted = false;
     let isSharingScreen = false, hasJoinedRoom = false, isHost = false;
-    let requireScreenApproval = true, requireJoinApproval = false, autoRecordOnJoin = false, isMeetingRecording = false;
+    let requireScreenApproval = true, requireJoinApproval = false, roomLocked = false, autoRecordOnJoin = false, isMeetingRecording = false;
     let activeSharer = null, activeSharerName = null, screenRequestPending = false, screenShareApproved = false;
 
     let screenZoomScale = 1, screenZoomTx = 0, screenZoomTy = 0;
@@ -1029,9 +1106,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     nameInput.addEventListener("input", () => { localStorage.setItem("vc_display_name", nameInput.value.trim()); renderAvatarPreviews(); });
     function getDisplayName() { return nameInput.value.trim() || "Guest"; }
 
+    function isSafeAvatarUrl(url) {
+      return typeof url === "string" && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url) && url.length <= 600000;
+    }
+
     function renderAvatarCircle(el, avatarUrl, name) {
       if (!el) return;
-      if (avatarUrl) {
+      if (isSafeAvatarUrl(avatarUrl)) {
         el.classList.add("has-img");
         el.closest(".placeholder")?.classList.add("has-avatar-img");
         el.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" />`;
@@ -1043,6 +1124,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     function renderAvatarPreviews() {
       const name = getDisplayName();
+      if (!isSafeAvatarUrl(localAvatar)) localAvatar = "";
       renderAvatarCircle(profileAvatarPreview, localAvatar, name);
       renderAvatarCircle(modalAvatarPreview, localAvatar, name);
       renderAvatarCircle(waitingAvatarPreview, localAvatar, name);
@@ -1988,7 +2070,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       delete pendingScreenRequests[requesterId];
       document.getElementById(`req-${requesterId}`)?.remove();
       sendSignal({ type: "screen_share_decision", target: requesterId, approved });
-      sendRoomData({ type: approved ? "screen_share_approved" : "screen_share_denied", reason: approved ? "" : "The meeting host declined your screen share request." }, requesterId);
       scheduleParticipantsRender();
     }
 
@@ -2542,6 +2623,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     instantBtn.onclick = async () => {
       const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked }) });
+      if (!res.ok) { alert("Could not create meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
       history.pushState({}, "", `/room/${meeting.id}`);
@@ -2566,6 +2648,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
       const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked }) });
+      if (!res.ok) { alert("Could not schedule meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
       const meetingUrl = getMeetingUrl(meeting.id);
@@ -2586,7 +2669,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const match = location.pathname.match(/^\/room\/([^/]+)$/);
       if (!match) { directRoomCard.classList.add("hidden"); lobbyHomeSections.classList.remove("hidden"); return; }
       lobbyHomeSections.classList.add("hidden");
-      const roomId = decodeURIComponent(match[1]), meeting = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json();
+      const roomId = decodeURIComponent(match[1]);
+      if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
+      const meeting = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json();
       directRoomCard.classList.remove("hidden"); directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
       const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join";
       const dt = formatDurationLabel(meeting.duration_minutes);
@@ -2598,6 +2683,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     joinBtn.onclick = async () => {
       const val = roomInput.value.trim(); if (!val) return alert("Enter a meeting code or room name.");
       const match = val.match(/\/room\/([^/?#]+)/), roomId = decodeURIComponent(match ? match[1] : val);
+      if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) return alert("Meeting code must be 3–64 characters (letters, numbers, -, _, . only).");
       let title = `Room ${roomId}`;
       try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
       history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
@@ -2741,6 +2827,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         headers: {
           "Content-Type": file.type || "application/octet-stream",
           "X-Client-Id": clientId,
+          "X-Upload-Token": uploadToken,
           "X-File-Name": encodeURIComponent(file.name || "attachment"),
           "X-File-Type": file.type || "application/octet-stream"
         },
@@ -2754,6 +2841,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       return await resp.json();
     }
 
+    function isSafeChatUrl(url) {
+      return typeof url === "string" && url.startsWith(`/api/chat-files/${encodeURIComponent(currentRoomId)}/`) && !/[\r\n<>"]/.test(url);
+    }
+
     function appendChatMessage({ container, senderName, text = "", attachments = [], isSelf, isDm = false, dmLabel = "", replyToId = null }) {
       const item = document.createElement("div"); item.className = `msg-item${isSelf ? " self" : ""}${isDm ? " dm" : ""}`;
       const metaEl = document.createElement("div"); metaEl.className = "msg-meta";
@@ -2764,9 +2855,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         textEl.textContent = text;
         bubble.appendChild(textEl);
       }
-      if (Array.isArray(attachments) && attachments.length > 0) {
+      const safeAtts = Array.isArray(attachments) ? attachments.filter(a => a && isSafeChatUrl(a.url)) : [];
+      if (safeAtts.length > 0) {
         const attWrap = document.createElement("div"); attWrap.className = `msg-attachments${text ? "" : " no-text"}`;
-        for (const att of attachments) {
+        for (const att of safeAtts) {
           const viewUrl = att.url;
           const dlUrl = `${viewUrl}${viewUrl.includes("?") ? "&" : "?"}download=1`;
           const isImg = (att.mime_type || "").startsWith("image/");
@@ -2781,7 +2873,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             imgWrap.appendChild(img); imgWrap.appendChild(sub); attWrap.appendChild(imgWrap);
           } else {
             const card = document.createElement("div"); card.className = "msg-file-card";
-            card.innerHTML = `<span style="font-size:1.25rem;">${getFileIcon(att.mime_type, att.filename)}</span><div class="msg-file-info"><span class="msg-file-name" title="${escapeHtml(att.filename || "file")}">${escapeHtml(att.filename || "file")}</span><span class="msg-file-size">${formatFileSize(att.size)}</span></div><div class="msg-file-actions">${isPdf ? `<a class="btn-link" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener">👁️ View</a>` : ""}<a class="btn-link secondary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(att.filename || "file")}">⬇️</a></div>`;
+            card.innerHTML = `<span style="font-size:1.25rem;">${getFileIcon(att.mime_type, att.filename)}</span><div class="msg-file-info"><span class="msg-file-name" title="${escapeHtml(att.filename || "file")}">${escapeHtml(att.filename || "file")}</span><span class="msg-file-size">${formatFileSize(att.size)}</span></div><div class="msg-file-actions">${isPdf ? `<a class="btn-link" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer">👁️ View</a>` : ""}<a class="btn-link secondary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(att.filename || "file")}">⬇️</a></div>`;
             card.querySelectorAll("a").forEach(a => { a.onclick = (e) => e.stopPropagation(); });
             attWrap.appendChild(card);
           }
@@ -2793,15 +2885,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       container.appendChild(item); container.scrollTop = container.scrollHeight;
     }
 
-    function handleIncomingRoomEvent(msg) {
+    function handleIncomingRoomEvent(msg, fromDataChannel = false) {
       if (!msg || !msg.type || (msg.msgId && rememberMsgId(msg.msgId))) return;
       const senderId = msg.sender; if (senderId === clientId) return;
       const senderName = msg.sender_name || peerNames[senderId] || "Participant";
-      if (msg.type === "screen_share_request") {
+      if (!fromDataChannel && msg.type === "screen_share_request") {
         if (isHost && currentHostId === clientId && senderId) { pendingScreenRequests[senderId] = { id: senderId, name: senderName }; playWaitingKnockSound(); showHostRequestBanner(senderId, senderName); scheduleParticipantsRender(); }
-      } else if (msg.type === "screen_share_approved") {
+      } else if (!fromDataChannel && msg.type === "screen_share_approved") {
         if (!msg.target || msg.target === clientId) { screenRequestPending = false; screenShareApproved = true; updateControlButtons(); showApprovedBanner(); }
-      } else if (msg.type === "screen_share_denied") {
+      } else if (!fromDataChannel && msg.type === "screen_share_denied") {
         if (!msg.target || msg.target === clientId) { screenRequestPending = false; screenShareApproved = false; updateControlButtons(); showNoticeBanner(msg.reason || "Screen share request was denied.", "denied", 4500); }
       } else if (msg.type === "caption") { displayCaption(senderName, msg.text); }
       else if (msg.type === "reaction") { showReaction(msg.emoji, senderName, senderId); }
@@ -2819,7 +2911,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const fullPayload = { ...payload, msgId: `${clientId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, sender: clientId, sender_name: getDisplayName() };
       if (targetId) fullPayload.target = targetId;
       sendSignal(fullPayload);
-      if (lkRoom && lkRoom.state === "connected") {
+      if (lkRoom && lkRoom.state === "connected" && ["caption", "reaction", "chat_public", "chat_private"].includes(payload.type)) {
         try { const bytes = new TextEncoder().encode(JSON.stringify(fullPayload)), opts = { reliable: true }; if (targetId) opts.destinationIdentities = [targetId]; lkRoom.localParticipant.publishData(bytes, opts).catch(() => {}); } catch {}
       }
     }
@@ -3923,11 +4015,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         document.getElementById(`req-${pid}`)?.remove(); removeVideoTile(pid); scheduleDmRefresh(); syncWhisperAudioTracks();
       });
       lkRoom.on(LivekitClient.RoomEvent.DataReceived, (payload, participant) => {
+        if (!participant?.identity || participant.identity === clientId) return;
         try {
           const msg = JSON.parse(new TextDecoder().decode(payload));
-          if (participant && !msg.sender) msg.sender = participant.identity;
-          if (participant && !msg.sender_name) msg.sender_name = participant.name || peerNames[participant.identity];
-          handleIncomingRoomEvent(msg);
+          if (!msg || typeof msg !== "object") return;
+          msg.sender = participant.identity;
+          msg.sender_name = participant.name || peerNames[participant.identity] || "Participant";
+          handleIncomingRoomEvent(msg, true);
         } catch {}
       });
       lkRoom.on(LivekitClient.RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -4065,6 +4159,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       hostBadge.classList.toggle("hidden", !strictHost); hostRecordBtn.classList.toggle("hidden", !strictHost);
       extendTimeBtn.classList.toggle("hidden", !(strictHost && meetingEndsAtMs));
       if (strictHost) { hostRecordBtn.textContent = isRecordingLocally ? "⏹ Stop Recording" : "🔴 Record"; hostRecordBtn.classList.toggle("danger", isRecordingLocally); hostRecordBtn.classList.toggle("secondary", !isRecordingLocally); }
+      hostLockRoomBtn.classList.toggle("hidden", !strictHost);
+      if (strictHost) { hostLockRoomBtn.textContent = roomLocked ? "🔒 Room Locked" : "🔓 Room Open"; hostLockRoomBtn.classList.toggle("danger", roomLocked); hostLockRoomBtn.classList.toggle("active", !roomLocked); }
       hostJoinPolicyBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) { hostJoinPolicyBtn.textContent = requireJoinApproval ? "Entry: Owner Approval" : "Entry: Direct Join"; hostJoinPolicyBtn.classList.toggle("warning", requireJoinApproval); hostJoinPolicyBtn.classList.toggle("active", !requireJoinApproval); }
       hostPolicyBtn.classList.toggle("hidden", !strictHost);
@@ -4085,6 +4181,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     hostRecordBtn.onclick = async () => { if (!isHost || currentHostId !== clientId) return; controlsDock.classList.remove("more-open"); if (isRecordingLocally) await stopHostRecording(true); else await startHostRecording(); };
+    hostLockRoomBtn.onclick = () => { if (isHost && currentHostId === clientId) sendSignal({ type: "set_room_locked", locked: !roomLocked }); };
     hostJoinPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_join_policy", require_approval: !requireJoinApproval }); };
     useMicBtn.onclick = async () => { micPopover.classList.add("hidden"); await enableMicrophone(); };
     useSpeakerBtn.onclick = async () => { micPopover.classList.add("hidden"); await useSpeakerOnly(); showNoticeBanner("🔊 Switched to Computer Speaker Only (microphone off).", "", 2500); };
@@ -4127,7 +4224,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function enterMeetingScreen(roomId, title) {
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
-      isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = "";
+      isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
@@ -4202,9 +4299,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         } else if (msg.type === "all_users") {
           waitingRoomOverlay.classList.add("hidden");
           if (msg.rejoin_token) rejoinToken = msg.rejoin_token;
+          if (msg.upload_token) uploadToken = msg.upload_token;
           isHost = Boolean(msg.is_host); currentHostId = msg.host_id || null;
           if (isHost && msg.host_secret) { try { sessionStorage.setItem(`vc_host_key_${currentRoomId}`, msg.host_secret); } catch {} }
-          requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); autoRecordOnJoin = Boolean(msg.auto_record);
+          requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked); autoRecordOnJoin = Boolean(msg.auto_record);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 100;
           syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           wbOpen = Boolean(msg.whiteboard_open); wbLocked = Boolean(msg.whiteboard_locked); wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : []; redrawWhiteboard();
@@ -4219,7 +4317,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         } else if (msg.type === "room_policy") {
           const prevSharer = activeSharer;
           isHost = msg.host_id === clientId; currentHostId = msg.host_id || null;
-          requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval);
+          requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count ?? waitingCount;
           if (prevSharer && !activeSharer && !isSharingScreen) {
             try { activeScreenPublication?.track?.detach(screenStageVideo); } catch {}
@@ -4245,7 +4343,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           screenRequestPending = false; screenShareApproved = false; updateControlButtons();
           showNoticeBanner(msg.reason || "Screen share stopped.", "denied", 4500);
         } else if (["screen_share_request", "screen_share_approved", "screen_share_denied", "caption", "reaction", "chat_public", "chat_private"].includes(msg.type)) {
-          handleIncomingRoomEvent(msg);
+          handleIncomingRoomEvent(msg, false);
         } else if (msg.type === "user_joined") {
           const isNew = !peerNames[msg.user.id];
           peerNames[msg.user.id] = msg.user.name; peerAvatars[msg.user.id] = msg.user.avatar || "";
@@ -4282,7 +4380,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       stopVoiceFxPipeline(); stopRawMicStream();
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) { lv.srcObject.getTracks().forEach(t => t.stop()); lv.srcObject = null; }
-      peerNames = {}; peerAvatars = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = "";
+      peerNames = {}; peerAvatars = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1;
       wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; isSharingScreen = false; hasJoinedRoom = false;
@@ -4443,11 +4541,38 @@ def upsert_meeting_policy(room_id: str, meta: dict):
 
 
 def sanitize_avatar(avatar: str | None) -> str:
-    if not isinstance(avatar, str):
+    if not isinstance(avatar, str) or len(avatar) > 600_000:
         return ""
-    if avatar.startswith("data:image/") and len(avatar) <= 600_000:
-        return avatar
+    for prefix in SAFE_AVATAR_PREFIXES:
+        if avatar.startswith(prefix):
+            b64_part = avatar[len(prefix):]
+            if b64_part and BASE64_BODY_RE.match(b64_part):
+                return avatar
+            return ""
     return ""
+
+
+def sanitize_attachments(room_id: str, raw_atts) -> list[dict]:
+    if not isinstance(raw_atts, list):
+        return []
+    meta = room_meta.get(room_id, {})
+    chat_files = meta.get("chat_files", {})
+    clean = []
+    for att in raw_atts[:6]:
+        if not isinstance(att, dict):
+            continue
+        fid = str(att.get("file_id", ""))
+        finfo = chat_files.get(fid)
+        if finfo:
+            clean.append({
+                "file_id": fid,
+                "filename": finfo["filename"],
+                "mime_type": finfo["mime_type"],
+                "size": finfo["size"],
+                "token": finfo["token"],
+                "url": f"/api/chat-files/{room_id}/{fid}?token={finfo['token']}",
+            })
+    return clean
 
 
 def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool) -> str:
@@ -4544,20 +4669,22 @@ async def owner_status(request: Request):
 
 
 @app.post("/api/meetings")
-async def create_meeting(payload: MeetingCreate):
+async def create_meeting(payload: MeetingCreate, request: Request):
+    check_rate_limit(f"create:{get_client_ip(request)}", 15, 60.0)
     meeting_id = generate_meeting_code()
     host_key = secrets.token_urlsafe(16)
     created_at = datetime.now(timezone.utc).isoformat()
-    title = payload.title.strip() or "Meeting"
-    host_name = payload.host_name.strip() or "Host"
+    title = (payload.title or "Meeting").strip()[:120] or "Meeting"
+    host_name = (payload.host_name or "Host").strip()[:60] or "Host"
+    scheduled_at = payload.scheduled_at[:64] if isinstance(payload.scheduled_at, str) and payload.scheduled_at else None
     duration_minutes = max(0, min(1440, int(payload.duration_minutes or 0)))
     with get_db() as conn:
         conn.execute(
             "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (meeting_id, title, host_name, payload.scheduled_at, created_at, host_key, int(payload.require_screen_approval), int(payload.record_meeting), int(payload.require_join_approval), duration_minutes),
+            (meeting_id, title, host_name, scheduled_at, created_at, host_key, int(payload.require_screen_approval), int(payload.record_meeting), int(payload.require_join_approval), duration_minutes),
         )
     return {
-        "id": meeting_id, "title": title, "host_name": host_name, "scheduled_at": payload.scheduled_at, "created_at": created_at,
+        "id": meeting_id, "title": title, "host_name": host_name, "scheduled_at": scheduled_at, "created_at": created_at,
         "host_key": host_key, "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
         "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes, "link": f"/room/{meeting_id}",
     }
@@ -4574,6 +4701,7 @@ async def list_meetings(request: Request):
 
 @app.get("/api/meetings/{meeting_id}")
 async def get_meeting(meeting_id: str):
+    validate_safe_id(meeting_id, "meeting ID")
     row = get_meeting_row(meeting_id)
     if not row:
         return {"id": meeting_id, "title": f"Room {meeting_id}", "host_name": None, "scheduled_at": None, "require_screen_approval": True, "record_meeting": False, "require_join_approval": False, "duration_minutes": 0}
@@ -4583,28 +4711,48 @@ async def get_meeting(meeting_id: str):
 @app.delete("/api/meetings/{meeting_id}")
 async def delete_meeting(meeting_id: str, request: Request):
     require_main_host(request)
+    validate_safe_id(meeting_id, "meeting ID")
     with get_db() as conn:
         if conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount == 0:
             raise HTTPException(status_code=404, detail="Meeting not found")
     return {"deleted": True}
 
 
+BLOCKED_EXTS = {".exe", ".bat", ".cmd", ".sh", ".msi", ".ps1", ".vbs", ".scr", ".com", ".hta", ".html", ".htm", ".svg"}
+
+
 @app.post("/api/chat-files/{room_id}")
 async def upload_chat_file(room_id: str, request: Request):
+    validate_safe_id(room_id, "room ID")
+    check_rate_limit(f"upload:{get_client_ip(request)}", 30, 60.0)
     sender_id = request.headers.get("x-client-id", "")
-    if room_id not in rooms or sender_id not in rooms[room_id]:
-        raise HTTPException(status_code=403, detail="Join the meeting room before uploading chat files.")
+    upload_token = request.headers.get("x-upload-token", "")
+    meta = room_meta.get(room_id)
+    expected_ut = meta.get("upload_tokens", {}).get(sender_id) if meta else None
+    if not meta or sender_id not in rooms.get(room_id, {}) or not expected_ut or not secrets.compare_digest(upload_token, expected_ut):
+        raise HTTPException(status_code=403, detail="Invalid upload credentials.")
+    if len(meta.get("chat_files", {})) >= MAX_CHAT_FILES_PER_ROOM:
+        raise HTTPException(status_code=429, detail="Room file limit reached.")
+    cl_hdr = request.headers.get("content-length")
+    if cl_hdr and cl_hdr.isdigit() and int(cl_hdr) > MAX_CHAT_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 25 MB limit.")
     data = await request.body()
     if not data:
         raise HTTPException(status_code=400, detail="Empty file.")
     if len(data) > MAX_CHAT_FILE_BYTES:
         raise HTTPException(status_code=413, detail="File exceeds 25 MB limit.")
+    if meta.get("chat_bytes", 0) + len(data) > MAX_CHAT_ROOM_BYTES:
+        raise HTTPException(status_code=413, detail="Room attachment storage quota exceeded.")
     raw_name = unquote(request.headers.get("x-file-name", "attachment"))
     orig_name = Path(raw_name).name.replace('"', "").strip() or "attachment"
     orig_name = orig_name[:120]
+    if Path(orig_name).suffix.lower() in BLOCKED_EXTS:
+        raise HTTPException(status_code=400, detail="This file type is blocked for security reasons.")
     req_mime = (request.headers.get("x-file-type") or "").split(";")[0].strip().lower()
     guessed_mime = (mimetypes.guess_type(orig_name)[0] or "").lower()
     mime_type = req_mime if (req_mime and req_mime != "application/octet-stream") else (guessed_mime or "application/octet-stream")
+    if "svg" in mime_type or "html" in mime_type:
+        mime_type = "application/octet-stream"
 
     safe_room = "".join(c for c in room_id if c.isalnum() or c in "-_") or "room"
     safe_disk = "".join(c for c in orig_name if c.isalnum() or c in "._-") or "file"
@@ -4613,7 +4761,8 @@ async def upload_chat_file(room_id: str, request: Request):
     file_path = CHAT_UPLOADS_DIR / f"{safe_room}_{file_id}_{safe_disk}"
     file_path.write_bytes(data)
 
-    room_meta[room_id].setdefault("chat_files", {})[file_id] = {
+    meta["chat_bytes"] = meta.get("chat_bytes", 0) + len(data)
+    meta.setdefault("chat_files", {})[file_id] = {
         "path": str(file_path),
         "filename": orig_name,
         "mime_type": mime_type,
@@ -4632,6 +4781,8 @@ async def upload_chat_file(room_id: str, request: Request):
 
 @app.get("/api/chat-files/{room_id}/{file_id}")
 async def get_chat_file(room_id: str, file_id: str, token: str = "", download: int = 0):
+    validate_safe_id(room_id, "room ID")
+    validate_safe_id(file_id, "file ID")
     meta = room_meta.get(room_id)
     finfo = meta.get("chat_files", {}).get(file_id) if meta else None
     if not finfo or not token or not secrets.compare_digest(token, finfo["token"]):
@@ -4657,14 +4808,21 @@ async def get_chat_file(room_id: str, file_id: str, token: str = "", download: i
 
 @app.post("/api/recordings/{room_id}")
 async def save_recording(room_id: str, request: Request):
+    validate_safe_id(room_id, "room ID")
+    check_rate_limit(f"rec:{get_client_ip(request)}", 10, 60.0)
     req_host_key = request.headers.get("x-host-key", "")
     row = get_meeting_row(room_id)
     expected_secret = (row.get("host_key") if row else None) or room_meta.get(room_id, {}).get("host_secret")
     if not (expected_secret and req_host_key and secrets.compare_digest(req_host_key, expected_secret)):
         raise HTTPException(status_code=403, detail="Strictly only the meeting host can save recordings.")
+    cl_hdr = request.headers.get("content-length")
+    if cl_hdr and cl_hdr.isdigit() and int(cl_hdr) > MAX_RECORDING_BYTES:
+        raise HTTPException(status_code=413, detail="Recording exceeds 250 MB limit.")
     data = await request.body()
     if not data:
         raise HTTPException(status_code=400, detail="Empty recording")
+    if len(data) > MAX_RECORDING_BYTES:
+        raise HTTPException(status_code=413, detail="Recording exceeds 250 MB limit.")
     safe_room = "".join(c for c in room_id if c.isalnum() or c in "-_") or "meeting"
     filename = f"meeting-{safe_room}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.webm"
     file_path = RECORDINGS_DIR / filename
@@ -4712,6 +4870,8 @@ def _iter_file_range(file_path: Path, start: int, end: int, chunk_size: int = 25
 async def get_recording_file(filename: str, request: Request, download: int = 0):
     require_main_host(request)
     safe_name = Path(filename).name
+    if safe_name != filename or not safe_name.endswith(".webm"):
+        raise HTTPException(status_code=404, detail="Recording not found")
     file_path = RECORDINGS_DIR / safe_name
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Recording not found")
@@ -4795,11 +4955,11 @@ def build_policy_payload(room_id: str) -> dict:
     meta = room_meta[room_id]
     return {
         "type": "room_policy", "host_id": meta["host_id"], "require_screen_approval": meta["require_screen_approval"],
-        "require_join_approval": meta["require_join_approval"], "active_sharer": meta["active_sharer"],
-        "active_sharer_name": meta["active_sharer_name"], "is_recording": meta["is_recording"],
-        "recording_by": meta["recording_by"], "waiting_count": len(waiting_rooms.get(room_id, {})),
-        "whiteboard_open": meta["whiteboard_open"], "whiteboard_locked": meta["whiteboard_locked"],
-        "duration_minutes": meta.get("duration_minutes", 0),
+        "require_join_approval": meta["require_join_approval"], "room_locked": meta["room_locked"],
+        "active_sharer": meta["active_sharer"], "active_sharer_name": meta["active_sharer_name"],
+        "is_recording": meta["is_recording"], "recording_by": meta["recording_by"],
+        "waiting_count": len(waiting_rooms.get(room_id, {})), "whiteboard_open": meta["whiteboard_open"],
+        "whiteboard_locked": meta["whiteboard_locked"], "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
     }
@@ -4815,21 +4975,24 @@ async def admit_user_to_room(room_id: str, uid: str, ws: WebSocket, name: str, a
         except Exception:
             pass
     rooms[room_id][uid] = {"ws": ws, "name": name, "avatar": avatar}
-    rejoin_token = secrets.token_urlsafe(12)
+    rejoin_token = secrets.token_urlsafe(16)
+    upload_token = secrets.token_urlsafe(16)
     meta["rejoin_tokens"][uid] = rejoin_token
+    meta["upload_tokens"][uid] = upload_token
     lk_token = mint_livekit_token(room_id, uid, name, is_host)
 
     payload = {
         "type": "all_users", "users": existing_users, "is_host": is_host, "host_id": meta["host_id"],
         "require_screen_approval": meta["require_screen_approval"], "require_join_approval": meta["require_join_approval"],
-        "auto_record": meta["auto_record"], "is_recording": meta["is_recording"], "recording_by": meta["recording_by"],
+        "room_locked": meta["room_locked"], "auto_record": meta["auto_record"],
+        "is_recording": meta["is_recording"], "recording_by": meta["recording_by"],
         "active_sharer": meta["active_sharer"], "active_sharer_name": meta["active_sharer_name"],
         "waiting_count": len(waiting_rooms.get(room_id, {})), "whiteboard_open": meta["whiteboard_open"],
         "whiteboard_locked": meta["whiteboard_locked"], "whiteboard_strokes": meta["whiteboard_strokes"],
         "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
-        "rejoin_token": rejoin_token,
+        "rejoin_token": rejoin_token, "upload_token": upload_token,
         "livekit_url": resolve_livekit_url_for_ws(ws), "livekit_token": lk_token, "max_users": MAX_USERS_PER_ROOM,
     }
     if is_host and meta.get("host_secret"):
@@ -4849,6 +5012,9 @@ async def admit_user_to_room(room_id: str, uid: str, ws: WebSocket, name: str, a
 
 @app.websocket("/ws/{room_id}/{client_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str, name: str = "Guest", host_key: str = ""):
+    if not room_id or ".." in room_id or not SAFE_ID_RE.match(room_id) or not SAFE_ID_RE.match(client_id):
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     meeting_row = get_meeting_row(room_id)
     if room_id not in rooms:
@@ -4861,12 +5027,15 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "host_secret": meeting_row.get("host_key") if meeting_row else None,
             "require_screen_approval": bool(meeting_row["require_screen_approval"]) if meeting_row else True,
             "require_join_approval": bool(meeting_row["require_join_approval"]) if meeting_row else False,
+            "room_locked": False,
             "auto_record": bool(meeting_row["record_meeting"]) if meeting_row else False,
             "duration_minutes": duration_mins,
             "ends_at": ends_at,
             "timer_task": asyncio.create_task(run_meeting_timer(room_id)) if ends_at else None,
             "rejoin_tokens": {},
+            "upload_tokens": {},
             "chat_files": {},
+            "chat_bytes": 0,
             "active_sharer": None, "active_sharer_name": None,
             "approved_sharers": set(), "pending_screen_requests": {},
             "is_recording": False, "recording_by": None,
@@ -4875,15 +5044,30 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
         }
 
     meta = room_meta[room_id]
-    user_name = name
+    user_name = (name or "Guest").strip()[:60] or "Guest"
     user_avatar = ""
     is_host = False
     joined_or_waiting = False
+    ws_msg_times: list[float] = []
 
     try:
         while True:
             data = await websocket.receive_text()
-            message = json.loads(data)
+            if len(data) > MAX_WS_MSG_BYTES:
+                continue
+            now_mono = time.monotonic()
+            ws_msg_times = [t for t in ws_msg_times if now_mono - t < 2.0]
+            if len(ws_msg_times) >= 90:
+                await websocket.close(code=1008)
+                break
+            ws_msg_times.append(now_mono)
+
+            try:
+                message = json.loads(data)
+            except Exception:
+                continue
+            if not isinstance(message, dict):
+                continue
             msg_type = message.get("type")
             target = message.get("target")
 
@@ -4893,7 +5077,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
             if msg_type == "join_room" and not joined_or_waiting:
                 joined_or_waiting = True
-                user_name = (message.get("name") or name or "Guest").strip()[:60]
+                user_name = (str(message.get("name") or name or "Guest")).strip()[:60] or "Guest"
                 user_avatar = sanitize_avatar(message.get("avatar"))
 
                 if client_id not in rooms[room_id] and len(rooms[room_id]) >= MAX_USERS_PER_ROOM:
@@ -4913,16 +5097,25 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 if is_host:
                     meta["host_id"] = client_id
 
-                req_rejoin_token = message.get("rejoin_token") or ""
+                req_rejoin_token = str(message.get("rejoin_token") or "")
                 valid_rejoin = (
                     client_id in rooms[room_id]
                     and bool(req_rejoin_token)
                     and secrets.compare_digest(req_rejoin_token, meta["rejoin_tokens"].get(client_id, ""))
                 )
 
+                if not is_host and not valid_rejoin and meta["room_locked"]:
+                    await websocket.send_text(json.dumps({"type": "join_denied", "reason": "This meeting has been locked by the host."}))
+                    await websocket.close()
+                    return
+
                 if is_host or not meta["require_join_approval"] or valid_rejoin:
                     await admit_user_to_room(room_id, client_id, websocket, user_name, user_avatar, is_host)
                 else:
+                    if len(waiting_rooms[room_id]) >= MAX_WAITING_PER_ROOM:
+                        await websocket.send_text(json.dumps({"type": "join_denied", "reason": "Waiting room is currently full."}))
+                        await websocket.close()
+                        return
                     waiting_rooms[room_id][client_id] = {"ws": websocket, "name": user_name, "avatar": user_avatar}
                     await websocket.send_text(json.dumps({"type": "waiting_room", "title": latest_row["title"] if latest_row else f"Room {room_id}", "host_present": bool(meta["host_id"] and meta["host_id"] in rooms[room_id])}))
                     host_id = meta["host_id"]
@@ -4955,6 +5148,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                             await _safe_send(w_info["ws"], json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}))
                             await w_info["ws"].close()
                     await broadcast_waiting_count(room_id)
+
+            elif msg_type == "set_room_locked":
+                if client_id == meta["host_id"]:
+                    meta["room_locked"] = bool(message.get("locked", False))
+                    await broadcast_room(room_id, build_policy_payload(room_id))
 
             elif msg_type == "set_join_policy":
                 if client_id == meta["host_id"]:
@@ -5000,7 +5198,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             elif msg_type == "wb_commit":
                 if not meta["whiteboard_locked"] or client_id == meta["host_id"]:
                     stroke = message.get("stroke")
-                    if isinstance(stroke, dict):
+                    if isinstance(stroke, dict) and len(json.dumps(stroke)) <= 120_000:
                         stroke["sender"] = client_id
                         meta["whiteboard_strokes"].append(stroke)
                         if len(meta["whiteboard_strokes"]) > MAX_WB_STROKES:
@@ -5020,16 +5218,41 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     meta["whiteboard_strokes"].clear()
                     await broadcast_room(room_id, {"type": "wb_clear", "by": user_name}, exclude_id=client_id)
 
-            elif msg_type in ("chat_public", "reaction", "caption"):
-                message["sender"] = client_id
-                message["sender_name"] = user_name
-                await broadcast_room(room_id, message, exclude_id=client_id)
+            elif msg_type == "chat_public":
+                clean_msg = {
+                    "type": "chat_public",
+                    "msgId": str(message.get("msgId", ""))[:64],
+                    "sender": client_id,
+                    "sender_name": user_name,
+                    "text": str(message.get("text") or "")[:2000],
+                    "attachments": sanitize_attachments(room_id, message.get("attachments")),
+                }
+                if clean_msg["text"] or clean_msg["attachments"]:
+                    await broadcast_room(room_id, clean_msg, exclude_id=client_id)
+
+            elif msg_type == "reaction":
+                emoji = str(message.get("emoji") or "")[:16]
+                if emoji:
+                    await broadcast_room(room_id, {"type": "reaction", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "emoji": emoji}, exclude_id=client_id)
+
+            elif msg_type == "caption":
+                cap_text = str(message.get("text") or "")[:500]
+                if cap_text:
+                    await broadcast_room(room_id, {"type": "caption", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "text": cap_text, "is_final": bool(message.get("is_final"))}, exclude_id=client_id)
 
             elif msg_type == "chat_private":
                 if target and target in rooms.get(room_id, {}):
-                    message["sender"] = client_id
-                    message["sender_name"] = user_name
-                    await _safe_send(rooms[room_id][target]["ws"], json.dumps(message))
+                    clean_dm = {
+                        "type": "chat_private",
+                        "msgId": str(message.get("msgId", ""))[:64],
+                        "target": target,
+                        "sender": client_id,
+                        "sender_name": user_name,
+                        "text": str(message.get("text") or "")[:2000],
+                        "attachments": sanitize_attachments(room_id, message.get("attachments")),
+                    }
+                    if clean_dm["text"] or clean_dm["attachments"]:
+                        await _safe_send(rooms[room_id][target]["ws"], json.dumps(clean_dm))
 
             elif msg_type == "recording_started":
                 if client_id == meta["host_id"]:
@@ -5063,7 +5286,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     meta["pending_screen_requests"][client_id] = user_name
                     host_id = meta["host_id"]
                     if host_id and host_id in rooms.get(room_id, {}):
-                        await _safe_send(rooms[room_id][host_id]["ws"], json.dumps({"type": "screen_share_request", "msgId": message.get("msgId"), "sender": client_id, "sender_name": user_name}))
+                        await _safe_send(rooms[room_id][host_id]["ws"], json.dumps({"type": "screen_share_request", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name}))
                     elif not host_id:
                         meta["pending_screen_requests"].pop(client_id, None)
                         await websocket.send_text(json.dumps({"type": "screen_share_denied", "reason": "The meeting host is not in the room yet."}))
@@ -5135,6 +5358,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
         if room_id in rooms and client_id in rooms[room_id] and rooms[room_id][client_id]["ws"] is websocket:
             del rooms[room_id][client_id]
             meta["rejoin_tokens"].pop(client_id, None)
+            meta["upload_tokens"].pop(client_id, None)
             meta["approved_sharers"].discard(client_id)
             meta["pending_screen_requests"].pop(client_id, None)
 
