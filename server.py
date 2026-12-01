@@ -136,7 +136,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .card { background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
     .card h2 { margin: 0; font-size: 1.1rem; color: var(--text-heading); }
     label { font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.3rem; }
-    input[type="text"], input[type="datetime-local"], select { width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 0.95rem; }
+    input[type="text"], input[type="datetime-local"], select, textarea { width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 0.95rem; }
+    textarea { resize: vertical; font-family: inherit; line-height: 1.4; }
     input[type="datetime-local"] { cursor: pointer; }
     input[type="datetime-local"]::-webkit-calendar-picker-indicator {
       cursor: pointer;
@@ -170,7 +171,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .meeting-title { font-weight: 600; font-size: 1rem; word-break: break-word; }
     .meeting-sub { font-size: 0.82rem; color: var(--text-muted); word-break: break-word; }
     .link-box { background: var(--bg-input); border: 1px dashed #8ab4f8; padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.85rem; word-break: break-all; color: var(--link-color); }
-    #player-modal, #img-lightbox, #cam-fx-modal, #leave-confirm-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #leave-confirm-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .voice-meter-wrap { width: 100%; height: 10px; background: var(--bg-input); border-radius: 999px; overflow: hidden; border: 1px solid var(--border-strong); }
+    .voice-meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #1e8e3e, #8ab4f8, #f59e0b); transition: width 0.06s linear; }
     .player-box { background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 14px; padding: 1rem; width: min(95vw, 960px); display: flex; flex-direction: column; gap: 0.75rem; }
     .fx-box { background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 16px; padding: 1rem; width: min(96vw, 560px); max-height: 90dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.85rem; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); }
     .fx-preview-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #141517; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: center; }
@@ -322,10 +325,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .placeholder.has-avatar-img .ph-text { position: absolute; bottom: 8px; right: 10px; background: rgba(0, 0, 0, 0.42); backdrop-filter: blur(4px); color: rgba(255, 255, 255, 0.86); padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 500; z-index: 2; }
     .label { position: absolute; bottom: 8px; left: 10px; background: rgba(0, 0, 0, 0.42); backdrop-filter: blur(4px); color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.8rem; font-weight: 500; z-index: 2; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
     .tile-actions { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; gap: 4px; align-items: center; }
-    .pin-btn, .snap-btn { background: rgba(32, 33, 36, 0.72); color: #e8eaed; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; opacity: 0; transition: opacity 0.15s, background 0.15s; }
-    .video-tile:hover .pin-btn, .video-tile:hover .snap-btn, .pin-btn.pinned { opacity: 1; }
+    .pin-btn, .snap-btn, .tile-mute-btn { background: rgba(32, 33, 36, 0.72); color: #e8eaed; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; opacity: 0; transition: opacity 0.15s, background 0.15s; }
+    .video-tile:hover .pin-btn, .video-tile:hover .snap-btn, .video-tile:hover .tile-mute-btn, .pin-btn.pinned { opacity: 1; }
     .pin-btn.pinned { background: #1a73e8; color: #fff; }
     .snap-btn:hover { background: #1e8e3e; color: #fff; }
+    .tile-mute-btn:hover { background: #ea4335; color: #fff; }
     .tile-reaction { position: absolute; top: 10px; left: 10px; background: rgba(32, 33, 36, 0.86); color: #fff; border: 1px solid rgba(255, 255, 255, 0.14); padding: 4px 8px; border-radius: 999px; font-size: 1.25rem; z-index: 4; animation: popIn 0.2s ease-out; }
     #caption-bar { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); max-width: min(92%, 760px); background: rgba(32, 33, 36, 0.9); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff; padding: 0.5rem 0.9rem; border-radius: 10px; font-size: 0.95rem; line-height: 1.4; text-align: center; z-index: 20; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
     #caption-speaker { color: #8ab4f8; font-weight: 700; margin-right: 6px; }
@@ -408,7 +412,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .hide-sm { display: none !important; }
       .mobile-only { display: inline-flex !important; }
       #mobile-view-bar { display: flex; }
-      input[type="text"], input[type="datetime-local"], select { font-size: 16px; }
+      input[type="text"], input[type="datetime-local"], select, textarea { font-size: 16px; }
       #lobby-view { margin: 1rem auto; padding: 0 0.85rem; gap: 1rem; }
       .lobby-header h1 { font-size: 1.25rem; }
       .profile-setup { width: 100%; }
@@ -490,9 +494,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <button id="sched-btn">Create Scheduled Link</button>
           <div id="sched-result" class="hidden" style="display:flex;flex-direction:column;gap:0.6rem;">
             <div class="link-box" id="sched-link-box"></div>
+            <div>
+              <label for="sched-invite-msg">Invitation Message</label>
+              <textarea id="sched-invite-msg" rows="4"></textarea>
+            </div>
             <div class="row">
               <button id="sched-start-btn" class="active" type="button" style="flex:1;">Start the Meeting</button>
-              <button id="sched-copy-btn" class="secondary" type="button" style="flex:1;">Copy Link</button>
+              <button id="sched-copy-invite-btn" type="button" style="flex:1;">📋 Copy Invite</button>
+              <button id="sched-copy-btn" class="secondary" type="button" style="flex:1;">🔗 Copy Link</button>
             </div>
           </div>
         </div>
@@ -573,13 +582,55 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <div id="voice-fx-modal" class="hidden">
+    <div class="fx-box">
+      <div class="player-header"><strong>🎙️ Live Voice Changer</strong><button id="vfx-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button></div>
+      <div style="display:flex;flex-direction:column;gap:0.45rem;">
+        <div class="row" style="justify-content:space-between;">
+          <span id="vfx-status-pill" style="font-size:0.82rem;color:var(--text-muted);">Preset: Normal (Natural Voice)</span>
+          <span id="vfx-mic-state" style="font-size:0.78rem;color:var(--link-color);">Mic Off</span>
+        </div>
+        <div class="voice-meter-wrap"><div id="vfx-meter-fill" class="voice-meter-fill"></div></div>
+      </div>
+      <div>
+        <div class="fx-section-title">1. Voice Presets (Real-Time)</div>
+        <div class="fx-grid" id="vfx-preset-grid">
+          <button type="button" class="fx-chip" data-vfx="none">🎙️ Normal</button>
+          <button type="button" class="fx-chip" data-vfx="deep">🗿 Deep Bass</button>
+          <button type="button" class="fx-chip" data-vfx="anime">🌸 Cute / High</button>
+          <button type="button" class="fx-chip" data-vfx="helium">🐿️ Chipmunk</button>
+          <button type="button" class="fx-chip" data-vfx="robot">🤖 Robot</button>
+          <button type="button" class="fx-chip" data-vfx="monster">👹 Monster</button>
+          <button type="button" class="fx-chip" data-vfx="alien">👽 Alien</button>
+          <button type="button" class="fx-chip" data-vfx="radio">📻 Radio</button>
+          <button type="button" class="fx-chip" data-vfx="echo">🏔️ Cavern Echo</button>
+          <button type="button" class="fx-chip" data-vfx="phone">📞 Old Phone</button>
+        </div>
+      </div>
+      <div>
+        <div class="row" style="justify-content:space-between;margin-bottom:0.25rem;">
+          <span class="fx-section-title" style="margin:0;">2. Fine-Tune Pitch</span>
+          <span id="vfx-pitch-label" style="font-size:0.82rem;font-weight:700;color:var(--link-color);">0 st</span>
+        </div>
+        <input id="vfx-pitch-slider" type="range" min="-12" max="12" step="0.5" value="0" style="width:100%;accent-color:#1a73e8;cursor:pointer;" />
+      </div>
+      <div class="row" style="justify-content: space-between; border-top: 1px solid var(--border); padding-top: 0.65rem;">
+        <label class="checkbox-row" title="Use headphones when testing to avoid echo"><input id="vfx-monitor-chk" type="checkbox" /> 🎧 Hear Myself (Use Headphones)</label>
+        <div class="row">
+          <button id="vfx-enable-mic-btn" class="active hidden" type="button">🎤 Turn On Mic</button>
+          <button id="vfx-reset-btn" class="secondary" type="button">↺ Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="call-view" class="hidden">
     <div id="banner-container"></div>
     <video id="pip-video" autoplay playsinline muted style="position:fixed;width:16px;height:16px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;"></video>
     <div id="call-body">
       <div id="stage">
         <div id="view-swipe-toast" class="hidden"></div>
-        <div id="join-options-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="modal-avatar-preview" class="avatar-circle large">U</div><h2 id="join-modal-title">Choose Audio &amp; Camera</h2><p>Select how you want to join this meeting. You can switch anytime on screen.</p><div class="join-choice-grid"><button id="modal-mic-btn" class="active join-choice-btn">🎤 Join with Microphone</button><button id="modal-speaker-btn" class="join-choice-btn">🔊 Join with Only Computer Speaker</button></div><hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.2rem 0;" /><div class="row" style="justify-content: center; width: 100%;"><button id="modal-cam-btn" class="secondary" style="flex: 1;">📷 Enable Camera</button><button id="modal-fx-btn" class="secondary" type="button">🎭 BG &amp; Effects</button></div></div></div>
+        <div id="join-options-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="modal-avatar-preview" class="avatar-circle large">U</div><h2 id="join-modal-title">Choose Audio &amp; Camera</h2><p>Select how you want to join this meeting. You can switch anytime on screen.</p><div class="join-choice-grid"><button id="modal-mic-btn" class="active join-choice-btn">🎤 Join with Microphone</button><button id="modal-speaker-btn" class="join-choice-btn">🔊 Join with Only Computer Speaker</button></div><hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.2rem 0;" /><div class="row" style="justify-content: center; width: 100%;"><button id="modal-cam-btn" class="secondary" style="flex: 1;">📷 Enable Camera</button><button id="modal-fx-btn" class="secondary" type="button">🎭 BG &amp; Effects</button><button id="modal-vfx-btn" class="secondary" type="button">🎙️ Voice FX</button></div></div></div>
         <div id="waiting-room-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="waiting-avatar-preview" class="avatar-circle large">U</div><div class="spinner"></div><h2>Waiting Room</h2><p id="waiting-room-status">Waiting for the meeting owner to let you in...</p><button id="cancel-waiting-btn" class="danger" style="width: 100%;">Leave Waiting Room</button></div></div>
         <div id="reaction-layer"></div>
         <div id="audio-container" style="position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
@@ -634,6 +685,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div id="mic-popover" class="mic-popover hidden">
             <button id="use-mic-btn" type="button">🎤 Use Microphone</button>
             <button id="use-speaker-btn" type="button">🔊 Speaker Only (Mic Off)</button>
+            <button id="popover-vfx-btn" type="button">🎙️ Voice Changer</button>
           </div>
         </div>
         <button id="mute-speaker-btn" class="meet-btn icon-only" type="button" title="Mute or unmute incoming speaker audio">🔊</button>
@@ -652,6 +704,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div class="secondary-controls">
         <button id="cc-btn" class="secondary" type="button">💬 CC: Off</button>
         <button id="cam-fx-btn" class="secondary" type="button" title="Change background (no green screen), styles &amp; camera effects">🎭 Cam FX</button>
+        <button id="voice-fx-btn" class="secondary" type="button" title="Live Voice Changer &amp; Pitch Effects">🎙️ Voice FX</button>
         <select id="view-mode-select" title="Switch Meeting View"><option value="grid">📐 Grid View</option><option value="speaker">🎤 Speaker View</option><option value="sidebar">◫ Sidebar View</option><option value="compact">🪪 Compact View</option></select>
         <select id="quality-mode-select" title="Video Quality &amp; Smoothness"><option value="auto">🎥 Auto HD (Smooth)</option><option value="hd">🌟 Full HD (1080p Real-Time)</option><option value="saver">📶 Data Saver (360p)</option></select>
         <select id="call-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select>
@@ -719,6 +772,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const schedLinkBox = document.getElementById("sched-link-box");
     const schedStartBtn = document.getElementById("sched-start-btn");
     const schedCopyBtn = document.getElementById("sched-copy-btn");
+    const schedInviteMsg = document.getElementById("sched-invite-msg");
+    const schedCopyInviteBtn = document.getElementById("sched-copy-invite-btn");
     const meetingList = document.getElementById("meeting-list");
     const refreshListBtn = document.getElementById("refresh-list-btn");
     const recordingList = document.getElementById("recording-list");
@@ -746,6 +801,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const fxResetBtn = document.getElementById("fx-reset-btn");
     const fxToggleCamBtn = document.getElementById("fx-toggle-cam-btn");
     const fxCloseBtn = document.getElementById("fx-close-btn");
+    const voiceFxModal = document.getElementById("voice-fx-modal");
+    const vfxCloseBtn = document.getElementById("vfx-close-btn");
+    const vfxStatusPill = document.getElementById("vfx-status-pill");
+    const vfxMicState = document.getElementById("vfx-mic-state");
+    const vfxMeterFill = document.getElementById("vfx-meter-fill");
+    const vfxPitchSlider = document.getElementById("vfx-pitch-slider");
+    const vfxPitchLabel = document.getElementById("vfx-pitch-label");
+    const vfxMonitorChk = document.getElementById("vfx-monitor-chk");
+    const vfxEnableMicBtn = document.getElementById("vfx-enable-mic-btn");
+    const vfxResetBtn = document.getElementById("vfx-reset-btn");
 
     const pipVideo = document.getElementById("pip-video");
     const callTitleText = document.getElementById("call-title-text");
@@ -764,6 +829,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostPolicyBtn = document.getElementById("host-policy-btn");
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
     const camFxBtn = document.getElementById("cam-fx-btn");
+    const voiceFxBtn = document.getElementById("voice-fx-btn");
     const viewModeSelect = document.getElementById("view-mode-select");
     const qualityModeSelect = document.getElementById("quality-mode-select");
     const callThemeSelect = document.getElementById("call-theme-select");
@@ -775,6 +841,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const micPopover = document.getElementById("mic-popover");
     const useMicBtn = document.getElementById("use-mic-btn");
     const useSpeakerBtn = document.getElementById("use-speaker-btn");
+    const popoverVfxBtn = document.getElementById("popover-vfx-btn");
     const muteSpeakerBtn = document.getElementById("mute-speaker-btn");
     const camBtn = document.getElementById("cam-btn");
     const snapshotBtn = document.getElementById("snapshot-btn");
@@ -829,6 +896,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const modalSpeakerBtn = document.getElementById("modal-speaker-btn");
     const modalCamBtn = document.getElementById("modal-cam-btn");
     const modalFxBtn = document.getElementById("modal-fx-btn");
+    const modalVfxBtn = document.getElementById("modal-vfx-btn");
     const waitingRoomOverlay = document.getElementById("waiting-room-overlay");
     const waitingAvatarPreview = document.getElementById("waiting-avatar-preview");
     const waitingRoomStatus = document.getElementById("waiting-room-status");
@@ -896,6 +964,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let blurBgCanvas = null, blurBgCtx = null, fxStream = null, fxWorker = null, fxWorkerUrl = null, fxLoopTimer = null, fxRafId = null;
     let selfieSeg = null, segReady = false, segBusy = false, segInitPromise = null, lastSegSentAt = 0, lastFxFrameAt = 0, customBgImg = null;
     const presetBgCache = {}, fxParticles = [];
+
+    let voicePreset = localStorage.getItem("vc_voice_preset") || "none";
+    let voicePitch = Number(localStorage.getItem("vc_voice_pitch") || 0) || 0;
+    let voiceMonitorSelf = false;
+    let rawMicStream = null, voiceFxCtx = null, voiceFxDest = null, voiceFxWorkletLoaded = false, voiceFxWorkletLoading = null;
+    let voiceFxSource = null, voiceFxMonitorGain = null, voiceFxDryAnalyser = null, voiceFxMeterTimer = null;
+    let voiceFxActiveNodes = [], voiceFxPitchNode = null, voiceFxOscNode = null;
 
     let wbOpen = false, wbLocked = false, wbTool = "pen", wbColor = "#111827", wbHistory = [];
     let wbIsDrawing = false, wbCurrentStroke = null, wbLastPoint = null, wbLastLiveSentAt = 0;
@@ -1102,7 +1177,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!speakerMuted) audioContainer.querySelectorAll("audio").forEach((a) => { if (a.paused) a.play().catch(() => {}); });
       if (micEnabled && lkRoom?.state === "connected") {
         const lp = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
-        if (!lp?.track || lp.track.mediaStreamTrack?.readyState === "ended") enableMicrophone();
+        const rawEnded = rawMicStream?.getAudioTracks()[0]?.readyState === "ended";
+        if (!lp?.track || lp.track.mediaStreamTrack?.readyState === "ended" || rawEnded) enableMicrophone();
       }
     }
     function startBackgroundKeepalive() {
@@ -1277,8 +1353,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!hasJoinedRoom || isLeavingCall || !wantMicOnJoin || !lkRoom || lkRoom.state !== "connected") return;
       const lp = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
       const track = lp?.track?.mediaStreamTrack;
-      if (!track || track.readyState === "ended" || track.muted) {
-        try { await lkRoom.localParticipant.setMicrophoneEnabled(false); } catch {}
+      const rawTrack = rawMicStream?.getAudioTracks()[0];
+      if (!track || track.readyState === "ended" || track.muted || !rawTrack || rawTrack.readyState === "ended" || rawTrack.muted) {
+        if (lp?.track) { try { await lkRoom.localParticipant.unpublishTrack(lp.track, true); } catch {} }
+        stopVoiceFxPipeline(); stopRawMicStream();
         await enableMicrophone();
       }
     }
@@ -1875,6 +1953,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (changed) scheduleDmRefresh();
     }
 
+    function hostMuteMember(targetId, targetName) {
+      if (!isHost || currentHostId !== clientId || !targetId || targetId === clientId) return;
+      sendSignal({ type: "host_mute_member", target: targetId });
+      showNoticeBanner(`🔇 Muted ${targetName || "member"}.`, "", 2400);
+    }
+
+    function updateTileHostMuteButtons() {
+      const strictHost = Boolean(isHost && currentHostId === clientId);
+      document.querySelectorAll("#video-grid .video-tile").forEach(tile => {
+        const tid = tile.id.replace("tile-", "");
+        const btn = tile.querySelector(".tile-mute-btn");
+        if (!btn) return;
+        const canMute = strictHost && tid !== "local" && getRemoteMediaStatus(tid).mic;
+        btn.classList.toggle("hidden", !canMute);
+      });
+    }
     function updateParticipantCounters() {
       const inMeetingCount = Object.keys(peerNames).length + 1;
       participantCountEl.textContent = `👥 ${inMeetingCount} / ${maxUsersInRoom}`;
@@ -1886,6 +1980,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       joiningBtnBadge.classList.toggle("hidden", effectiveWaiting === 0);
       joiningBtnBadge.textContent = `${effectiveWaiting}`;
       updateMediaSession();
+      updateTileHostMuteButtons();
     }
 
     function sendScreenDecision(requesterId, approved) {
@@ -1970,7 +2065,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         { id: clientId, name: getDisplayName(), avatar: localAvatar, isSelf: true, isHost: isHost && currentHostId === clientId, isPresenting: isSharingScreen, mic: micEnabled, cam: camEnabled },
         ...Object.entries(peerNames).map(([id, name]) => { const s = getRemoteMediaStatus(id); return { id, name, avatar: peerAvatars[id] || "", isSelf: false, isHost: id === currentHostId, isPresenting: id === activeSharer, mic: s.mic, cam: s.cam }; })
       ];
-      const inHeader = document.createElement("div"); inHeader.className = "p-section-title"; inHeader.textContent = `In Meeting (${allParticipants.length})`;
+      const strictHost = Boolean(isHost && currentHostId === clientId);
+      const inHeader = document.createElement("div"); inHeader.className = "p-section-title"; inHeader.innerHTML = `<span>In Meeting (${allParticipants.length})</span>`;
+      if (strictHost && allParticipants.some(x => !x.isSelf && x.mic)) {
+        const muteAllBtn = document.createElement("button"); muteAllBtn.className = "danger"; muteAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; muteAllBtn.textContent = "🔇 Mute All";
+        muteAllBtn.onclick = () => { sendSignal({ type: "host_mute_all" }); showNoticeBanner("🔇 Muted all members.", "", 2500); };
+        inHeader.appendChild(muteAllBtn);
+      }
       frag.appendChild(inHeader);
 
       const speakingSet = new Set(lkSpeakingIds); if (localMicSpeaking && micEnabled) speakingSet.add("local");
@@ -1989,6 +2090,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const right = document.createElement("div"); right.className = "participant-right";
         right.innerHTML = `<span>${p.mic ? "🎤" : "🔇"}</span><span>${p.cam ? "📷" : "🚫"}</span>`;
         if (!p.isSelf) {
+          if (strictHost) {
+            const muteBtn = document.createElement("button");
+            muteBtn.className = p.mic ? "danger" : "secondary";
+            muteBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
+            muteBtn.textContent = p.mic ? "🔇 Mute" : "Muted";
+            muteBtn.disabled = !p.mic;
+            muteBtn.title = p.mic ? `Mute ${p.name}'s microphone` : `${p.name} is already muted`;
+            muteBtn.onclick = () => hostMuteMember(p.id, p.name);
+            right.appendChild(muteBtn);
+          }
           const dmBtn = document.createElement("button"); dmBtn.className = "secondary"; dmBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;"; dmBtn.textContent = "DM";
           dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); switchChatTab("private"); dmTarget.value = p.id; chatInput.focus(); };
           right.appendChild(dmBtn);
@@ -2435,6 +2546,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       history.pushState({}, "", `/room/${meeting.id}`);
       enterMeetingScreen(meeting.id, meeting.title);
     };
+
+    function formatInviteDateTime(iso) {
+      if (!iso) return "now";
+      const d = new Date(iso);
+      if (isNaN(d)) return iso;
+      const datePart = d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+      const timePart = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+      return `${datePart} ${timePart}`;
+    }
+
+    function buildMeetingInviteText(title, scheduledAt, durationMinutes, url) {
+      const whenText = formatInviteDateTime(scheduledAt);
+      return `Hello! I invite you to join my meeting online, this ${whenText}.\nMeeting: ${title || "Meeting"}\nDuration: ${formatDurationLabel(durationMinutes)}\nLink: ${url}`;
+    }
+
     schedBtn.onclick = async () => {
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
@@ -2443,10 +2569,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
       const meetingUrl = getMeetingUrl(meeting.id);
       schedLinkBox.textContent = `Scheduled (${formatDurationLabel(meeting.duration_minutes)})! Link: ${meetingUrl}`;
+      schedInviteMsg.value = buildMeetingInviteText(meeting.title, meeting.scheduled_at, meeting.duration_minutes, meetingUrl);
       schedStartBtn.onclick = () => {
         history.pushState({}, "", `/room/${encodeURIComponent(meeting.id)}`);
         enterMeetingScreen(meeting.id, meeting.title);
       };
+      schedCopyInviteBtn.onclick = (e) => copyText(schedInviteMsg.value, e.currentTarget);
       schedCopyBtn.onclick = (e) => copyText(meetingUrl, e.currentTarget);
       schedResult.classList.remove("hidden"); schedTitle.value = "";
       if (isMainHostServer) loadMeetings();
@@ -2752,7 +2880,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         pinBtn.onclick = (e) => { e.stopPropagation(); if (pinnedTileId === id) pinnedTileId = null; else { pinnedTileId = id; if (currentViewMode === "grid" || currentViewMode === "compact") { applyViewMode("speaker"); return; } } updateFeaturedTile(); };
         const snapBtn = document.createElement("button"); snapBtn.type = "button"; snapBtn.className = "snap-btn"; snapBtn.textContent = "📸"; snapBtn.title = `Screenshot ${cleanName}'s camera`;
         snapBtn.onclick = (e) => { e.stopPropagation(); takeTileScreenshot(id, cleanName); };
-        actions.appendChild(pinBtn); actions.appendChild(snapBtn);
+        const muteTileBtn = document.createElement("button"); muteTileBtn.type = "button"; muteTileBtn.className = "tile-mute-btn hidden"; muteTileBtn.textContent = "🔇"; muteTileBtn.title = `Mute ${cleanName}`;
+        muteTileBtn.onclick = (e) => { e.stopPropagation(); hostMuteMember(id, cleanName); };
+        actions.appendChild(pinBtn); actions.appendChild(snapBtn); actions.appendChild(muteTileBtn);
         const label = document.createElement("div"); label.className = "label"; label.textContent = labelText;
         tile.appendChild(video); tile.appendChild(placeholder); tile.appendChild(actions); tile.appendChild(label);
         videoGrid.appendChild(tile);
@@ -2826,24 +2956,373 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else showNoticeBanner(`❌ Could not enable ${typeLabel}: ${err.message}`, "denied", 5000);
     }
 
+    const VOICE_PRESET_INFO = {
+      none: { label: "Normal (Natural Voice)", defaultPitch: 0 },
+      deep: { label: "Deep Bass", defaultPitch: -4.5 },
+      anime: { label: "Cute / High", defaultPitch: 4.0 },
+      helium: { label: "Chipmunk", defaultPitch: 7.0 },
+      robot: { label: "Robot", defaultPitch: -1.0 },
+      monster: { label: "Monster", defaultPitch: -7.0 },
+      alien: { label: "Alien", defaultPitch: 2.5 },
+      radio: { label: "Radio / Walkie-Talkie", defaultPitch: 0 },
+      echo: { label: "Cavern Echo", defaultPitch: -1.0 },
+      phone: { label: "Old Phone", defaultPitch: 0 }
+    };
+    const VOICE_PITCH_WORKLET_CODE = `
+      class PitchShifterProcessor extends AudioWorkletProcessor {
+        static get parameterDescriptors() {
+          return [{ name: "pitchRatio", defaultValue: 1, minValue: 0.25, maxValue: 4.0, automationRate: "k-rate" }];
+        }
+        constructor() {
+          super();
+          this.bufSize = 4096;
+          this.mask = 4095;
+          this.grain = 2048;
+          this.buf = new Float32Array(this.bufSize);
+          this.w = 0;
+          this.phase = 0;
+        }
+        process(inputs, outputs, parameters) {
+          const input = inputs[0]?.[0];
+          const output = outputs[0]?.[0];
+          if (!output) return true;
+          if (!input) { output.fill(0); return true; }
+          const ratio = parameters.pitchRatio[0];
+          if (Math.abs(ratio - 1.0) < 0.002) {
+            for (let i = 0; i < output.length; i++) {
+              this.buf[this.w] = input[i];
+              this.w = (this.w + 1) & this.mask;
+              output[i] = input[i];
+            }
+            return true;
+          }
+          const step = (1.0 - ratio) / this.grain;
+          const twoPi = 2.0 * Math.PI;
+          for (let i = 0; i < input.length; i++) {
+            this.buf[this.w] = input[i];
+            let p1 = this.phase + step;
+            if (p1 >= 1.0) p1 -= 1.0;
+            else if (p1 < 0.0) p1 += 1.0;
+            this.phase = p1;
+            let p2 = p1 + 0.5;
+            if (p2 >= 1.0) p2 -= 1.0;
+            const d1 = 2.0 + p1 * this.grain;
+            const d2 = 2.0 + p2 * this.grain;
+            const pos1 = this.w - d1, i1 = Math.floor(pos1), f1 = pos1 - i1;
+            const s1 = this.buf[i1 & this.mask] + (this.buf[(i1 + 1) & this.mask] - this.buf[i1 & this.mask]) * f1;
+            const pos2 = this.w - d2, i2 = Math.floor(pos2), f2 = pos2 - i2;
+            const s2 = this.buf[i2 & this.mask] + (this.buf[(i2 + 1) & this.mask] - this.buf[i2 & this.mask]) * f2;
+            const w1 = 0.5 * (1.0 - Math.cos(twoPi * p1));
+            const w2 = 0.5 * (1.0 - Math.cos(twoPi * p2));
+            output[i] = s1 * w1 + s2 * w2;
+            this.w = (this.w + 1) & this.mask;
+          }
+          return true;
+        }
+      }
+      registerProcessor("pitch-shifter-processor", PitchShifterProcessor);
+    `;
+
+    function needsVoiceFxPipeline() { return voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf; }
+    function saveVoiceFxPrefs() {
+      try {
+        localStorage.setItem("vc_voice_preset", voicePreset);
+        localStorage.setItem("vc_voice_pitch", String(voicePitch));
+      } catch {}
+    }
+    function makeDistortionCurve(amount = 20) {
+      const n = 256, curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / n - 1;
+        curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+      }
+      return curve;
+    }
+    async function ensureVoiceWorklet(ctx) {
+      if (voiceFxWorkletLoaded) return true;
+      if (!ctx?.audioWorklet) return false;
+      if (voiceFxWorkletLoading) return voiceFxWorkletLoading;
+      voiceFxWorkletLoading = (async () => {
+        try {
+          const url = URL.createObjectURL(new Blob([VOICE_PITCH_WORKLET_CODE], { type: "application/javascript" }));
+          await ctx.audioWorklet.addModule(url);
+          URL.revokeObjectURL(url);
+          voiceFxWorkletLoaded = true;
+          return true;
+        } catch {
+          return false;
+        } finally {
+          voiceFxWorkletLoading = null;
+        }
+      })();
+      return voiceFxWorkletLoading;
+    }
+    function clearVoiceFxGraph() {
+      if (voiceFxOscNode) { try { voiceFxOscNode.stop(); } catch {} voiceFxOscNode = null; }
+      for (const n of voiceFxActiveNodes) { try { n.disconnect(); } catch {} }
+      voiceFxActiveNodes = [];
+      voiceFxPitchNode = null;
+      if (voiceFxSource) { try { voiceFxSource.disconnect(); } catch {} }
+    }
+    function stopVoiceFxMeter() {
+      if (voiceFxMeterTimer) { clearInterval(voiceFxMeterTimer); voiceFxMeterTimer = null; }
+      if (vfxMeterFill) vfxMeterFill.style.width = "0%";
+    }
+    function startVoiceFxMeter() {
+      stopVoiceFxMeter();
+      if (!voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden")) return;
+      const buf = new Uint8Array(voiceFxDryAnalyser.frequencyBinCount);
+      voiceFxMeterTimer = setInterval(() => {
+        if (!voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden") || !micEnabled) { vfxMeterFill.style.width = "0%"; return; }
+        voiceFxDryAnalyser.getByteFrequencyData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i];
+        const pct = Math.min(100, Math.round((sum / buf.length) * 2.2));
+        vfxMeterFill.style.width = `${pct}%`;
+      }, 60);
+    }
+    function stopVoiceFxPipeline() {
+      stopVoiceFxMeter();
+      clearVoiceFxGraph();
+      if (voiceFxMonitorGain) { try { voiceFxMonitorGain.disconnect(); } catch {} voiceFxMonitorGain = null; }
+      if (voiceFxDryAnalyser) { try { voiceFxDryAnalyser.disconnect(); } catch {} voiceFxDryAnalyser = null; }
+      if (voiceFxDest) { try { voiceFxDest.stream.getTracks().forEach(t => t.stop()); } catch {} voiceFxDest = null; }
+      voiceFxSource = null;
+      if (voiceFxCtx) { voiceFxCtx.close().catch(() => {}); voiceFxCtx = null; }
+      voiceFxWorkletLoaded = false; voiceFxWorkletLoading = null;
+    }
+    function stopRawMicStream() {
+      if (rawMicStream) { rawMicStream.getTracks().forEach(t => t.stop()); rawMicStream = null; }
+    }
+    async function rebuildVoiceFxGraph() {
+      if (!rawMicStream || !rawMicStream.active) return null;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!voiceFxCtx || voiceFxCtx.state === "closed") {
+        voiceFxCtx = new AudioCtx({ sampleRate: 48000, latencyHint: "interactive" });
+        voiceFxWorkletLoaded = false;
+      }
+      if (voiceFxCtx.state === "suspended") await voiceFxCtx.resume().catch(() => {});
+      if (!voiceFxDest) voiceFxDest = voiceFxCtx.createMediaStreamDestination();
+      if (!voiceFxMonitorGain) {
+        voiceFxMonitorGain = voiceFxCtx.createGain();
+        voiceFxMonitorGain.connect(voiceFxCtx.destination);
+      }
+      voiceFxMonitorGain.gain.setTargetAtTime(voiceMonitorSelf ? 0.9 : 0.0, voiceFxCtx.currentTime, 0.02);
+
+      const micTrack = rawMicStream.getAudioTracks()[0];
+      if (!micTrack) return null;
+      if (!voiceFxSource || voiceFxSource.mediaStream?.getAudioTracks()[0] !== micTrack) {
+        if (voiceFxSource) { try { voiceFxSource.disconnect(); } catch {} }
+        voiceFxSource = voiceFxCtx.createMediaStreamSource(new MediaStream([micTrack]));
+      }
+      if (!voiceFxDryAnalyser) {
+        voiceFxDryAnalyser = voiceFxCtx.createAnalyser();
+        voiceFxDryAnalyser.fftSize = 128;
+      }
+      clearVoiceFxGraph();
+
+      let head = voiceFxSource;
+      const trackNode = (n) => { voiceFxActiveNodes.push(n); return n; };
+
+      const hasWorklet = await ensureVoiceWorklet(voiceFxCtx);
+      if (hasWorklet) {
+        const pitchNode = trackNode(new AudioWorkletNode(voiceFxCtx, "pitch-shifter-processor"));
+        pitchNode.parameters.get("pitchRatio").value = Math.pow(2, voicePitch / 12);
+        voiceFxPitchNode = pitchNode;
+        head.connect(pitchNode);
+        head = pitchNode;
+      }
+
+      if (voicePreset === "deep") {
+        const low = trackNode(voiceFxCtx.createBiquadFilter()); low.type = "lowshelf"; low.frequency.value = 180; low.gain.value = 6.5;
+        const high = trackNode(voiceFxCtx.createBiquadFilter()); high.type = "highshelf"; high.frequency.value = 3200; high.gain.value = -2;
+        head.connect(low); low.connect(high); head = high;
+      } else if (voicePreset === "anime") {
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 135;
+        const bright = trackNode(voiceFxCtx.createBiquadFilter()); bright.type = "highshelf"; bright.frequency.value = 2400; bright.gain.value = 4.5;
+        head.connect(hp); hp.connect(bright); head = bright;
+      } else if (voicePreset === "helium") {
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 190;
+        const bright = trackNode(voiceFxCtx.createBiquadFilter()); bright.type = "highshelf"; bright.frequency.value = 2800; bright.gain.value = 5.5;
+        head.connect(hp); hp.connect(bright); head = bright;
+      } else if (voicePreset === "robot") {
+        const modGain = trackNode(voiceFxCtx.createGain()); modGain.gain.value = 0.45;
+        const osc = voiceFxCtx.createOscillator(); osc.type = "sine"; osc.frequency.value = 55;
+        const oscDepth = trackNode(voiceFxCtx.createGain()); oscDepth.gain.value = 0.65;
+        osc.connect(oscDepth); oscDepth.connect(modGain.gain); osc.start(); voiceFxOscNode = osc;
+        const peak = trackNode(voiceFxCtx.createBiquadFilter()); peak.type = "peaking"; peak.frequency.value = 1200; peak.Q.value = 2.2; peak.gain.value = 6;
+        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(12);
+        head.connect(modGain); modGain.connect(peak); peak.connect(shaper); head = shaper;
+      } else if (voicePreset === "monster") {
+        const low = trackNode(voiceFxCtx.createBiquadFilter()); low.type = "lowshelf"; low.frequency.value = 160; low.gain.value = 8;
+        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(24);
+        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.9;
+        const delay = trackNode(voiceFxCtx.createDelay(0.5)); delay.delayTime.value = 0.045;
+        const wet = trackNode(voiceFxCtx.createGain()); wet.gain.value = 0.35;
+        head.connect(low); low.connect(shaper); shaper.connect(mix); shaper.connect(delay); delay.connect(wet); wet.connect(mix); head = mix;
+      } else if (voicePreset === "alien") {
+        const modGain = trackNode(voiceFxCtx.createGain()); modGain.gain.value = 0.6;
+        const osc = voiceFxCtx.createOscillator(); osc.type = "sine"; osc.frequency.value = 24;
+        const oscDepth = trackNode(voiceFxCtx.createGain()); oscDepth.gain.value = 0.55;
+        osc.connect(oscDepth); oscDepth.connect(modGain.gain); osc.start(); voiceFxOscNode = osc;
+        const delay = trackNode(voiceFxCtx.createDelay(0.5)); delay.delayTime.value = 0.065;
+        const fb = trackNode(voiceFxCtx.createGain()); fb.gain.value = 0.38;
+        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.9;
+        head.connect(modGain); modGain.connect(mix); modGain.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(mix); head = mix;
+      } else if (voicePreset === "radio") {
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 480;
+        const lp = trackNode(voiceFxCtx.createBiquadFilter()); lp.type = "lowpass"; lp.frequency.value = 2600;
+        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(18);
+        head.connect(hp); hp.connect(lp); lp.connect(shaper); head = shaper;
+      } else if (voicePreset === "echo") {
+        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.9;
+        const delay = trackNode(voiceFxCtx.createDelay(1.0)); delay.delayTime.value = 0.3;
+        const fb = trackNode(voiceFxCtx.createGain()); fb.gain.value = 0.42;
+        const wet = trackNode(voiceFxCtx.createGain()); wet.gain.value = 0.5;
+        head.connect(mix); head.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(mix); head = mix;
+      } else if (voicePreset === "phone") {
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 600;
+        const lp = trackNode(voiceFxCtx.createBiquadFilter()); lp.type = "lowpass"; lp.frequency.value = 2100;
+        const peak = trackNode(voiceFxCtx.createBiquadFilter()); peak.type = "peaking"; peak.frequency.value = 1350; peak.Q.value = 2; peak.gain.value = 5.5;
+        head.connect(hp); hp.connect(lp); lp.connect(peak); head = peak;
+      }
+
+      const comp = trackNode(voiceFxCtx.createDynamicsCompressor());
+      comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.12;
+      head.connect(comp);
+      comp.connect(voiceFxDryAnalyser);
+      comp.connect(voiceFxDest);
+      comp.connect(voiceFxMonitorGain);
+      startVoiceFxMeter();
+      return voiceFxDest.stream.getAudioTracks()[0] || null;
+    }
+
+    async function syncLiveMicOutput() {
+      updateVoiceFxModalUI();
+      if (!micEnabled || !rawMicStream) return;
+      const rawTrack = rawMicStream.getAudioTracks()[0];
+      if (!rawTrack) return;
+
+      let nextTrack = rawTrack;
+      if (needsVoiceFxPipeline()) {
+        const processed = await rebuildVoiceFxGraph();
+        if (processed) nextTrack = processed;
+      } else {
+        stopVoiceFxPipeline();
+      }
+
+      startLocalVoiceMonitor(nextTrack);
+      if (lkRoom && lkRoom.state === "connected") {
+        const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
+        if (pub?.track) {
+          if (pub.track.mediaStreamTrack !== nextTrack) {
+            const wasRawTrack = pub.track.mediaStreamTrack === rawTrack;
+            try { await lkRoom.localParticipant.unpublishTrack(pub.track, !wasRawTrack); } catch {}
+            await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 48_000, priority: "high" }, dtx: false, red: false });
+          }
+        } else {
+          await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 48_000, priority: "high" }, dtx: false, red: false });
+        }
+        syncAllAudioToRecorder();
+        if (captionsEnabled) { startSpeechRecognition(); syncWhisperAudioTracks(); }
+      }
+      updateControlButtons();
+    }
+
+    function updateVoiceFxModalUI() {
+      const active = needsVoiceFxPipeline();
+      const info = VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none;
+      document.querySelectorAll("#vfx-preset-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.vfx === voicePreset));
+      vfxPitchSlider.value = String(voicePitch);
+      vfxPitchLabel.textContent = `${voicePitch > 0 ? "+" : ""}${voicePitch} st`;
+      vfxMonitorChk.checked = voiceMonitorSelf;
+      vfxStatusPill.textContent = `Preset: ${info.label}`;
+      vfxMicState.textContent = micEnabled ? (active ? "🎙️ FX Live" : "🎤 Mic Live") : "🔇 Mic Off";
+      vfxEnableMicBtn.classList.toggle("hidden", micEnabled);
+      if (voiceFxBtn) voiceFxBtn.classList.toggle("active", active);
+      if (modalVfxBtn) modalVfxBtn.classList.toggle("active", active);
+      if (popoverVfxBtn) popoverVfxBtn.classList.toggle("selected-mic", active);
+    }
+
+    function openVoiceFxModal() {
+      controlsDock.classList.remove("more-open");
+      micPopover.classList.add("hidden");
+      voiceFxModal.classList.remove("hidden");
+      updateVoiceFxModalUI();
+      if (micEnabled) startVoiceFxMeter();
+    }
+    if (voiceFxBtn) voiceFxBtn.onclick = openVoiceFxModal;
+    if (modalVfxBtn) modalVfxBtn.onclick = openVoiceFxModal;
+    if (popoverVfxBtn) popoverVfxBtn.onclick = openVoiceFxModal;
+    vfxCloseBtn.onclick = () => {
+      voiceFxModal.classList.add("hidden");
+      stopVoiceFxMeter();
+      if (voiceMonitorSelf) {
+        voiceMonitorSelf = false;
+        if (voiceFxMonitorGain && voiceFxCtx) voiceFxMonitorGain.gain.setTargetAtTime(0, voiceFxCtx.currentTime, 0.02);
+        updateVoiceFxModalUI();
+      }
+    };
+    voiceFxModal.onclick = (e) => { if (e.target === voiceFxModal) vfxCloseBtn.click(); };
+    vfxEnableMicBtn.onclick = async () => { await enableMicrophone(); };
+    document.querySelectorAll("#vfx-preset-grid .fx-chip[data-vfx]").forEach(btn => {
+      btn.onclick = async () => {
+        voicePreset = btn.dataset.vfx;
+        voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch;
+        saveVoiceFxPrefs();
+        await syncLiveMicOutput();
+      };
+    });
+    vfxPitchSlider.oninput = async () => {
+      voicePitch = Number(vfxPitchSlider.value || 0);
+      saveVoiceFxPrefs();
+      if (voiceFxPitchNode && voiceFxCtx) {
+        voiceFxPitchNode.parameters.get("pitchRatio").setTargetAtTime(Math.pow(2, voicePitch / 12), voiceFxCtx.currentTime, 0.02);
+        updateVoiceFxModalUI();
+      } else {
+        await syncLiveMicOutput();
+      }
+    };
+    vfxMonitorChk.onchange = async () => {
+      voiceMonitorSelf = vfxMonitorChk.checked;
+      if (voiceMonitorSelf && !micEnabled) await enableMicrophone();
+      else if (voiceFxMonitorGain && voiceFxCtx) {
+        voiceFxMonitorGain.gain.setTargetAtTime(voiceMonitorSelf ? 0.9 : 0.0, voiceFxCtx.currentTime, 0.02);
+        updateVoiceFxModalUI();
+      } else {
+        await syncLiveMicOutput();
+      }
+    };
+    vfxResetBtn.onclick = async () => {
+      voicePreset = "none"; voicePitch = 0; voiceMonitorSelf = false;
+      saveVoiceFxPrefs();
+      await syncLiveMicOutput();
+    };
+
     async function enableMicrophone() {
       if (!(await checkDeviceExists("audioinput"))) { showNoticeBanner("❌ No microphone found on this device. Using Computer Speaker Only.", "denied"); return false; }
-      if (!lkRoom) {
-        try { const s = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS }); s.getTracks().forEach(t => t.stop()); wantMicOnJoin = true; micEnabled = true; updateControlButtons(); return true; }
-        catch (err) { handleMediaError(err, "microphone"); return false; }
-      }
       try {
-        await lkRoom.localParticipant.setMicrophoneEnabled(true, MIC_CONSTRAINTS); wantMicOnJoin = true; micEnabled = true;
-        const lp = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
-        if (lp?.track?.mediaStreamTrack) startLocalVoiceMonitor(lp.track.mediaStreamTrack);
-        syncAllAudioToRecorder(); if (captionsEnabled) { startSpeechRecognition(); syncWhisperAudioTracks(); }
+        if (!rawMicStream || !rawMicStream.active || rawMicStream.getAudioTracks()[0]?.readyState === "ended") {
+          stopRawMicStream();
+          rawMicStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
+        }
+        wantMicOnJoin = true; micEnabled = true;
+        await syncLiveMicOutput();
         updateControlButtons(); updateMediaSession(); return true;
-      } catch (err) { handleMediaError(err, "microphone"); micEnabled = false; updateControlButtons(); return false; }
+      } catch (err) {
+        handleMediaError(err, "microphone");
+        micEnabled = false; wantMicOnJoin = false;
+        stopVoiceFxPipeline(); stopRawMicStream(); updateVoiceFxModalUI(); updateControlButtons(); return false;
+      }
     }
     async function useSpeakerOnly() {
       wantMicOnJoin = false; micEnabled = false; stopLocalVoiceMonitor(); stopSpeechRecognition();
-      if (lkRoom) await lkRoom.localParticipant.setMicrophoneEnabled(false);
-      if (captionsEnabled) startWhisperCaptions(); syncWhisperAudioTracks(); updateControlButtons(); updateMediaSession();
+      if (lkRoom) {
+        const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
+        if (pub?.track) { try { await lkRoom.localParticipant.unpublishTrack(pub.track, true); } catch {} }
+        try { await lkRoom.localParticipant.setMicrophoneEnabled(false); } catch {}
+      }
+      stopVoiceFxPipeline(); stopRawMicStream();
+      if (captionsEnabled) startWhisperCaptions(); syncWhisperAudioTracks(); updateVoiceFxModalUI(); updateControlButtons(); updateMediaSession();
     }
 
     function needsFxPipeline() { return camBgMode !== "none" || camStyle !== "none" || camEffect !== "none" || camMirror; }
@@ -3417,7 +3896,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       });
       lkRoom.on(LivekitClient.RoomEvent.Reconnected, () => {
         showNoticeBanner("✅ Reconnected!", "approved", 2000);
-        if (wantMicOnJoin && !lkRoom.localParticipant.isMicrophoneEnabled) enableMicrophone();
+        if (wantMicOnJoin && !lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone)?.track) enableMicrophone();
         if (wantCamOnJoin && !lkRoom.localParticipant.isCameraEnabled) enableCamera();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackSubscriptionFailed, (trackSid, participant, reason) => {
@@ -3492,10 +3971,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
         scheduleParticipantsRender();
       });
-      lkRoom.on(LivekitClient.RoomEvent.TrackUnpublished, (pub) => {
-        if (pub?.trackSid) appliedTrackQuality.delete(pub.trackSid);
-        scheduleParticipantsRender();
-      });
       lkRoom.on(LivekitClient.RoomEvent.TrackMuted, (pub, p) => {
         if (pub.source === LivekitClient.Track.Source.Camera && p.identity !== clientId) setTilePlaceholder(p.identity, false, "Camera Off");
         if (pub.source === LivekitClient.Track.Source.ScreenShareAudio && p.identity !== clientId) updateRemoteScreenAudioLabel(p, p.name || peerNames[p.identity] || "Presenter");
@@ -3564,10 +4039,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
-      micMainBtn.innerHTML = micEnabled ? '🎤 <span class="hide-sm">Mic</span> ▾' : '🔇 <span class="hide-sm">Speaker</span> ▾';
+      micMainBtn.innerHTML = micEnabled ? (needsVoiceFxPipeline() ? '🎙️ <span class="hide-sm">Mic FX</span> ▾' : '🎤 <span class="hide-sm">Mic</span> ▾') : '🔇 <span class="hide-sm">Speaker</span> ▾';
       micMainBtn.classList.toggle("active", micEnabled);
       micMainBtn.classList.toggle("meet-blue", !micEnabled);
-      micMainBtn.title = micEnabled ? "Microphone On (tap for Speaker Only option)" : "Speaker Only / Mic Off (tap to enable Microphone)";
+      micMainBtn.title = micEnabled ? "Microphone On (tap for Speaker Only or Voice Changer)" : "Speaker Only / Mic Off (tap to enable Microphone)";
       muteSpeakerBtn.textContent = speakerMuted ? "🔇" : "🔊";
       muteSpeakerBtn.title = speakerMuted ? "Speaker Muted (tap to unmute)" : "Mute Speaker Audio";
       muteSpeakerBtn.classList.toggle("danger", speakerMuted);
@@ -3604,7 +4079,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (requireScreenApproval && !strictHost && !screenShareApproved) { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Request Screen Share"; screenBtn.classList.add("warning"); }
       else if (screenShareApproved) { screenBtn.disabled = false; screenBtn.classList.remove("icon-only"); screenBtn.textContent = "🖥️ Share"; screenBtn.title = "Approved — Share Screen Now"; screenBtn.classList.add("active"); }
       else { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Present / Share Screen"; }
-      updateWhiteboardUI(); updateFxModalUI(); scheduleParticipantsRender();
+      updateWhiteboardUI(); updateFxModalUI(); updateVoiceFxModalUI(); scheduleParticipantsRender();
     }
 
     hostRecordBtn.onclick = async () => { if (!isHost || currentHostId !== clientId) return; controlsDock.classList.remove("more-open"); if (isRecordingLocally) await stopHostRecording(true); else await startHostRecording(); };
@@ -3652,7 +4127,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = "";
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear();
-      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
+      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
       syncMeetingCountdown(null, null);
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
@@ -3698,6 +4173,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (msg.type === "meeting_ended") { isLeavingCall = true; const r = msg.reason || "Meeting time limit reached. The meeting has ended."; await performLeaveMeeting(); showNoticeBanner(`⏰ ${r}`, "denied", 6000); alert(`⏰ ${r}`); return; }
         if (msg.type === "meeting_time_warning") { showTimeWarningBanner(msg.minutes_left || 1); return; }
         if (msg.type === "meeting_extended") { screenWarningPopup.classList.add("hidden"); showNoticeBanner(`⏱️ ${msg.by || "Host"} extended the meeting by ${msg.minutes || 15} minutes.`, "approved", 4000); return; }
+        if (msg.type === "muted_by_host") {
+          const byHost = msg.by || "Host";
+          if (micEnabled || wantMicOnJoin) await useSpeakerOnly();
+          const muteText = `🔇 You were muted by the host (${byHost}).`;
+          showNoticeBanner(muteText, "denied", 7000);
+          playChime([[392, 0.14], [329.63, 0.22]]);
+          if (!screenStage.classList.contains("hidden")) {
+            screenWarningPopup.innerHTML = `<span class="banner-text">${escapeHtml(muteText)}</span><button class="secondary close-sw-btn" type="button" style="padding:0.25rem 0.5rem;font-size:0.75rem;">✕</button>`;
+            screenWarningPopup.querySelector(".close-sw-btn").onclick = () => screenWarningPopup.classList.add("hidden");
+            screenWarningPopup.classList.remove("hidden");
+            clearTimeout(screenWarningTimer);
+            screenWarningTimer = setTimeout(() => screenWarningPopup.classList.add("hidden"), 7000);
+          }
+          return;
+        }
 
         if (msg.type === "waiting_user_joined") {
           if (isHost) { waitingUsers[msg.user.id] = msg.user; waitingCount = Object.keys(waitingUsers).length; playWaitingKnockSound(); showWaitingUserBanner(msg.user); scheduleParticipantsRender(); }
@@ -3775,7 +4265,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); wsPingTimer = null;
       clearInterval(realtimeSyncTimer); realtimeSyncTimer = null; appliedTrackQuality.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); imgLightboxClose.click();
-      camFxModal.classList.add("hidden"); leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
+      camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
       syncMeetingCountdown(null, null);
       await exitFloatingPip(); stopPipStream(); stopBackgroundKeepalive(); await releaseWakeLock();
@@ -3787,6 +4277,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (ws) try { ws.close(); } catch {} ws = null;
       if (lkRoom) { try { await lkRoom.disconnect(); } catch {} lkRoom = null; }
       stopFxPipeline(); stopRawCamStream();
+      stopVoiceFxPipeline(); stopRawMicStream();
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) { lv.srcObject.getTracks().forEach(t => t.stop()); lv.srcObject = null; }
       peerNames = {}; peerAvatars = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = "";
@@ -3835,7 +4326,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function handlePageExit() {
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); clearInterval(realtimeSyncTimer);
-      releaseWakeLock(); stopBackgroundKeepalive(); stopPipStream(); stopFxPipeline(); stopRawCamStream();
+      releaseWakeLock(); stopBackgroundKeepalive(); stopPipStream(); stopFxPipeline(); stopRawCamStream(); stopVoiceFxPipeline(); stopRawMicStream();
       if (ws) try { ws.close(); } catch {}
       if (lkRoom) try { lkRoom.disconnect(); } catch {}
     }
@@ -4615,6 +5106,20 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     if sharer_id in rooms.get(room_id, {}):
                         await _safe_send(rooms[room_id][sharer_id]["ws"], json.dumps({"type": "screen_share_revoked", "reason": "The meeting host stopped your screen share."}))
                     await broadcast_room(room_id, build_policy_payload(room_id))
+                    elif msg_type == "host_mute_member":
+                if client_id == meta["host_id"] and target and target != client_id and target in rooms.get(room_id, {}):
+                    await _safe_send(rooms[room_id][target]["ws"], json.dumps({"type": "muted_by_host", "by": user_name}))
+
+            elif msg_type == "host_mute_all":
+                if client_id == meta["host_id"]:
+                    mute_msg = json.dumps({"type": "muted_by_host", "by": user_name})
+                    tasks = [
+                        _safe_send(info["ws"], mute_msg)
+                        for uid, info in list(rooms.get(room_id, {}).items())
+                        if uid != client_id
+                    ]
+                    if tasks:
+                        await asyncio.gather(*tasks, return_exceptions=True)
 
     except WebSocketDisconnect:
         if room_id in waiting_rooms and client_id in waiting_rooms[room_id] and waiting_rooms[room_id][client_id]["ws"] is websocket:
