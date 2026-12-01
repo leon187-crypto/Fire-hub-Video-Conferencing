@@ -124,9 +124,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .lobby-header h1 { margin: 0; font-size: 1.6rem; }
     .profile-setup { display: flex; align-items: center; gap: 0.85rem; background: var(--bg-drawer); border: 1px solid var(--border); padding: 0.65rem 0.9rem; border-radius: 14px; flex-wrap: wrap; }
     .avatar-circle { width: 52px; height: 52px; border-radius: 50%; background: #1a73e8; color: #fff; font-weight: 700; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; border: 2px solid #8ab4f8; transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
-    .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
+    .avatar-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .avatar-circle.large { width: 82px; height: 82px; font-size: 1.7rem; }
     .video-tile .avatar-circle.large { width: clamp(56px, 30%, 140px); height: auto; aspect-ratio: 1 / 1; font-size: clamp(1rem, 2.5vw, 2.2rem); border-width: 2px; border-color: rgba(255,255,255,0.22); }
+    .video-tile .avatar-circle.large.has-img,
+    .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; background: transparent; }
     .avatar-circle.small { width: 34px; height: 34px; font-size: 0.85rem; border-width: 1.5px; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
     .card { background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
@@ -277,7 +279,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #video-grid.mode-grid { display: grid; grid-template-columns: repeat(var(--grid-cols, 2), minmax(0, var(--tile-w, 320px))); grid-auto-rows: var(--tile-h, auto); gap: 14px; align-content: safe center; justify-content: center; }
     #video-grid.mode-grid .video-tile { width: 100%; height: 100%; aspect-ratio: auto; }
     #video-grid.mode-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; align-content: start; justify-items: center; }
-    #video-grid.mode-compact .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
+    #video-grid.mode-compact .avatar-circle.large:not(.has-img) { width: 48px; height: 48px; font-size: 1rem; }
+    #video-grid.mode-compact .placeholder.has-avatar-img .ph-text { display: none; }
     #video-grid.mode-compact .ph-text { font-size: 0.72rem; }
     #video-grid.mode-compact .label { font-size: 0.72rem; padding: 2px 6px; bottom: 6px; left: 6px; }
     #video-grid.mode-speaker { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); grid-auto-rows: max-content; gap: 10px; align-content: start; }
@@ -292,8 +295,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .video-tile.speaking { border-color: #8ab4f8; box-shadow: 0 0 0 1px rgba(138, 180, 248, 0.4); }
     .video-tile.speaking::after { content: ""; position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; z-index: 3; background-color: #1a73e8; box-shadow: 0 2px 6px rgba(0,0,0,0.45); background-repeat: no-repeat; background-position: center; background-size: 16px 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Crect x='4' y='9' width='3' height='6' rx='1.5'/%3E%3Crect x='10.5' y='5' width='3' height='14' rx='1.5'/%3E%3Crect x='17' y='8' width='3' height='8' rx='1.5'/%3E%3C/svg%3E"); }
     .video-tile.speaking .avatar-circle { transform: scale(1.04); border-color: #8ab4f8; }
+    .video-tile.speaking .avatar-circle.has-img,
+    .video-tile.speaking .avatar-circle:has(img) { transform: none; }
     .video-tile video { position: relative; z-index: 0; width: 100%; height: 100%; object-fit: cover; background: #141517; }
-    .placeholder { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.7rem; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.84rem; background: var(--bg-surface); text-align: center; padding: 0.75rem; }
+    .placeholder { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.7rem; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.84rem; background: var(--bg-surface); text-align: center; padding: 0.75rem; container-type: size; }
+    .placeholder.has-avatar-img { padding: 0; gap: 0; }
+    .placeholder.has-avatar-img .ph-text { position: absolute; bottom: 8px; right: 10px; background: rgba(0, 0, 0, 0.42); backdrop-filter: blur(4px); color: rgba(255, 255, 255, 0.86); padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 500; z-index: 2; }
     .label { position: absolute; bottom: 8px; left: 10px; background: rgba(0, 0, 0, 0.42); backdrop-filter: blur(4px); color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.8rem; font-weight: 500; z-index: 2; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
     .tile-actions { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; gap: 4px; align-items: center; }
     .pin-btn, .snap-btn { background: rgba(32, 33, 36, 0.72); color: #e8eaed; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; opacity: 0; transition: opacity 0.15s, background 0.15s; }
@@ -408,7 +415,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-height: 44dvh; }
       .pin-btn, .snap-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
       .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
-      .video-tile .avatar-circle.large:has(img) { width: clamp(48px, 38%, 96px); height: auto; aspect-ratio: 1 / 1; }
+      .video-tile .avatar-circle.large.has-img,
+      .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; }
+      .placeholder.has-avatar-img .ph-text { font-size: 0.68rem; padding: 2px 6px; bottom: 5px; right: 6px; }
       .placeholder { font-size: 0.74rem; gap: 0.4rem; }
       .label { font-size: 0.72rem; padding: 2px 6px; bottom: 5px; left: 6px; }
       #screen-stage { max-height: 43dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
@@ -920,8 +929,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function renderAvatarCircle(el, avatarUrl, name) {
       if (!el) return;
-      if (avatarUrl) el.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" />`;
-      else el.textContent = (name || "U").trim().slice(0, 2).toUpperCase();
+      if (avatarUrl) {
+        el.classList.add("has-img");
+        el.closest(".placeholder")?.classList.add("has-avatar-img");
+        el.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" />`;
+      } else {
+        el.classList.remove("has-img");
+        el.closest(".placeholder")?.classList.remove("has-avatar-img");
+        el.textContent = (name || "U").trim().slice(0, 2).toUpperCase();
+      }
     }
     function renderAvatarPreviews() {
       const name = getDisplayName();
@@ -937,15 +953,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
-          const canvas = document.createElement("canvas"); canvas.width = 384; canvas.height = 384;
-          const ctx = canvas.getContext("2d");
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "high";
           const size = Math.min(img.width, img.height);
-          ctx.drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 384, 384);
-          let dataUrl = canvas.toDataURL("image/webp", 0.90);
-          if (!dataUrl.startsWith("data:image/webp") || dataUrl.length > 180000) dataUrl = canvas.toDataURL("image/jpeg", 0.90);
-          if (dataUrl.length > 180000) dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          const encodeAvatar = (dim) => {
+            const canvas = document.createElement("canvas"); canvas.width = dim; canvas.height = dim;
+            const ctx = canvas.getContext("2d");
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, dim, dim);
+            for (const [mime, q] of [["image/webp", 0.92], ["image/webp", 0.85], ["image/jpeg", 0.92], ["image/jpeg", 0.84], ["image/jpeg", 0.74]]) {
+              const out = canvas.toDataURL(mime, q);
+              if ((mime !== "image/webp" || out.startsWith("data:image/webp")) && out.length <= 550000) return out;
+            }
+            return "";
+          };
+          const targetDim = Math.min(1024, size);
+          let dataUrl = encodeAvatar(targetDim) || encodeAvatar(Math.min(768, size)) || encodeAvatar(512);
+          if (!dataUrl) {
+            const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+            c.getContext("2d").drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 512, 512);
+            dataUrl = c.toDataURL("image/jpeg", 0.72);
+          }
           localAvatar = dataUrl;
           try { localStorage.setItem("vc_avatar", localAvatar); } catch {}
           renderAvatarPreviews();
@@ -1435,16 +1462,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const avImg = ph?.querySelector(".avatar-circle img");
           const avText = ph?.querySelector(".avatar-circle")?.textContent?.trim() || "U";
           const phText = ph?.querySelector(".ph-text")?.textContent?.trim() || "Camera Off";
-          const rad = Math.min(34, Math.max(16, Math.min(r.w, r.h) * 0.2));
-          const cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 10;
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-          ctx.clip();
           if (avImg && avImg.complete && avImg.naturalWidth > 0) {
-            drawCovered(ctx, avImg, cx - rad, cy - rad, rad * 2, rad * 2);
+            const sq = Math.min(r.w * 0.92, r.h * 0.88);
+            drawCovered(ctx, avImg, r.x + (r.w - sq) / 2, r.y + (r.h - sq) / 2, sq, sq);
           } else {
+            const rad = Math.min(34, Math.max(16, Math.min(r.w, r.h) * 0.2));
+            const cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 10;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx.clip();
             ctx.fillStyle = isSpeaking ? "#1a73e8" : "#5f6368";
             ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
             ctx.fillStyle = "#ffffff";
@@ -1452,20 +1480,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(avText.slice(0, 2).toUpperCase(), cx, cy);
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(255,255,255,0.2)";
+            ctx.stroke();
+
+            ctx.fillStyle = cs.getPropertyValue("--text-muted").trim() || "#9aa0a6";
+            ctx.font = "500 12px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            ctx.fillText(phText, cx, cy + rad + 6);
           }
-          ctx.restore();
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(255,255,255,0.2)";
-          ctx.stroke();
-
-          ctx.fillStyle = cs.getPropertyValue("--text-muted").trim() || "#9aa0a6";
-          ctx.font = "500 12px system-ui, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "top";
-          ctx.fillText(phText, cx, cy + rad + 6);
         }
 
         const labelText = tile.querySelector(".label")?.textContent?.trim() || "";
@@ -2099,7 +2127,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       card.querySelector(".dismiss-btn").onclick = () => card.remove();
       bannerContainer.appendChild(card);
     }
-
     function attachAudioTrackToRecorder(mediaStreamTrack) {
       if (!isRecordingLocally || !recAudioCtx || !recAudioDest || !mediaStreamTrack || recConnectedTrackIds.has(mediaStreamTrack.id)) return;
       try { recAudioCtx.createMediaStreamSource(new MediaStream([mediaStreamTrack])).connect(recAudioDest); recConnectedTrackIds.add(mediaStreamTrack.id); } catch {}
@@ -2682,9 +2709,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         tile = document.createElement("div"); tile.id = `tile-${id}`; tile.className = "video-tile";
         const video = document.createElement("video"); video.autoplay = true; video.playsInline = true; video.muted = true;
         const placeholder = document.createElement("div"); placeholder.className = "placeholder";
-        const avatarEl = document.createElement("div"); avatarEl.className = "avatar-circle large"; renderAvatarCircle(avatarEl, avatarUrl, cleanName);
+        const avatarEl = document.createElement("div"); avatarEl.className = "avatar-circle large";
         const phText = document.createElement("div"); phText.className = "ph-text"; phText.textContent = "Camera Off";
         placeholder.appendChild(avatarEl); placeholder.appendChild(phText);
+        renderAvatarCircle(avatarEl, avatarUrl, cleanName);
         const actions = document.createElement("div"); actions.className = "tile-actions";
         const pinBtn = document.createElement("button"); pinBtn.type = "button"; pinBtn.className = "pin-btn"; pinBtn.textContent = "📌 Pin"; pinBtn.title = "Pin / Spotlight";
         pinBtn.onclick = (e) => { e.stopPropagation(); if (pinnedTileId === id) pinnedTileId = null; else { pinnedTileId = id; if (currentViewMode === "grid" || currentViewMode === "compact") { applyViewMode("speaker"); return; } } updateFeaturedTile(); };
@@ -3405,7 +3433,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
         }
-        else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        else if (publication.source === LivekitClient.Track.Kind.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
         else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
@@ -3871,7 +3899,7 @@ def upsert_meeting_policy(room_id: str, meta: dict):
 def sanitize_avatar(avatar: str | None) -> str:
     if not isinstance(avatar, str):
         return ""
-    if avatar.startswith("data:image/") and len(avatar) <= 220_000:
+    if avatar.startswith("data:image/") and len(avatar) <= 600_000:
         return avatar
     return ""
 
@@ -3950,6 +3978,8 @@ async def favicon():
     if path:
         return FileResponse(path, media_type=mime, headers={"Cache-Control": "no-cache, must-revalidate"})
     raise HTTPException(status_code=404, detail="Favicon not found")
+
+
 @app.get("/")
 @app.get("/room/{room_id}")
 async def serve_app(room_id: str | None = None):
