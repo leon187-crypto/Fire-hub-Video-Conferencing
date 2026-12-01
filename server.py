@@ -52,6 +52,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
   <style>
     :root {
+      color-scheme: dark;
       --bg-page: #202124;
       --bg-surface: #3c4043;
       --bg-surface-2: #202124;
@@ -83,6 +84,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       --wait-box-text: #fde68a;
     }
     :root[data-theme="light"] {
+      color-scheme: light;
       --bg-page: #f8f9fa;
       --bg-surface: #ffffff;
       --bg-surface-2: #f1f3f4;
@@ -135,6 +137,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .card h2 { margin: 0; font-size: 1.1rem; color: var(--text-heading); }
     label { font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.3rem; }
     input[type="text"], input[type="datetime-local"], select { width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 0.95rem; }
+    input[type="datetime-local"] { cursor: pointer; }
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background-color: #1a73e8;
+      opacity: 1;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+      opacity: 0.9;
+      transform: scale(1.06);
+    }
+    :root[data-theme="light"] input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      background-color: #e8f0fe;
+      border: 1px solid #1a73e8;
+    }
     .checkbox-row { display: flex; align-items: center; gap: 0.55rem; font-size: 0.88rem; color: var(--text-heading); cursor: pointer; margin: 0; }
     .checkbox-row input { width: auto; accent-color: #1a73e8; cursor: pointer; }
     button, .btn-link { padding: 0.55rem 0.9rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; background: #1a73e8; color: #fff; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; touch-action: manipulation; transition: opacity 0.15s, background 0.15s, transform 0.1s; }
