@@ -436,7 +436,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #video-grid.mode-sidebar { grid-template-columns: minmax(0, 1fr) 110px; gap: 6px; }
       #video-grid.mode-sidebar .video-tile { grid-column: 2; }
       #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-height: 44dvh; }
-      .pin-btn, .snap-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
+      .pin-btn, .snap-btn, .tile-mute-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
       .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
       .video-tile .avatar-circle.large.has-img,
       .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; }
@@ -1865,7 +1865,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     let touchStartX = 0, touchStartY = 0, touchStartTime = 0, trackingSwipe = false;
     videoGrid.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1 || e.target.closest(".pin-btn") || e.target.closest(".snap-btn")) { trackingSwipe = false; return; }
+      if (e.touches.length !== 1 || e.target.closest(".pin-btn") || e.target.closest(".snap-btn") || e.target.closest(".tile-mute-btn")) { trackingSwipe = false; return; }
       touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY; touchStartTime = Date.now(); trackingSwipe = true;
     }, { passive: true });
     videoGrid.addEventListener("touchend", (e) => {
@@ -1969,6 +1969,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         btn.classList.toggle("hidden", !canMute);
       });
     }
+
     function updateParticipantCounters() {
       const inMeetingCount = Object.keys(peerNames).length + 1;
       participantCountEl.textContent = `👥 ${inMeetingCount} / ${maxUsersInRoom}`;
@@ -2061,11 +2062,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       }
 
+      const strictHost = Boolean(isHost && currentHostId === clientId);
       const allParticipants = [
-        { id: clientId, name: getDisplayName(), avatar: localAvatar, isSelf: true, isHost: isHost && currentHostId === clientId, isPresenting: isSharingScreen, mic: micEnabled, cam: camEnabled },
+        { id: clientId, name: getDisplayName(), avatar: localAvatar, isSelf: true, isHost: strictHost, isPresenting: isSharingScreen, mic: micEnabled, cam: camEnabled },
         ...Object.entries(peerNames).map(([id, name]) => { const s = getRemoteMediaStatus(id); return { id, name, avatar: peerAvatars[id] || "", isSelf: false, isHost: id === currentHostId, isPresenting: id === activeSharer, mic: s.mic, cam: s.cam }; })
       ];
-      const strictHost = Boolean(isHost && currentHostId === clientId);
       const inHeader = document.createElement("div"); inHeader.className = "p-section-title"; inHeader.innerHTML = `<span>In Meeting (${allParticipants.length})</span>`;
       if (strictHost && allParticipants.some(x => !x.isSelf && x.mic)) {
         const muteAllBtn = document.createElement("button"); muteAllBtn.className = "danger"; muteAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; muteAllBtn.textContent = "🔇 Mute All";
@@ -2894,6 +2895,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const avatarEl = tile.querySelector(".placeholder .avatar-circle");
         if (avatarEl) renderAvatarCircle(avatarEl, avatarUrl, cleanName);
       }
+      updateTileHostMuteButtons();
       return tile;
     }
 
@@ -5106,7 +5108,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     if sharer_id in rooms.get(room_id, {}):
                         await _safe_send(rooms[room_id][sharer_id]["ws"], json.dumps({"type": "screen_share_revoked", "reason": "The meeting host stopped your screen share."}))
                     await broadcast_room(room_id, build_policy_payload(room_id))
-                    elif msg_type == "host_mute_member":
+
+            elif msg_type == "host_mute_member":
                 if client_id == meta["host_id"] and target and target != client_id and target in rooms.get(room_id, {}):
                     await _safe_send(rooms[room_id][target]["ws"], json.dumps({"type": "muted_by_host", "by": user_name}))
 
