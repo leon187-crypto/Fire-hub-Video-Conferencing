@@ -488,7 +488,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <button id="sched-btn">Create Scheduled Link</button>
-          <div id="sched-result" class="hidden"><div class="link-box" id="sched-link-box"></div></div>
+          <div id="sched-result" class="hidden" style="display:flex;flex-direction:column;gap:0.6rem;">
+            <div class="link-box" id="sched-link-box"></div>
+            <div class="row">
+              <button id="sched-start-btn" class="active" type="button" style="flex:1;">Start the Meeting</button>
+              <button id="sched-copy-btn" class="secondary" type="button" style="flex:1;">Copy Link</button>
+            </div>
+          </div>
         </div>
       </div>
       <div id="scheduled-meetings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Scheduled Meetings</h2><button id="refresh-list-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="meeting-list" class="meeting-list"><div class="meeting-sub">Loading meetings...</div></div></div>
@@ -711,6 +717,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const schedBtn = document.getElementById("sched-btn");
     const schedResult = document.getElementById("sched-result");
     const schedLinkBox = document.getElementById("sched-link-box");
+    const schedStartBtn = document.getElementById("sched-start-btn");
+    const schedCopyBtn = document.getElementById("sched-copy-btn");
     const meetingList = document.getElementById("meeting-list");
     const refreshListBtn = document.getElementById("refresh-list-btn");
     const recordingList = document.getElementById("recording-list");
@@ -2433,7 +2441,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked }) });
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
-      schedLinkBox.textContent = `Scheduled (${formatDurationLabel(meeting.duration_minutes)})! Link: ${getMeetingUrl(meeting.id)}`; schedResult.classList.remove("hidden"); schedTitle.value = "";
+      const meetingUrl = getMeetingUrl(meeting.id);
+      schedLinkBox.textContent = `Scheduled (${formatDurationLabel(meeting.duration_minutes)})! Link: ${meetingUrl}`;
+      schedStartBtn.onclick = () => {
+        history.pushState({}, "", `/room/${encodeURIComponent(meeting.id)}`);
+        enterMeetingScreen(meeting.id, meeting.title);
+      };
+      schedCopyBtn.onclick = (e) => copyText(meetingUrl, e.currentTarget);
+      schedResult.classList.remove("hidden"); schedTitle.value = "";
       if (isMainHostServer) loadMeetings();
     };
     refreshListBtn.onclick = loadMeetings; refreshRecBtn.onclick = loadRecordings;
