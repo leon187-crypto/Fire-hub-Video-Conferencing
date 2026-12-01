@@ -3395,9 +3395,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         ensureVideoTile(p.identity, peerNames[p.identity], true, peerAvatars[p.identity] || "");
         scheduleDmRefresh();
       });
-      lkRoom.on(LivekitClient.RoomEvent.ParticipantDisconnected, (p) => {
+      lkRoom.on(LivekitClient.RoomEvent.ParticipantDisconnected, async (p) => {
         const pid = p.identity;
-        for (const pub of p.trackPublications.values()) { if (pub.trackSid) appliedTrackQuality.delete(pub.trackSid); }
+        for (const pub of p.trackPublications.values()) {
+          if (pub.trackSid) appliedTrackQuality.delete(pub.trackSid);
+          if (activeScreenPublication && pub.trackSid === activeScreenPublication.trackSid) {
+            try { pub.track?.detach(screenStageVideo); } catch {}
+            await hideScreenStage();
+          }
+        }
         delete peerNames[pid]; delete peerAvatars[pid]; delete pendingScreenRequests[pid]; lkSpeakingIds.delete(pid);
         document.getElementById(`req-${pid}`)?.remove(); removeVideoTile(pid); scheduleDmRefresh(); syncWhisperAudioTracks();
       });
@@ -3433,7 +3439,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
         }
-        else if (publication.source === LivekitClient.Track.Kind.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
         else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
@@ -3441,6 +3447,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (pub.source === LivekitClient.Track.Source.Camera && participant) {
           const tile = document.getElementById(`tile-${participant.identity}`);
           applyPublicationQuality(pub, tile ? !tile.classList.contains("page-hidden") : true, Boolean(tile?.classList.contains("featured-tile")));
+        }
+        scheduleParticipantsRender();
+      });
+      lkRoom.on(LivekitClient.RoomEvent.TrackUnpublished, async (pub) => {
+        if (pub?.trackSid) appliedTrackQuality.delete(pub.trackSid);
+        if (pub?.source === LivekitClient.Track.Source.ScreenShare && (!activeScreenPublication || activeScreenPublication.trackSid === pub.trackSid)) {
+          try { pub.track?.detach(screenStageVideo); } catch {}
+          await hideScreenStage();
         }
         scheduleParticipantsRender();
       });
@@ -3677,9 +3691,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           refreshDmDropdown(); updateControlButtons();
           if (msg.livekit_url && msg.livekit_token && (!lkRoom || lkRoom.state === "disconnected")) await connectLiveKit(msg.livekit_url, msg.livekit_token);
         } else if (msg.type === "room_policy") {
+          const prevSharer = activeSharer;
           isHost = msg.host_id === clientId; currentHostId = msg.host_id || null;
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count ?? waitingCount;
+          if (prevSharer && !activeSharer && !isSharingScreen) {
+            try { activeScreenPublication?.track?.detach(screenStageVideo); } catch {}
+            hideScreenStage();
+          }
           if ("ends_at" in msg) syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           if (typeof msg.whiteboard_open === "boolean") wbOpen = msg.whiteboard_open;
           if (typeof msg.whiteboard_locked === "boolean") wbLocked = msg.whiteboard_locked;
