@@ -743,7 +743,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <script>
   const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
-    const MIC_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, latency: 0.01 };
+    const MIC_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
     const CAM_PUBLISH_DEFAULTS = {
       videoCodec: "vp8",
       backupCodec: false,
@@ -1628,8 +1628,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     wbFullscreenBtn.onclick = async () => { const fsEl = document.fullscreenElement || document.webkitFullscreenElement; try { if (fsEl !== whiteboardStage) { if (whiteboardStage.requestFullscreen) await whiteboardStage.requestFullscreen(); else if (whiteboardStage.webkitRequestFullscreen) await whiteboardStage.webkitRequestFullscreen(); } else { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } } catch {} };
     redrawWhiteboard();
 
+    let lastVadTrackId = "";
     function startLocalVoiceMonitor(mediaStreamTrack) {
-      stopLocalVoiceMonitor(); if (!mediaStreamTrack) return;
+      if (!mediaStreamTrack) { stopLocalVoiceMonitor(); return; }
+      if (lastVadTrackId === mediaStreamTrack.id && localVadCtx) return;
+      stopLocalVoiceMonitor();
+      lastVadTrackId = mediaStreamTrack.id;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext; localVadCtx = new AudioCtx({ latencyHint: "interactive" });
         if (localVadCtx.state === "suspended") localVadCtx.resume().catch(() => {});
@@ -1646,6 +1650,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       } catch {}
     }
     function stopLocalVoiceMonitor() {
+      lastVadTrackId = "";
       if (localVadTimer) { clearInterval(localVadTimer); localVadTimer = null; }
       clearTimeout(localHoldTimer); localHoldTimer = null;
       if (localVadCtx) { localVadCtx.close().catch(() => {}); localVadCtx = null; }
@@ -2826,46 +2831,83 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     const VOICE_PRESET_INFO = {
-      none: { label: "Normal (Natural Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass", defaultPitch: -4.5 },
-      anime: { label: "Cute / High", defaultPitch: 4.0 }, helium: { label: "Chipmunk", defaultPitch: 7.0 },
-      robot: { label: "Robot", defaultPitch: -1.0 }, monster: { label: "Monster", defaultPitch: -7.0 },
-      alien: { label: "Alien", defaultPitch: 2.5 }, radio: { label: "Radio / Walkie-Talkie", defaultPitch: 0 },
-      echo: { label: "Cavern Echo", defaultPitch: -1.0 }, phone: { label: "Old Phone", defaultPitch: 0 }
+      none: { label: "Normal (Natural Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass (HD)", defaultPitch: -4.0 },
+      anime: { label: "Cute / High (HD)", defaultPitch: 3.5 }, helium: { label: "Chipmunk (HD)", defaultPitch: 6.5 },
+      robot: { label: "Robot (Clear)", defaultPitch: -1.0 }, monster: { label: "Monster (Clear)", defaultPitch: -6.0 },
+      alien: { label: "Alien (Clear)", defaultPitch: 2.5 }, radio: { label: "Radio / Walkie-Talkie", defaultPitch: 0 },
+      echo: { label: "Cavern Echo", defaultPitch: -0.5 }, phone: { label: "Old Phone", defaultPitch: 0 }
     };
     const VOICE_PITCH_WORKLET_CODE = `
       class PitchShifterProcessor extends AudioWorkletProcessor {
         static get parameterDescriptors() { return [{ name: "pitchRatio", defaultValue: 1, minValue: 0.25, maxValue: 4.0, automationRate: "k-rate" }]; }
-        constructor() { super(); this.bufSize = 4096; this.mask = 4095; this.grain = 2048; this.buf = new Float32Array(this.bufSize); this.w = 0; this.phase = 0; }
+        constructor() {
+          super();
+          this.bufSize = 8192; this.mask = 8191; this.grain = 1024; this.baseDelay = 48;
+          this.buf = new Float32Array(this.bufSize);
+          this.w = 0; this.p1 = 0.0; this.p2 = 0.5; this.off1 = 0; this.off2 = 0;
+        }
+        readCubic(pos) {
+          const i = Math.floor(pos), t = pos - i, b = this.buf, m = this.mask;
+          const y0 = b[(i - 1) & m], y1 = b[i & m], y2 = b[(i + 1) & m], y3 = b[(i + 2) & m];
+          const c1 = 0.5 * (y2 - y0);
+          const c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+          const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+          return ((c3 * t + c2) * t + c1) * t + y1;
+        }
+        findBestOffset(w, refDelay, candBaseDelay) {
+          const refIdx = Math.round(w - refDelay), b = this.buf, m = this.mask;
+          let bestOff = 0, bestScore = -1e9;
+          for (let off = 0; off <= 280; off += 8) {
+            const cd = candBaseDelay + off; if (cd < 16 || cd > 4096) continue;
+            const cIdx = Math.round(w - cd);
+            let err = 0;
+            for (let k = 0; k < 64; k += 4) { const d = b[(refIdx - k) & m] - b[(cIdx - k) & m]; err += d * d; }
+            if (-err > bestScore) { bestScore = -err; bestOff = off; }
+          }
+          const lo = Math.max(0, bestOff - 6), hi = Math.min(280, bestOff + 6);
+          for (let off = lo; off <= hi; off += 2) {
+            const cd = candBaseDelay + off; if (cd < 16 || cd > 4096) continue;
+            const cIdx = Math.round(w - cd);
+            let err = 0;
+            for (let k = 0; k < 64; k += 4) { const d = b[(refIdx - k) & m] - b[(cIdx - k) & m]; err += d * d; }
+            if (-err > bestScore) { bestScore = -err; bestOff = off; }
+          }
+          return bestOff;
+        }
         process(inputs, outputs, parameters) {
           const input = inputs[0]?.[0], output = outputs[0]?.[0];
           if (!output) return true;
           if (!input) { output.fill(0); return true; }
           const ratio = parameters.pitchRatio[0];
           if (Math.abs(ratio - 1.0) < 0.002) {
-            for (let i = 0; i < output.length; i++) { this.buf[this.w] = input[i]; this.w = (this.w + 1) & this.mask; output[i] = input[i]; }
+            for (let i = 0; i < output.length; i++) { this.buf[this.w & this.mask] = input[i]; this.w++; output[i] = input[i]; }
             return true;
           }
           const step = (1.0 - ratio) / this.grain, twoPi = 2.0 * Math.PI;
           for (let i = 0; i < input.length; i++) {
-            this.buf[this.w] = input[i];
-            let p1 = this.phase + step; if (p1 >= 1.0) p1 -= 1.0; else if (p1 < 0.0) p1 += 1.0;
-            this.phase = p1; let p2 = p1 + 0.5; if (p2 >= 1.0) p2 -= 1.0;
-            const d1 = 2.0 + p1 * this.grain, d2 = 2.0 + p2 * this.grain;
-            const pos1 = this.w - d1, i1 = Math.floor(pos1), f1 = pos1 - i1;
-            const s1 = this.buf[i1 & this.mask] + (this.buf[(i1 + 1) & this.mask] - this.buf[i1 & this.mask]) * f1;
-            const pos2 = this.w - d2, i2 = Math.floor(pos2), f2 = pos2 - i2;
-            const s2 = this.buf[i2 & this.mask] + (this.buf[(i2 + 1) & this.mask] - this.buf[i2 & this.mask]) * f2;
-            output[i] = s1 * (0.5 * (1.0 - Math.cos(twoPi * p1))) + s2 * (0.5 * (1.0 - Math.cos(twoPi * p2)));
-            this.w = (this.w + 1) & this.mask;
+            this.buf[this.w & this.mask] = input[i];
+            let np1 = this.p1 + step, np2 = this.p2 + step, w1Flag = false, w2Flag = false;
+            if (np1 >= 1.0 || np1 < 0.0) { np1 -= Math.floor(np1); w1Flag = true; }
+            if (np2 >= 1.0 || np2 < 0.0) { np2 -= Math.floor(np2); w2Flag = true; }
+            if (w1Flag) this.off1 = this.findBestOffset(this.w, this.baseDelay + this.off2 + np2 * this.grain, this.baseDelay + np1 * this.grain);
+            if (w2Flag) this.off2 = this.findBestOffset(this.w, this.baseDelay + this.off1 + np1 * this.grain, this.baseDelay + np2 * this.grain);
+            this.p1 = np1; this.p2 = np2;
+            const s1 = this.readCubic(this.w - (this.baseDelay + this.off1 + np1 * this.grain));
+            const s2 = this.readCubic(this.w - (this.baseDelay + this.off2 + np2 * this.grain));
+            const w1 = 0.5 * (1.0 - Math.cos(twoPi * np1));
+            const y = s1 * w1 + s2 * (1.0 - w1);
+            output[i] = y > 0.99 ? 0.99 : (y < -0.99 ? -0.99 : y);
+            this.w++;
           }
           return true;
         }
       }
       registerProcessor("pitch-shifter-processor", PitchShifterProcessor);
     `;
+
     function needsVoiceFxPipeline() { return voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf; }
     function saveVoiceFxPrefs() { try { localStorage.setItem("vc_voice_preset", voicePreset); localStorage.setItem("vc_voice_pitch", String(voicePitch)); } catch {} }
-    function makeDistortionCurve(amount = 20) {
+    function makeDistortionCurve(amount = 10) {
       const n = 256, curve = new Float32Array(n);
       for (let i = 0; i < n; i++) { const x = (i * 2) / n - 1; curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x)); }
       return curve;
@@ -2889,7 +2931,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     function stopVoiceFxMeter() { if (voiceFxMeterTimer) { clearInterval(voiceFxMeterTimer); voiceFxMeterTimer = null; } if (vfxMeterFill) vfxMeterFill.style.width = "0%"; }
     function startVoiceFxMeter() {
-      stopVoiceFxMeter(); if (!voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden")) return;
+      if (voiceFxMeterTimer || !voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden")) return;
       const buf = new Uint8Array(voiceFxDryAnalyser.frequencyBinCount);
       voiceFxMeterTimer = setInterval(() => {
         if (!voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden") || !micEnabled) { vfxMeterFill.style.width = "0%"; return; }
@@ -2909,7 +2951,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function rebuildVoiceFxGraph() {
       if (!rawMicStream || !rawMicStream.active) return null;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!voiceFxCtx || voiceFxCtx.state === "closed") { voiceFxCtx = new AudioCtx({ sampleRate: 48000, latencyHint: "interactive" }); voiceFxWorkletLoaded = false; }
+      if (!voiceFxCtx || voiceFxCtx.state === "closed") { voiceFxCtx = new AudioCtx({ latencyHint: "interactive" }); voiceFxWorkletLoaded = false; }
       if (voiceFxCtx.state === "suspended") await voiceFxCtx.resume().catch(() => {});
       if (!voiceFxDest) voiceFxDest = voiceFxCtx.createMediaStreamDestination();
       if (!voiceFxMonitorGain) { voiceFxMonitorGain = voiceFxCtx.createGain(); voiceFxMonitorGain.connect(voiceFxCtx.destination); }
@@ -2921,69 +2963,80 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       if (!voiceFxDryAnalyser) { voiceFxDryAnalyser = voiceFxCtx.createAnalyser(); voiceFxDryAnalyser.fftSize = 128; }
       clearVoiceFxGraph();
-      let head = voiceFxSource; const trackNode = (n) => { voiceFxActiveNodes.push(n); return n; };
+
+      const trackNode = (n) => { voiceFxActiveNodes.push(n); return n; };
+      const preHp = trackNode(voiceFxCtx.createBiquadFilter()); preHp.type = "highpass"; preHp.frequency.value = 80;
+      voiceFxSource.connect(preHp);
+      let head = preHp;
+
       if (await ensureVoiceWorklet(voiceFxCtx)) {
         const pitchNode = trackNode(new AudioWorkletNode(voiceFxCtx, "pitch-shifter-processor"));
         pitchNode.parameters.get("pitchRatio").value = Math.pow(2, voicePitch / 12);
         voiceFxPitchNode = pitchNode; head.connect(pitchNode); head = pitchNode;
       }
       if (voicePreset === "deep") {
-        const low = trackNode(voiceFxCtx.createBiquadFilter()); low.type = "lowshelf"; low.frequency.value = 180; low.gain.value = 6.5;
-        const high = trackNode(voiceFxCtx.createBiquadFilter()); high.type = "highshelf"; high.frequency.value = 3200; high.gain.value = -2;
-        head.connect(low); low.connect(high); head = high;
+        const low = trackNode(voiceFxCtx.createBiquadFilter()); low.type = "lowshelf"; low.frequency.value = 175; low.gain.value = 5.0;
+        const pres = trackNode(voiceFxCtx.createBiquadFilter()); pres.type = "peaking"; pres.frequency.value = 2600; pres.Q.value = 1.2; pres.gain.value = 3.0;
+        head.connect(low); low.connect(pres); head = pres;
       } else if (voicePreset === "anime") {
-        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 135;
-        const bright = trackNode(voiceFxCtx.createBiquadFilter()); bright.type = "highshelf"; bright.frequency.value = 2400; bright.gain.value = 4.5;
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 130;
+        const bright = trackNode(voiceFxCtx.createBiquadFilter()); bright.type = "highshelf"; bright.frequency.value = 2500; bright.gain.value = 3.5;
         head.connect(hp); hp.connect(bright); head = bright;
       } else if (voicePreset === "helium") {
-        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 190;
-        const bright = trackNode(voiceFxCtx.createBiquadFilter()); bright.type = "highshelf"; bright.frequency.value = 2800; bright.gain.value = 5.5;
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 180;
+        const bright = trackNode(voiceFxCtx.createBiquadFilter()); bright.type = "highshelf"; bright.frequency.value = 2800; bright.gain.value = 4.5;
         head.connect(hp); hp.connect(bright); head = bright;
       } else if (voicePreset === "robot") {
-        const modGain = trackNode(voiceFxCtx.createGain()); modGain.gain.value = 0.45;
-        const osc = voiceFxCtx.createOscillator(); osc.type = "sine"; osc.frequency.value = 55;
-        const oscDepth = trackNode(voiceFxCtx.createGain()); oscDepth.gain.value = 0.65;
+        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 1.0;
+        const dry = trackNode(voiceFxCtx.createGain()); dry.gain.value = 0.45;
+        const modGain = trackNode(voiceFxCtx.createGain()); modGain.gain.value = 0.55;
+        const osc = voiceFxCtx.createOscillator(); osc.type = "sine"; osc.frequency.value = 60;
+        const oscDepth = trackNode(voiceFxCtx.createGain()); oscDepth.gain.value = 0.45;
         osc.connect(oscDepth); oscDepth.connect(modGain.gain); osc.start(); voiceFxOscNode = osc;
-        const peak = trackNode(voiceFxCtx.createBiquadFilter()); peak.type = "peaking"; peak.frequency.value = 1200; peak.Q.value = 2.2; peak.gain.value = 6;
-        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(12);
-        head.connect(modGain); modGain.connect(peak); peak.connect(shaper); head = shaper;
+        const peak = trackNode(voiceFxCtx.createBiquadFilter()); peak.type = "peaking"; peak.frequency.value = 1400; peak.Q.value = 1.8; peak.gain.value = 4.5;
+        head.connect(dry); dry.connect(mix);
+        head.connect(modGain); modGain.connect(peak); peak.connect(mix);
+        head = mix;
       } else if (voicePreset === "monster") {
-        const low = trackNode(voiceFxCtx.createBiquadFilter()); low.type = "lowshelf"; low.frequency.value = 160; low.gain.value = 8;
-        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(24);
-        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.9;
-        const delay = trackNode(voiceFxCtx.createDelay(0.5)); delay.delayTime.value = 0.045;
-        const wet = trackNode(voiceFxCtx.createGain()); wet.gain.value = 0.35;
+        const low = trackNode(voiceFxCtx.createBiquadFilter()); low.type = "lowshelf"; low.frequency.value = 150; low.gain.value = 6.5;
+        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(8);
+        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.92;
+        const delay = trackNode(voiceFxCtx.createDelay(0.2)); delay.delayTime.value = 0.025;
+        const wet = trackNode(voiceFxCtx.createGain()); wet.gain.value = 0.25;
         head.connect(low); low.connect(shaper); shaper.connect(mix); shaper.connect(delay); delay.connect(wet); wet.connect(mix); head = mix;
       } else if (voicePreset === "alien") {
-        const modGain = trackNode(voiceFxCtx.createGain()); modGain.gain.value = 0.6;
-        const osc = voiceFxCtx.createOscillator(); osc.type = "sine"; osc.frequency.value = 24;
-        const oscDepth = trackNode(voiceFxCtx.createGain()); oscDepth.gain.value = 0.55;
+        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 1.0;
+        const modGain = trackNode(voiceFxCtx.createGain()); modGain.gain.value = 0.72;
+        const osc = voiceFxCtx.createOscillator(); osc.type = "sine"; osc.frequency.value = 22;
+        const oscDepth = trackNode(voiceFxCtx.createGain()); oscDepth.gain.value = 0.35;
         osc.connect(oscDepth); oscDepth.connect(modGain.gain); osc.start(); voiceFxOscNode = osc;
-        const delay = trackNode(voiceFxCtx.createDelay(0.5)); delay.delayTime.value = 0.065;
-        const fb = trackNode(voiceFxCtx.createGain()); fb.gain.value = 0.38;
-        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.9;
+        const delay = trackNode(voiceFxCtx.createDelay(0.2)); delay.delayTime.value = 0.045;
+        const fb = trackNode(voiceFxCtx.createGain()); fb.gain.value = 0.3;
         head.connect(modGain); modGain.connect(mix); modGain.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(mix); head = mix;
       } else if (voicePreset === "radio") {
-        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 480;
-        const lp = trackNode(voiceFxCtx.createBiquadFilter()); lp.type = "lowpass"; lp.frequency.value = 2600;
-        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(18);
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 420;
+        const lp = trackNode(voiceFxCtx.createBiquadFilter()); lp.type = "lowpass"; lp.frequency.value = 2800;
+        const shaper = trackNode(voiceFxCtx.createWaveShaper()); shaper.curve = makeDistortionCurve(7);
         head.connect(hp); hp.connect(lp); lp.connect(shaper); head = shaper;
       } else if (voicePreset === "echo") {
-        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.9;
-        const delay = trackNode(voiceFxCtx.createDelay(1.0)); delay.delayTime.value = 0.3;
-        const fb = trackNode(voiceFxCtx.createGain()); fb.gain.value = 0.42;
-        const wet = trackNode(voiceFxCtx.createGain()); wet.gain.value = 0.5;
+        const mix = trackNode(voiceFxCtx.createGain()); mix.gain.value = 0.95;
+        const delay = trackNode(voiceFxCtx.createDelay(1.0)); delay.delayTime.value = 0.26;
+        const fb = trackNode(voiceFxCtx.createGain()); fb.gain.value = 0.36;
+        const wet = trackNode(voiceFxCtx.createGain()); wet.gain.value = 0.42;
         head.connect(mix); head.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(mix); head = mix;
       } else if (voicePreset === "phone") {
-        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 600;
-        const lp = trackNode(voiceFxCtx.createBiquadFilter()); lp.type = "lowpass"; lp.frequency.value = 2100;
-        const peak = trackNode(voiceFxCtx.createBiquadFilter()); peak.type = "peaking"; peak.frequency.value = 1350; peak.Q.value = 2; peak.gain.value = 5.5;
+        const hp = trackNode(voiceFxCtx.createBiquadFilter()); hp.type = "highpass"; hp.frequency.value = 520;
+        const lp = trackNode(voiceFxCtx.createBiquadFilter()); lp.type = "lowpass"; lp.frequency.value = 2400;
+        const peak = trackNode(voiceFxCtx.createBiquadFilter()); peak.type = "peaking"; peak.frequency.value = 1400; peak.Q.value = 1.6; peak.gain.value = 4.5;
         head.connect(hp); hp.connect(lp); lp.connect(peak); head = peak;
       }
       const comp = trackNode(voiceFxCtx.createDynamicsCompressor());
-      comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.12;
-      head.connect(comp); comp.connect(voiceFxDryAnalyser); comp.connect(voiceFxDest); comp.connect(voiceFxMonitorGain);
-      startVoiceFxMeter(); return voiceFxDest.stream.getAudioTracks()[0] || null;
+      comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.14;
+      const outGain = trackNode(voiceFxCtx.createGain()); outGain.gain.value = 1.05;
+      head.connect(comp); comp.connect(outGain);
+      outGain.connect(voiceFxDryAnalyser); outGain.connect(voiceFxDest); outGain.connect(voiceFxMonitorGain);
+      startVoiceFxMeter();
+      return voiceFxDest.stream.getAudioTracks()[0] || null;
     }
     async function syncLiveMicOutput() {
       updateVoiceFxModalUI();
@@ -2999,10 +3052,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (pub.track.mediaStreamTrack !== nextTrack) {
             const wasRaw = pub.track.mediaStreamTrack === rawTrack;
             try { await lkRoom.localParticipant.unpublishTrack(pub.track, !wasRaw); } catch {}
-            await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 48_000, priority: "high" }, dtx: false, red: false });
+            await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 64_000, priority: "high" }, dtx: false, red: false });
           }
         } else {
-          await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 48_000, priority: "high" }, dtx: false, red: false });
+          await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 64_000, priority: "high" }, dtx: false, red: false });
         }
         syncAllAudioToRecorder(); if (captionsEnabled) { startSpeechRecognition(); syncWhisperAudioTracks(); }
       }
@@ -3437,7 +3490,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         audioCaptureDefaults: MIC_CONSTRAINTS,
         videoCaptureDefaults: { resolution: LivekitClient.VideoPresets.h1080.resolution, frameRate: 30, facingMode: "user" },
         publishDefaults: {
-          audioPreset: { maxBitrate: 48_000, priority: "high" },
+          audioPreset: { maxBitrate: 64_000, priority: "high" },
           dtx: false, red: false, ...CAM_PUBLISH_DEFAULTS,
           screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30, priority: "high" }
         }
