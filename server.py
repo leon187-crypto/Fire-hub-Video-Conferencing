@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import hashlib
 import json
 import mimetypes
 import os
@@ -11,7 +13,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from livekit import api as lk_api
 from pydantic import BaseModel
@@ -22,6 +25,7 @@ app = FastAPI(
     redoc_url="/redoc" if DEBUG_MODE else None,
     openapi_url="/openapi.json" if DEBUG_MODE else None,
 )
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 BASE_DIR = Path(__file__).parent
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "meetings.db")))
@@ -31,23 +35,27 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
 CHAT_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
-MAX_USERS_PER_ROOM = 100
-MAX_WAITING_PER_ROOM = 100
+MAX_USERS_PER_ROOM = 500
+MAX_WAITING_PER_ROOM = 500
 MAX_WB_STROKES = 2500
 MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024
-MAX_CHAT_FILES_PER_ROOM = 60
-MAX_CHAT_ROOM_BYTES = 150 * 1024 * 1024
+MAX_CHAT_FILES_PER_ROOM = 100
+MAX_CHAT_ROOM_BYTES = 250 * 1024 * 1024
 MAX_RECORDING_BYTES = 250 * 1024 * 1024
-MAX_WS_MSG_BYTES = 700_000
+MAX_WS_MSG_BYTES = 220_000
+MAX_AVATAR_B64_LEN = 180_000
+WS_OUTBOUND_QUEUE_MAX = 160
+
 SAFE_INLINE_MIME = {"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"}
-SAFE_AVATAR_PREFIXES = (
-    "data:image/png;base64,",
-    "data:image/jpeg;base64,",
-    "data:image/webp;base64,",
-    "data:image/gif;base64,",
-)
+SAFE_AVATAR_MIME = {
+    "data:image/png;base64,": "image/png",
+    "data:image/jpeg;base64,": "image/jpeg",
+    "data:image/webp;base64,": "image/webp",
+    "data:image/gif;base64,": "image/gif",
+}
 SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,64}$")
 BASE64_BODY_RE = re.compile(r"^[A-Za-z0-9+/=]+$")
+BLOCKED_EXTS = {".exe", ".bat", ".cmd", ".sh", ".msi", ".ps1", ".vbs", ".scr", ".com", ".hta", ".html", ".htm", ".svg"}
 
 CSP_POLICY = (
     "default-src 'self'; "
@@ -128,67 +136,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <style>
     :root {
       color-scheme: dark;
-      --bg-page: #202124;
-      --bg-surface: #3c4043;
-      --bg-surface-2: #202124;
-      --bg-input: #2d2e30;
-      --bg-stage: #202124;
-      --bg-drawer: #292a2d;
-      --bg-banner: #303134;
-      --bg-pill: #3c4043;
-      --bg-react: #303134;
-      --bg-react-hover: #43464b;
-      --bg-mobile-bar: #202124;
-      --border: #3c4043;
-      --border-strong: #5f6368;
-      --text-main: #e8eaed;
-      --text-heading: #e8eaed;
-      --text-muted: #9aa0a6;
-      --text-dim: #80868b;
-      --btn-sec-bg: #3c4043;
-      --btn-sec-text: #e8eaed;
-      --link-color: #8ab4f8;
-      --overlay-bg: rgba(32, 33, 36, 0.92);
-      --msg-bg: #3c4043;
-      --msg-text: #e8eaed;
-      --dm-bg: #3f2d56;
-      --tab-active-bg: #35373b;
-      --timer-bg: #2d2e30;
-      --timer-text: #8ab4f8;
-      --wait-box-bg: #382c17;
-      --wait-box-text: #fde68a;
+      --bg-page: #202124; --bg-surface: #3c4043; --bg-surface-2: #202124; --bg-input: #2d2e30;
+      --bg-stage: #202124; --bg-drawer: #292a2d; --bg-banner: #303134; --bg-pill: #3c4043;
+      --bg-react: #303134; --bg-react-hover: #43464b; --bg-mobile-bar: #202124;
+      --border: #3c4043; --border-strong: #5f6368; --text-main: #e8eaed; --text-heading: #e8eaed;
+      --text-muted: #9aa0a6; --text-dim: #80868b; --btn-sec-bg: #3c4043; --btn-sec-text: #e8eaed;
+      --link-color: #8ab4f8; --overlay-bg: rgba(32, 33, 36, 0.92); --msg-bg: #3c4043; --msg-text: #e8eaed;
+      --dm-bg: #3f2d56; --tab-active-bg: #35373b; --timer-bg: #2d2e30; --timer-text: #8ab4f8;
+      --wait-box-bg: #382c17; --wait-box-text: #fde68a;
     }
     :root[data-theme="light"] {
       color-scheme: light;
-      --bg-page: #f8f9fa;
-      --bg-surface: #ffffff;
-      --bg-surface-2: #f1f3f4;
-      --bg-input: #ffffff;
-      --bg-stage: #f1f3f4;
-      --bg-drawer: #ffffff;
-      --bg-banner: #ffffff;
-      --bg-pill: #e8eaed;
-      --bg-react: #ffffff;
-      --bg-react-hover: #e8eaed;
-      --bg-mobile-bar: #f8f9fa;
-      --border: #dadce0;
-      --border-strong: #bdc1c6;
-      --text-main: #202124;
-      --text-heading: #202124;
-      --text-muted: #5f6368;
-      --text-dim: #80868b;
-      --btn-sec-bg: #e8eaed;
-      --btn-sec-text: #202124;
-      --link-color: #1a73e8;
-      --overlay-bg: rgba(248, 249, 250, 0.94);
-      --msg-bg: #e8eaed;
-      --msg-text: #202124;
-      --dm-bg: #f3e8ff;
-      --tab-active-bg: #e8eaed;
-      --timer-bg: #e8f0fe;
-      --timer-text: #1a73e8;
-      --wait-box-bg: #fef3c7;
-      --wait-box-text: #92400e;
+      --bg-page: #f8f9fa; --bg-surface: #ffffff; --bg-surface-2: #f1f3f4; --bg-input: #ffffff;
+      --bg-stage: #f1f3f4; --bg-drawer: #ffffff; --bg-banner: #ffffff; --bg-pill: #e8eaed;
+      --bg-react: #ffffff; --bg-react-hover: #e8eaed; --bg-mobile-bar: #f8f9fa;
+      --border: #dadce0; --border-strong: #bdc1c6; --text-main: #202124; --text-heading: #202124;
+      --text-muted: #5f6368; --text-dim: #80868b; --btn-sec-bg: #e8eaed; --btn-sec-text: #202124;
+      --link-color: #1a73e8; --overlay-bg: rgba(248, 249, 250, 0.94); --msg-bg: #e8eaed; --msg-text: #202124;
+      --dm-bg: #f3e8ff; --tab-active-bg: #e8eaed; --timer-bg: #e8f0fe; --timer-text: #1a73e8;
+      --wait-box-bg: #fef3c7; --wait-box-text: #92400e;
     }
     * { box-sizing: border-box; font-family: "Google Sans", Roboto, system-ui, -apple-system, sans-serif; }
     html, body, #call-view { overscroll-behavior-y: contain; }
@@ -214,22 +180,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     input[type="text"], input[type="datetime-local"], select, textarea { width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 0.95rem; }
     textarea { resize: vertical; font-family: inherit; line-height: 1.4; }
     input[type="datetime-local"] { cursor: pointer; }
-    input[type="datetime-local"]::-webkit-calendar-picker-indicator {
-      cursor: pointer;
-      padding: 6px 10px;
-      border-radius: 6px;
-      background-color: #1a73e8;
-      opacity: 1;
-      transition: opacity 0.15s, transform 0.1s;
-    }
-    input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
-      opacity: 0.9;
-      transform: scale(1.06);
-    }
-    :root[data-theme="light"] input[type="datetime-local"]::-webkit-calendar-picker-indicator {
-      background-color: #e8f0fe;
-      border: 1px solid #1a73e8;
-    }
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointer; padding: 6px 10px; border-radius: 6px; background-color: #1a73e8; opacity: 1; transition: opacity 0.15s, transform 0.1s; }
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover { opacity: 0.9; transform: scale(1.06); }
+    :root[data-theme="light"] input[type="datetime-local"]::-webkit-calendar-picker-indicator { background-color: #e8f0fe; border: 1px solid #1a73e8; }
     .checkbox-row { display: flex; align-items: center; gap: 0.55rem; font-size: 0.88rem; color: var(--text-heading); cursor: pointer; margin: 0; }
     .checkbox-row input { width: auto; accent-color: #1a73e8; cursor: pointer; }
     button, .btn-link { padding: 0.55rem 0.9rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; background: #1a73e8; color: #fff; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; touch-action: manipulation; transition: opacity 0.15s, background 0.15s, transform 0.1s; }
@@ -263,11 +216,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #player-video { width: 100%; max-height: 75dvh; background: #000; border-radius: 10px; }
     #img-lightbox-img { max-width: 100%; max-height: 75dvh; object-fit: contain; border-radius: 10px; background: #000; margin: 0 auto; }
 
-    /* Google Meet Room Shell */
     #call-view { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; background: var(--bg-page); }
     #call-body { order: 1; flex: 1; display: flex; min-height: 0; position: relative; }
     #stage { flex: 1; display: flex; flex-direction: column; position: relative; min-width: 0; overflow: hidden; }
-
     #controls-dock { order: 2; background: var(--bg-page); padding: 0.65rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.75rem; flex-shrink: 0; position: relative; z-index: 32; }
     .meet-bar-left { display: flex; align-items: center; gap: 0.55rem; min-width: 0; overflow: hidden; }
     .meet-brand { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; font-size: 0.95rem; color: var(--text-heading); white-space: nowrap; }
@@ -293,7 +244,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #leave-btn.meet-hangup { background: #ea4335; color: #fff; width: 58px; height: 44px; border-radius: 999px; padding: 0; }
     #leave-btn.meet-hangup:hover { background: #d93025; }
 
-    /* Single Mic Button + Hidden Speaker-Only Option Popover */
     .mic-menu-wrap { position: relative; display: inline-flex; align-items: center; }
     .mic-popover { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 215px; z-index: 60; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); animation: popIn 0.14s ease-out; }
     .mic-popover button { width: 100%; justify-content: flex-start; padding: 0.55rem 0.75rem; border-radius: 8px; background: transparent; color: var(--text-main); font-size: 0.84rem; }
@@ -310,7 +260,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .meet-right-btn .badge { background: #ea4335; }
     .meet-right-btn .badge.amber { background: #e37400; }
 
-    /* More Popover Menu (Desktop & Mobile) */
     .secondary-controls { display: none; position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%); z-index: 48; width: min(94vw, 460px); max-height: 68dvh; overflow-y: auto; background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 16px; padding: 0.85rem; gap: 0.5rem; flex-wrap: wrap; justify-content: center; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55); }
     #controls-dock.more-open .secondary-controls { display: flex; animation: popIn 0.14s ease-out; }
     #controls-dock.more-open #mobile-more-btn { background: #8ab4f8; color: #202124; }
@@ -343,7 +292,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .banner-card.waiting-req { border-color: #fbbc04; background: #2d2612; color: #f4f4f5; }
     .banner-text { font-size: 0.88rem; line-height: 1.4; display: flex; align-items: center; gap: 0.55rem; }
 
-    /* Screen Share Stage + Pinch-to-Zoom + Fullscreen Warning Popup */
     #screen-stage { background: #17181b; margin: 10px 16px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.55rem 0.9rem; display: flex; flex-direction: column; align-items: center; justify-content: center; max-height: 56dvh; position: relative; flex-shrink: 0; }
     .screen-stage-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; flex-shrink: 0; z-index: 2; }
     #screen-stage-label { font-size: 0.84rem; color: var(--link-color); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -371,8 +319,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #whiteboard-stage:fullscreen, #whiteboard-stage:-webkit-full-screen { max-height: 100vh; width: 100vw; height: 100vh; margin: 0; border-radius: 0; padding: 0.65rem; background: var(--bg-page); }
     #whiteboard-stage:fullscreen .wb-canvas-wrap, #whiteboard-stage:-webkit-full-screen .wb-canvas-wrap { max-width: none; max-height: calc(100vh - 70px); height: calc(100vh - 70px); width: auto; }
 
-    /* Google Meet Video Grid & Tiles */
-    #video-grid { flex: 1; min-height: 0; padding: 14px 18px 64px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+    #video-grid { flex: 1; min-height: 0; padding: 14px 18px 64px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; contain: layout style; }
     #video-grid.mode-grid { display: grid; grid-template-columns: repeat(var(--grid-cols, 2), minmax(0, var(--tile-w, 320px))); grid-auto-rows: var(--tile-h, auto); gap: 14px; align-content: safe center; justify-content: center; }
     #video-grid.mode-grid .video-tile { width: 100%; height: 100%; aspect-ratio: auto; }
     #video-grid.mode-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; align-content: start; justify-items: center; }
@@ -388,7 +335,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #video-grid.mode-sidebar .video-tile { grid-column: 2; max-width: none; }
     #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-width: none; max-height: calc(100dvh - 130px); height: 100%; align-self: stretch; }
 
-    .video-tile { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--bg-surface); border-radius: 12px; overflow: hidden; border: 3px solid transparent; display: flex; align-items: center; justify-content: center; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    .video-tile { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--bg-surface); border-radius: 12px; overflow: hidden; border: 3px solid transparent; display: flex; align-items: center; justify-content: center; transition: border-color 0.15s ease, box-shadow 0.15s ease; contain: layout style paint; }
     .video-tile.speaking { border-color: #8ab4f8; box-shadow: 0 0 0 1px rgba(138, 180, 248, 0.4); }
     .video-tile.speaking::after { content: ""; position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; z-index: 3; background-color: #1a73e8; box-shadow: 0 2px 6px rgba(0,0,0,0.45); background-repeat: no-repeat; background-position: center; background-size: 16px 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Crect x='4' y='9' width='3' height='6' rx='1.5'/%3E%3Crect x='10.5' y='5' width='3' height='14' rx='1.5'/%3E%3Crect x='17' y='8' width='3' height='8' rx='1.5'/%3E%3C/svg%3E"); }
     .video-tile.speaking .avatar-circle { transform: scale(1.04); border-color: #8ab4f8; }
@@ -409,7 +356,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #caption-bar { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); max-width: min(92%, 760px); background: rgba(32, 33, 36, 0.9); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff; padding: 0.5rem 0.9rem; border-radius: 10px; font-size: 0.95rem; line-height: 1.4; text-align: center; z-index: 20; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
     #caption-speaker { color: #8ab4f8; font-weight: 700; margin-right: 6px; }
 
-    /* Meet Floating Reaction Pill */
     #stage-footer { position: relative; display: flex; justify-content: center; align-items: center; gap: 0.5rem; padding: 0; flex-shrink: 0; pointer-events: none; z-index: 22; }
     #stage-footer > * { pointer-events: auto; }
     #pagination-bar { position: absolute; left: 16px; bottom: 10px; display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--text-heading); background: var(--bg-react); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
@@ -424,13 +370,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     @keyframes floatUp { 0% { transform: translateY(0) scale(0.7); opacity: 0; } 15% { transform: translateY(-20px) scale(1.1); opacity: 1; } 100% { transform: translateY(-260px) scale(1); opacity: 0; } }
     @keyframes popIn { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
-    /* Meet Side Drawers */
     .side-panel { width: 348px; background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 16px; margin: 12px 14px 0 0; height: calc(100% - 12px); display: flex; flex-direction: column; flex-shrink: 0; position: relative; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
     #chat-panel.drag-over { outline: 2px dashed #8ab4f8; outline-offset: -4px; }
     .panel-header { padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.96rem; }
     .panel-scroll { flex: 1; overflow-y: auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.6rem; }
     .p-section-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; margin-top: 0.25rem; }
-    .participant-row { background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.65rem; display: flex; align-items: center; justify-content: space-between; gap: 0.55rem; }
+    .participant-row { background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.65rem; display: flex; align-items: center; justify-content: space-between; gap: 0.55rem; contain: layout style paint; content-visibility: auto; contain-intrinsic-size: 54px; }
     .participant-row.speaking { border-color: #8ab4f8; box-shadow: inset 0 0 0 999px rgba(138, 180, 248, 0.1); }
     .participant-row.speaking .avatar-circle { border-color: #8ab4f8; }
     .participant-left { display: flex; align-items: center; gap: 0.55rem; min-width: 0; flex: 1; }
@@ -446,9 +391,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .chat-tabs { display: flex; flex: 1; }
     .chat-tab { flex: 1; background: transparent; border-radius: 0; padding: 0.78rem 0.5rem; color: var(--text-muted); border-bottom: 2px solid transparent; font-size: 0.88rem; }
     .chat-tab.active-tab { color: var(--text-main); border-bottom-color: #8ab4f8; background: var(--tab-active-bg); }
-    .dm-bar { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border); background: var(--bg-input); }
+    .dm-bar { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border); background: var(--bg-input); display: flex; flex-direction: column; gap: 0.4rem; }
     .chat-messages { flex: 1; overflow-y: auto; padding: 0.85rem; display: flex; flex-direction: column; gap: 0.65rem; }
-    .msg-item { display: flex; flex-direction: column; max-width: 88%; align-self: flex-start; }
+    .msg-item { display: flex; flex-direction: column; max-width: 88%; align-self: flex-start; contain: layout style; content-visibility: auto; contain-intrinsic-size: 48px; }
     .msg-item.self { align-self: flex-end; }
     .msg-meta { font-size: 0.72rem; color: var(--text-muted); margin-bottom: 3px; }
     .msg-item.self .msg-meta { text-align: right; }
@@ -560,7 +505,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
         <div class="card">
           <h2>Schedule a Meeting</h2>
-          <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands (100 Users)" /></div>
+          <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands (500 Users)" /></div>
           <div><label for="sched-time">Date & Time</label><input id="sched-time" type="datetime-local" /></div>
           <div><label for="sched-duration">Meeting Duration</label><select id="sched-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
           <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
@@ -739,7 +684,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
       </div>
       <aside id="participants-panel" class="side-panel hidden"><div class="panel-header"><span id="participants-panel-title">Participants (1)</span><button id="close-participants-btn" class="secondary" style="padding: 0.25rem 0.55rem;">✕</button></div><div style="padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border);"><input id="participant-search" type="text" placeholder="Search participants..." style="padding: 0.45rem 0.65rem;" /></div><div id="participants-list" class="panel-scroll"></div></aside>
-      <aside id="chat-panel" class="side-panel hidden"><div class="chat-tabs-bar"><div class="chat-tabs"><button id="tab-public" class="chat-tab active-tab">Public <span id="badge-public" class="badge hidden">0</span></button><button id="tab-private" class="chat-tab">Personal (DM) <span id="badge-private" class="badge hidden">0</span></button></div><button id="close-chat-btn" class="secondary" style="margin: 0 0.5rem; padding: 0.25rem 0.55rem;">✕</button></div><div id="dm-bar" class="dm-bar hidden"><label for="dm-target" style="margin-bottom: 4px;">Send Private Message To:</label><select id="dm-target"></select></div><div id="public-messages" class="chat-messages"></div><div id="private-messages" class="chat-messages hidden"></div><div id="chat-attach-preview" class="chat-attach-preview hidden"></div><div id="emoji-picker" class="emoji-picker hidden"></div><div class="chat-input-row"><input id="chat-file-input" type="file" multiple class="hidden" /><button id="chat-attach-btn" type="button" class="secondary chat-icon-btn" title="Attach PDF, image, or file">📎</button><button id="chat-emoji-btn" type="button" class="secondary chat-icon-btn" title="Insert emoji">😊</button><input id="chat-input" type="text" placeholder="Message everyone (or Ctrl+V image)..." /><button id="send-chat-btn">Send</button></div></aside>
+      <aside id="chat-panel" class="side-panel hidden"><div class="chat-tabs-bar"><div class="chat-tabs"><button id="tab-public" class="chat-tab active-tab">Public <span id="badge-public" class="badge hidden">0</span></button><button id="tab-private" class="chat-tab">Personal (DM) <span id="badge-private" class="badge hidden">0</span></button></div><button id="close-chat-btn" class="secondary" style="margin: 0 0.5rem; padding: 0.25rem 0.55rem;">✕</button></div><div id="dm-bar" class="dm-bar hidden"><label for="dm-target" style="margin-bottom: 0;">Send Private Message To:</label><input id="dm-search" type="text" placeholder="Filter person..." style="padding: 0.35rem 0.6rem; font-size: 0.84rem;" /><select id="dm-target"></select></div><div id="public-messages" class="chat-messages"></div><div id="private-messages" class="chat-messages hidden"></div><div id="chat-attach-preview" class="chat-attach-preview hidden"></div><div id="emoji-picker" class="emoji-picker hidden"></div><div class="chat-input-row"><input id="chat-file-input" type="file" multiple class="hidden" /><button id="chat-attach-btn" type="button" class="secondary chat-icon-btn" title="Attach PDF, image, or file">📎</button><button id="chat-emoji-btn" type="button" class="secondary chat-icon-btn" title="Insert emoji">😊</button><input id="chat-input" type="text" placeholder="Message everyone (or Ctrl+V image)..." /><button id="send-chat-btn">Send</button></div></aside>
     </div>
     <footer id="controls-dock">
       <div class="meet-bar-left">
@@ -771,7 +716,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="leave-btn" class="meet-hangup" type="button" title="Leave Meeting"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></button>
       </div>
       <div class="meet-bar-right">
-        <span id="participant-count" class="count-pill hide-sm" style="display:none;">👥 1 / 100</span>
+        <span id="participant-count" class="count-pill hide-sm" style="display:none;">👥 1 / 500</span>
         <button id="toggle-participants-btn" class="meet-right-btn" type="button" title="Participants">👥<span id="participants-btn-count" class="count-sup">1</span><span id="joining-btn-badge" class="badge amber hidden" style="right:auto;left:0;">0</span></button>
         <button id="toggle-chat-btn" class="meet-right-btn" type="button" title="Chat">💬<span id="chat-total-badge" class="badge hidden">0</span></button>
         <button id="wb-toggle-btn" class="meet-right-btn hide-sm" type="button" title="Whiteboard">🎨</button>
@@ -796,7 +741,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </footer>
   </div>
   <script>
-    const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
+  const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
     const MIC_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, latency: 0.01 };
     const CAM_PUBLISH_DEFAULTS = {
@@ -807,6 +752,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       videoSimulcastLayers: [LivekitClient.VideoPresets.h720, LivekitClient.VideoPresets.h360],
       degradationPreference: "maintain-framerate"
     };
+    const MAX_AUDIO_SUBS = 28;
+    const MAX_PARTICIPANT_ROWS = 80;
+    const MAX_DM_OPTIONS = 100;
+    const MAX_CHAT_DOM_MSGS = 200;
     const CHAT_EMOJIS = [
       "😀","😂","😍","🥳","😎","🤔","😅","😭","🙏","👍","👎","👏","🙌","🔥","🎉","❤️",
       "💯","✅","❌","⚠️","💡","📌","📎","📄","🖼️","🎥","🎤","🔊","💻","📱","⏰","🚀",
@@ -990,6 +939,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const badgePublic = document.getElementById("badge-public");
     const badgePrivate = document.getElementById("badge-private");
     const dmBar = document.getElementById("dm-bar");
+    const dmSearch = document.getElementById("dm-search");
     const dmTarget = document.getElementById("dm-target");
     const publicMessages = document.getElementById("public-messages");
     const privateMessages = document.getElementById("private-messages");
@@ -1004,9 +954,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const clientId = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 6);
     let rejoinToken = "", uploadToken = "";
 
-    let isMainHostServer = false, currentRoomId = null, currentMeetingTitle = "Meeting", maxUsersInRoom = 100;
+    let isMainHostServer = false, currentRoomId = null, currentMeetingTitle = "Meeting", maxUsersInRoom = 500;
     let ws = null, wsPingTimer = null, wsReconnectTimer = null, isLeavingCall = false, lkRoom = null, activeScreenPublication = null;
-    let peerNames = {}, peerAvatars = {}, waitingUsers = {}, pendingScreenRequests = {};
+    let peerNames = {}, peerAvatarVers = {}, waitingUsers = {}, pendingScreenRequests = {};
     let waitingCount = 0, currentHostId = null, tileOrder = ["local"], currentPage = 1, tileReactionTimers = {};
     const seenMsgIds = new Set();
 
@@ -1018,10 +968,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     let currentViewMode = localStorage.getItem("vc_view_mode") || "grid";
     let qualityMode = localStorage.getItem("vc_quality_mode") || "auto";
-    let pinnedTileId = null, lastActiveSpeakerTileId = null, lastSpeakerSwitchAt = 0, lastSpeakingKey = "";
+    let pinnedTileId = null, lastActiveSpeakerTileId = null, lastSpeakerSwitchAt = 0, lastSpeakerPromoteAt = 0, lastSpeakingKey = "";
     let lkSpeakingIds = new Set(), localMicSpeaking = false, localHoldTimer = null, localVadCtx = null, localVadTimer = null, swipeToastTimer = null;
-    let participantsRenderTimer = null, dmRefreshTimer = null, lastVisibleTileCount = 1;
-    const appliedTrackQuality = new Map();
+    let participantsRenderTimer = null, dmRefreshTimer = null, subSyncTimer = null, lastVisibleTileCount = 1, currentVisibleTileIds = new Set(["local"]);
+    const appliedTrackQuality = new Map(), audioLastSpokeAt = new Map();
 
     let wantMicOnJoin = false, wantCamOnJoin = false, micEnabled = false, camEnabled = false, speakerMuted = false;
     let isSharingScreen = false, hasJoinedRoom = false, isHost = false;
@@ -1107,15 +1057,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function getDisplayName() { return nameInput.value.trim() || "Guest"; }
 
     function isSafeAvatarUrl(url) {
-      return typeof url === "string" && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url) && url.length <= 600000;
+      if (typeof url !== "string" || !url) return false;
+      if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url) && url.length <= 200000) return true;
+      if (/^\/api\/avatars\/[a-zA-Z0-9_.-]{3,64}\/[a-zA-Z0-9_.-]{3,64}(\?v=[a-zA-Z0-9]+)?$/.test(url)) return true;
+      return false;
     }
-
+    function getAvatarSrc(id, verOverride = "") {
+      if (id === "local" || id === clientId) return isSafeAvatarUrl(localAvatar) ? localAvatar : "";
+      const ver = verOverride || peerAvatarVers[id] || "";
+      if (!ver || !currentRoomId) return "";
+      return `/api/avatars/${encodeURIComponent(currentRoomId)}/${encodeURIComponent(id)}?v=${encodeURIComponent(ver)}`;
+    }
     function renderAvatarCircle(el, avatarUrl, name) {
       if (!el) return;
       if (isSafeAvatarUrl(avatarUrl)) {
+        const existingImg = el.querySelector("img");
+        if (existingImg && existingImg.getAttribute("src") === avatarUrl) return;
         el.classList.add("has-img");
         el.closest(".placeholder")?.classList.add("has-avatar-img");
-        el.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" />`;
+        el.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" loading="lazy" decoding="async" />`;
       } else {
         el.classList.remove("has-img");
         el.closest(".placeholder")?.classList.remove("has-avatar-img");
@@ -1141,21 +1101,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const encodeAvatar = (dim) => {
             const canvas = document.createElement("canvas"); canvas.width = dim; canvas.height = dim;
             const ctx = canvas.getContext("2d");
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = "high";
+            ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
             ctx.drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, dim, dim);
-            for (const [mime, q] of [["image/webp", 0.92], ["image/webp", 0.85], ["image/jpeg", 0.92], ["image/jpeg", 0.84], ["image/jpeg", 0.74]]) {
+            for (const [mime, q] of [["image/webp", 0.86], ["image/webp", 0.72], ["image/jpeg", 0.84], ["image/jpeg", 0.72], ["image/jpeg", 0.58]]) {
               const out = canvas.toDataURL(mime, q);
-              if ((mime !== "image/webp" || out.startsWith("data:image/webp")) && out.length <= 550000) return out;
+              if ((mime !== "image/webp" || out.startsWith("data:image/webp")) && out.length <= 150000) return out;
             }
             return "";
           };
-          const targetDim = Math.min(1024, size);
-          let dataUrl = encodeAvatar(targetDim) || encodeAvatar(Math.min(768, size)) || encodeAvatar(512);
+          let dataUrl = encodeAvatar(Math.min(512, size)) || encodeAvatar(320) || encodeAvatar(224);
           if (!dataUrl) {
-            const c = document.createElement("canvas"); c.width = 512; c.height = 512;
-            c.getContext("2d").drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 512, 512);
-            dataUrl = c.toDataURL("image/jpeg", 0.72);
+            const c = document.createElement("canvas"); c.width = 192; c.height = 192;
+            c.getContext("2d").drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 192, 192);
+            dataUrl = c.toDataURL("image/jpeg", 0.6);
           }
           localAvatar = dataUrl;
           try { localStorage.setItem("vc_avatar", localAvatar); } catch {}
@@ -1167,6 +1125,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
     clearAvatarBtn.onclick = () => { localAvatar = ""; localStorage.removeItem("vc_avatar"); renderAvatarPreviews(); };
     renderAvatarPreviews();
+
     const systemLightMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
     function applyTheme(mode) {
       if (!["dark", "system", "light"].includes(mode)) mode = "dark";
@@ -1206,7 +1165,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       } catch {}
     }
-
     function enforceRealtimeMediaSync() {
       if (!lkRoom || lkRoom.state !== "connected") return;
       for (const p of lkRoom.remoteParticipants.values()) {
@@ -1214,9 +1172,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (pub.isSubscribed && pub.track) tuneLowLatencyTrack(pub.track);
         }
       }
-      if (!speakerMuted) {
-        audioContainer.querySelectorAll("audio").forEach((a) => { if (a.paused) a.play().catch(() => {}); });
-      }
+      if (!speakerMuted) audioContainer.querySelectorAll("audio").forEach((a) => { if (a.paused) a.play().catch(() => {}); });
+      syncSelectiveSubscriptions();
     }
 
     async function requestWakeLock() {
@@ -1299,10 +1256,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function stopBackgroundKeepalive() {
       if (keepaliveWorker) { keepaliveWorker.postMessage("stop"); keepaliveWorker.terminate(); keepaliveWorker = null; }
       if (keepaliveWorkerUrl) { URL.revokeObjectURL(keepaliveWorkerUrl); keepaliveWorkerUrl = null; }
-      if (bgKeepaliveAudio) {
-        try { bgKeepaliveAudio.pause(); bgKeepaliveAudio.srcObject = null; } catch {}
-        bgKeepaliveAudio = null;
-      }
+      if (bgKeepaliveAudio) { try { bgKeepaliveAudio.pause(); bgKeepaliveAudio.srcObject = null; } catch {} bgKeepaliveAudio = null; }
       bgKeepaliveStream = null;
       if (bgKeepaliveCtx) { bgKeepaliveCtx.close().catch(() => {}); bgKeepaliveCtx = null; }
       if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "none"; } catch {} }
@@ -1344,7 +1298,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const candidateIds = [];
         if (pinnedTileId) candidateIds.push(pinnedTileId);
         if (lastActiveSpeakerTileId && !candidateIds.includes(lastActiveSpeakerTileId)) candidateIds.push(lastActiveSpeakerTileId);
-        for (const id of tileOrder) { if (id !== "local" && !candidateIds.includes(id)) candidateIds.push(id); }
+        for (const id of currentVisibleTileIds) { if (id !== "local" && !candidateIds.includes(id)) candidateIds.push(id); }
         if (!candidateIds.includes("local")) candidateIds.push("local");
 
         for (const tid of candidateIds) {
@@ -1357,7 +1311,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           }
         }
         if (!drewMedia) {
-          const spId = (lastActiveSpeakerTileId && document.getElementById(`tile-${lastActiveSpeakerTileId}`)) ? lastActiveSpeakerTileId : (tileOrder.find(id => id !== "local") || "local");
+          const spId = (lastActiveSpeakerTileId && (lastActiveSpeakerTileId === "local" || peerNames[lastActiveSpeakerTileId])) ? lastActiveSpeakerTileId : (tileOrder.find(id => id !== "local") || "local");
           const spName = spId === "local" ? `${getDisplayName()} (You)` : (peerNames[spId] || "Waiting in call");
           const isSpeaking = Boolean(document.getElementById(`tile-${spId}`)?.classList.contains("speaking"));
           ctx.beginPath(); ctx.arc(w / 2, h / 2 - 18, 52, 0, Math.PI * 2);
@@ -1379,9 +1333,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       drawPipFrame();
       if (!pipStream) {
         pipStream = new MediaStream(pipCanvas.captureStream(15).getVideoTracks());
-        pipVideo.muted = true;
-        pipVideo.srcObject = pipStream;
-        pipVideo.autoPictureInPicture = true;
+        pipVideo.muted = true; pipVideo.srcObject = pipStream; pipVideo.autoPictureInPicture = true;
       }
       if (!pipWorker && !pipDrawTimer) {
         try {
@@ -1402,8 +1354,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     async function enterFloatingPip() {
       if (!hasJoinedRoom) return;
-      startBackgroundKeepalive();
-      ensurePipStreamStarted();
+      startBackgroundKeepalive(); ensurePipStreamStarted();
       if (pipVideo.paused) { try { await pipVideo.play(); } catch {} }
       try {
         if (document.pictureInPictureElement === pipVideo) return;
@@ -1411,8 +1362,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           await pipVideo.requestPictureInPicture();
           showNoticeBanner("🪟 Floating Screen ON — you stay connected & can keep speaking while switching apps.", "approved", 4000);
         } else if (typeof pipVideo.webkitSetPresentationMode === "function") {
-          pipVideo.webkitSetPresentationMode("picture-in-picture");
-          isPipActive = true; updateControlButtons();
+          pipVideo.webkitSetPresentationMode("picture-in-picture"); isPipActive = true; updateControlButtons();
         } else {
           showNoticeBanner("⚠️ Floating window is not supported by this browser (background audio still works).", "denied", 4500);
         }
@@ -1434,25 +1384,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function restartMicrophoneIfOsMuted() {
       if (!hasJoinedRoom || isLeavingCall || !wantMicOnJoin || !lkRoom || lkRoom.state !== "connected") return;
       const lp = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
-      const track = lp?.track?.mediaStreamTrack;
-      const rawTrack = rawMicStream?.getAudioTracks()[0];
+      const track = lp?.track?.mediaStreamTrack, rawTrack = rawMicStream?.getAudioTracks()[0];
       if (!track || track.readyState === "ended" || track.muted || !rawTrack || rawTrack.readyState === "ended" || rawTrack.muted) {
         if (lp?.track) { try { await lkRoom.localParticipant.unpublishTrack(lp.track, true); } catch {} }
         stopVoiceFxPipeline(); stopRawMicStream();
         await enableMicrophone();
       }
     }
-
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         if (hasJoinedRoom && keepAwakeEnabled) requestWakeLock();
-        runBackgroundKeepaliveTick();
-        enforceRealtimeMediaSync();
+        runBackgroundKeepaliveTick(); enforceRealtimeMediaSync();
         setTimeout(restartMicrophoneIfOsMuted, 600);
-      } else if (hasJoinedRoom) {
-        updateMediaSession();
-        runBackgroundKeepaliveTick();
-      }
+      } else if (hasJoinedRoom) { updateMediaSession(); runBackgroundKeepaliveTick(); }
     });
 
     function formatDurationLabel(mins) {
@@ -1462,71 +1406,42 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (m > 60) return `${Math.floor(m / 60)}h ${m % 60}m`;
       return `${m} min`;
     }
-
     function syncMeetingCountdown(endsAtIso, serverNowIso) {
-      if (serverNowIso) {
-        const sMs = Date.parse(serverNowIso);
-        if (!isNaN(sMs)) serverTimeOffsetMs = sMs - Date.now();
-      }
+      if (serverNowIso) { const sMs = Date.parse(serverNowIso); if (!isNaN(sMs)) serverTimeOffsetMs = sMs - Date.now(); }
       if (!endsAtIso) {
-        meetingEndsAtMs = null;
-        clearInterval(countdownTimer); countdownTimer = null;
-        timerPill.classList.add("hidden");
-        screenFsTimer.classList.add("hidden");
-        extendTimeBtn.classList.add("hidden");
-        return;
+        meetingEndsAtMs = null; clearInterval(countdownTimer); countdownTimer = null;
+        timerPill.classList.add("hidden"); screenFsTimer.classList.add("hidden"); extendTimeBtn.classList.add("hidden"); return;
       }
-      const parsed = Date.parse(endsAtIso);
-      if (isNaN(parsed)) return;
-      meetingEndsAtMs = parsed;
-      updateCountdownDisplay();
+      const parsed = Date.parse(endsAtIso); if (isNaN(parsed)) return;
+      meetingEndsAtMs = parsed; updateCountdownDisplay();
       if (!countdownTimer) countdownTimer = setInterval(updateCountdownDisplay, 500);
     }
-
     function updateCountdownDisplay() {
-      if (!meetingEndsAtMs) {
-        timerPill.classList.add("hidden");
-        screenFsTimer.classList.add("hidden");
-        extendTimeBtn.classList.add("hidden");
-        return;
-      }
+      if (!meetingEndsAtMs) { timerPill.classList.add("hidden"); screenFsTimer.classList.add("hidden"); extendTimeBtn.classList.add("hidden"); return; }
       const remSec = Math.max(0, Math.ceil((meetingEndsAtMs - (Date.now() + serverTimeOffsetMs)) / 1000));
       const hrs = Math.floor(remSec / 3600), mins = Math.floor((remSec % 3600) / 60), secs = remSec % 60;
       const pad = (n) => String(n).padStart(2, "0");
       const text = hrs > 0 ? `⏱️ ${hrs}:${pad(mins)}:${pad(secs)}` : `⏱️ ${pad(mins)}:${pad(secs)}`;
       for (const el of [timerPill, screenFsTimer]) {
-        el.textContent = text;
-        el.classList.remove("hidden", "warning", "danger");
-        if (remSec <= 60) el.classList.add("danger");
-        else if (remSec <= 300) el.classList.add("warning");
+        el.textContent = text; el.classList.remove("hidden", "warning", "danger");
+        if (remSec <= 60) el.classList.add("danger"); else if (remSec <= 300) el.classList.add("warning");
       }
       extendTimeBtn.classList.toggle("hidden", !(isHost && currentHostId === clientId));
     }
-
-    extendTimeBtn.onclick = () => {
-      if (isHost && currentHostId === clientId) sendSignal({ type: "extend_meeting", minutes: 15 });
-    };
+    extendTimeBtn.onclick = () => { if (isHost && currentHostId === clientId) sendSignal({ type: "extend_meeting", minutes: 15 }); };
 
     function showTimeWarningBanner(minutesLeft) {
       document.getElementById("time-warning-banner")?.remove();
       const strictHost = Boolean(isHost && currentHostId === clientId);
       const html = `<span class="banner-text">⏳ <b>${minutesLeft} minute${minutesLeft > 1 ? "s" : ""} remaining</b> in this meeting.</span>${strictHost ? `<div class="row" style="flex-shrink:0;"><button class="active extend-banner-btn" style="padding:0.35rem 0.7rem;">+15 min</button></div>` : ""}`;
-      const card = document.createElement("div"); card.id = "time-warning-banner"; card.className = "banner-card waiting-req";
-      card.innerHTML = html;
-      if (strictHost) {
-        card.querySelector(".extend-banner-btn").onclick = () => { sendSignal({ type: "extend_meeting", minutes: 15 }); card.remove(); screenWarningPopup.classList.add("hidden"); };
-      }
-      bannerContainer.appendChild(card);
-      setTimeout(() => card.remove(), 12000);
-
+      const card = document.createElement("div"); card.id = "time-warning-banner"; card.className = "banner-card waiting-req"; card.innerHTML = html;
+      if (strictHost) card.querySelector(".extend-banner-btn").onclick = () => { sendSignal({ type: "extend_meeting", minutes: 15 }); card.remove(); screenWarningPopup.classList.add("hidden"); };
+      bannerContainer.appendChild(card); setTimeout(() => card.remove(), 12000);
       if (!screenStage.classList.contains("hidden")) {
         screenWarningPopup.innerHTML = `${html}<button class="secondary close-sw-btn" type="button" style="padding:0.25rem 0.5rem;font-size:0.75rem;">✕</button>`;
-        if (strictHost) {
-          screenWarningPopup.querySelector(".extend-banner-btn").onclick = () => { sendSignal({ type: "extend_meeting", minutes: 15 }); card.remove(); screenWarningPopup.classList.add("hidden"); };
-        }
+        if (strictHost) screenWarningPopup.querySelector(".extend-banner-btn").onclick = () => { sendSignal({ type: "extend_meeting", minutes: 15 }); card.remove(); screenWarningPopup.classList.add("hidden"); };
         screenWarningPopup.querySelector(".close-sw-btn").onclick = () => screenWarningPopup.classList.add("hidden");
-        screenWarningPopup.classList.remove("hidden");
-        clearTimeout(screenWarningTimer);
+        screenWarningPopup.classList.remove("hidden"); clearTimeout(screenWarningTimer);
         screenWarningTimer = setTimeout(() => screenWarningPopup.classList.add("hidden"), 12000);
       }
     }
@@ -1541,12 +1456,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
             .then(() => showNoticeBanner("📸 Snapshot saved & copied to clipboard!", "approved", 3000))
             .catch(() => showNoticeBanner("📸 Snapshot saved to Downloads!", "approved", 3000));
-        } else {
-          showNoticeBanner("📸 Snapshot saved to Downloads!", "approved", 2800);
-        }
+        } else showNoticeBanner("📸 Snapshot saved to Downloads!", "approved", 2800);
       }, "image/png");
     }
-
     function takeTileScreenshot(tileId, personName) {
       const tile = document.getElementById(`tile-${tileId}`); if (!tile) return;
       const vid = tile.querySelector("video"), ph = tile.querySelector(".placeholder");
@@ -1559,18 +1471,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const safeName = personName.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "") || "camera";
       downloadCanvasPng(canvas, `camera-${safeName}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.png`, true);
     }
-
     function drawRoundedRectPath(ctx, x, y, w, h, r) {
       const rad = Math.min(r, w / 2, h / 2);
-      ctx.beginPath();
-      ctx.moveTo(x + rad, y);
-      ctx.arcTo(x + w, y, x + w, y + h, rad);
-      ctx.arcTo(x + w, y + h, x, y + h, rad);
-      ctx.arcTo(x, y + h, x, y, rad);
-      ctx.arcTo(x, y, x + w, y, rad);
-      ctx.closePath();
+      ctx.beginPath(); ctx.moveTo(x + rad, y); ctx.arcTo(x + w, y, x + w, y + h, rad); ctx.arcTo(x + w, y + h, x, y + h, rad); ctx.arcTo(x, y + h, x, y, rad); ctx.arcTo(x, y, x + w, y, rad); ctx.closePath();
     }
-
     function drawCovered(ctx, sourceEl, dx, dy, dw, dh) {
       const vw = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
       const vh = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
@@ -1578,39 +1482,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const scale = Math.max(dw / vw, dh / vh), w = vw * scale, h = vh * scale;
       ctx.drawImage(sourceEl, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h);
     }
-
     function renderStageToCanvas() {
-      const stageEl = document.getElementById("stage");
-      if (!stageEl) return null;
+      const stageEl = document.getElementById("stage"); if (!stageEl) return null;
       const stageRect = stageEl.getBoundingClientRect();
-      const w = Math.max(640, Math.round(stageRect.width || 1280));
-      const h = Math.max(360, Math.round(stageRect.height || 720));
+      const w = Math.max(640, Math.round(stageRect.width || 1280)), h = Math.max(360, Math.round(stageRect.height || 720));
       const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      const ctx = canvas.getContext("2d");
-      ctx.scale(scale, scale);
-
+      const canvas = document.createElement("canvas"); canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+      const ctx = canvas.getContext("2d"); ctx.scale(scale, scale);
       const cs = getComputedStyle(document.documentElement);
-      ctx.fillStyle = cs.getPropertyValue("--bg-page").trim() || "#202124";
-      ctx.fillRect(0, 0, w, h);
-
-      const rel = (el) => {
-        const r = el.getBoundingClientRect();
-        return { x: r.left - stageRect.left, y: r.top - stageRect.top, w: r.width, h: r.height };
-      };
+      ctx.fillStyle = cs.getPropertyValue("--bg-page").trim() || "#202124"; ctx.fillRect(0, 0, w, h);
+      const rel = (el) => { const r = el.getBoundingClientRect(); return { x: r.left - stageRect.left, y: r.top - stageRect.top, w: r.width, h: r.height }; };
 
       if (!screenStage.classList.contains("hidden")) {
         const sr = rel(screenStage);
         if (sr.w > 0 && sr.h > 0) {
-          ctx.fillStyle = "#17181b";
-          ctx.fillRect(sr.x, sr.y, sr.w, sr.h);
-          ctx.fillStyle = "#8ab4f8";
-          ctx.font = "600 13px system-ui, sans-serif";
-          ctx.textAlign = "left";
-          ctx.textBaseline = "top";
+          ctx.fillStyle = "#17181b"; ctx.fillRect(sr.x, sr.y, sr.w, sr.h);
+          ctx.fillStyle = "#8ab4f8"; ctx.font = "600 13px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
           ctx.fillText(screenStageLabel.textContent || "Screen Share", sr.x + 12, sr.y + 8);
           const vid = !screenStageVideo.classList.contains("hidden") ? screenStageVideo : localScreenMirrorVideo;
           if (vid && vid.readyState >= 2 && vid.videoWidth > 0) {
@@ -1619,101 +1506,51 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           }
         }
       }
-
       if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
         const wr = rel(wbCanvas);
-        if (wr.w > 0 && wr.h > 0) {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(wr.x, wr.y, wr.w, wr.h);
-          ctx.drawImage(wbCanvas, wr.x, wr.y, wr.w, wr.h);
-        }
+        if (wr.w > 0 && wr.h > 0) { ctx.fillStyle = "#ffffff"; ctx.fillRect(wr.x, wr.y, wr.w, wr.h); ctx.drawImage(wbCanvas, wr.x, wr.y, wr.w, wr.h); }
       }
-
-      const tiles = Array.from(videoGrid.querySelectorAll(".video-tile:not(.page-hidden)"));
-      for (const tile of tiles) {
-        const r = rel(tile);
-        if (r.w <= 4 || r.h <= 4 || r.y + r.h < 0 || r.y > h) continue;
+      for (const tile of Array.from(videoGrid.querySelectorAll(".video-tile"))) {
+        const r = rel(tile); if (r.w <= 4 || r.h <= 4 || r.y + r.h < 0 || r.y > h) continue;
         const isSpeaking = tile.classList.contains("speaking");
-
-        ctx.save();
-        drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12);
-        ctx.clip();
-
-        ctx.fillStyle = cs.getPropertyValue("--bg-surface").trim() || "#3c4043";
-        ctx.fillRect(r.x, r.y, r.w, r.h);
-
+        ctx.save(); drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12); ctx.clip();
+        ctx.fillStyle = cs.getPropertyValue("--bg-surface").trim() || "#3c4043"; ctx.fillRect(r.x, r.y, r.w, r.h);
         const vid = tile.querySelector("video"), ph = tile.querySelector(".placeholder");
         if (vid && ph && ph.classList.contains("hidden") && vid.readyState >= 2 && vid.videoWidth > 0) {
           drawCovered(ctx, vid, r.x, r.y, r.w, r.h);
         } else {
-          const avImg = ph?.querySelector(".avatar-circle img");
-          const avText = ph?.querySelector(".avatar-circle")?.textContent?.trim() || "U";
-          const phText = ph?.querySelector(".ph-text")?.textContent?.trim() || "Camera Off";
+          const avImg = ph?.querySelector(".avatar-circle img"), avText = ph?.querySelector(".avatar-circle")?.textContent?.trim() || "U", phText = ph?.querySelector(".ph-text")?.textContent?.trim() || "Camera Off";
           if (avImg && avImg.complete && avImg.naturalWidth > 0) {
             const sq = Math.min(r.w * 0.92, r.h * 0.88);
             drawCovered(ctx, avImg, r.x + (r.w - sq) / 2, r.y + (r.h - sq) / 2, sq, sq);
           } else {
-            const rad = Math.min(34, Math.max(16, Math.min(r.w, r.h) * 0.2));
-            const cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 10;
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-            ctx.clip();
-            ctx.fillStyle = isSpeaking ? "#1a73e8" : "#5f6368";
-            ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-            ctx.fillStyle = "#ffffff";
-            ctx.font = `700 ${Math.round(rad * 0.72)}px system-ui, sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(avText.slice(0, 2).toUpperCase(), cx, cy);
-            ctx.restore();
-
-            ctx.beginPath();
-            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(255,255,255,0.2)";
-            ctx.stroke();
-
-            ctx.fillStyle = cs.getPropertyValue("--text-muted").trim() || "#9aa0a6";
-            ctx.font = "500 12px system-ui, sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "top";
+            const rad = Math.min(34, Math.max(16, Math.min(r.w, r.h) * 0.2)), cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 10;
+            ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.clip();
+            ctx.fillStyle = isSpeaking ? "#1a73e8" : "#5f6368"; ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+            ctx.fillStyle = "#ffffff"; ctx.font = `700 ${Math.round(rad * 0.72)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(avText.slice(0, 2).toUpperCase(), cx, cy); ctx.restore();
+            ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(255,255,255,0.2)"; ctx.stroke();
+            ctx.fillStyle = cs.getPropertyValue("--text-muted").trim() || "#9aa0a6"; ctx.font = "500 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top";
             ctx.fillText(phText, cx, cy + rad + 6);
           }
         }
-
         const labelText = tile.querySelector(".label")?.textContent?.trim() || "";
         if (labelText) {
-          ctx.font = "500 12px system-ui, sans-serif";
-          const tw = Math.min(r.w - 24, ctx.measureText(labelText).width + 16);
-          ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-          drawRoundedRectPath(ctx, r.x + 10, r.y + r.h - 28, tw, 21, 6);
-          ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
+          ctx.font = "500 12px system-ui, sans-serif"; const tw = Math.min(r.w - 24, ctx.measureText(labelText).width + 16);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.45)"; drawRoundedRectPath(ctx, r.x + 10, r.y + r.h - 28, tw, 21, 6); ctx.fill();
+          ctx.fillStyle = "#ffffff"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
           ctx.fillText(labelText, r.x + 18, r.y + r.h - 17.5, Math.max(20, tw - 16));
         }
         ctx.restore();
-
-        drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12);
-        ctx.lineWidth = isSpeaking ? 3 : 1;
-        ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "transparent";
-        ctx.stroke();
+        drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12); ctx.lineWidth = isSpeaking ? 3 : 1; ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "transparent"; ctx.stroke();
       }
       return canvas;
     }
-
     function takeStageScreenshot() {
       try {
-        const canvas = renderStageToCanvas();
-        if (!canvas) { showNoticeBanner("⚠️ Could not capture snapshot.", "denied", 3000); return; }
-        const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-        downloadCanvasPng(canvas, `meeting-snapshot-${currentRoomId || "meeting"}-${stamp}.png`, true);
-      } catch (err) {
-        showNoticeBanner(`⚠️ Snapshot failed: ${err?.message || err}`, "denied", 3500);
-      }
+        const canvas = renderStageToCanvas(); if (!canvas) { showNoticeBanner("⚠️ Could not capture snapshot.", "denied", 3000); return; }
+        downloadCanvasPng(canvas, `meeting-snapshot-${currentRoomId || "meeting"}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.png`, true);
+      } catch (err) { showNoticeBanner(`⚠️ Snapshot failed: ${err?.message || err}`, "denied", 3500); }
     }
     snapshotBtn.onclick = () => { controlsDock.classList.remove("more-open"); takeStageScreenshot(); };
 
@@ -1722,10 +1559,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       whiteboardStage.classList.toggle("hidden", !wbOpen);
       wbToggleBtn.classList.toggle("meet-blue", wbOpen);
       wbToggleBtn.title = wbOpen ? "Close Whiteboard" : "Open Whiteboard";
-      if (wbMenuBtn) {
-        wbMenuBtn.classList.toggle("active", wbOpen);
-        wbMenuBtn.textContent = wbOpen ? "🎨 Close Board" : "🎨 Whiteboard";
-      }
+      if (wbMenuBtn) { wbMenuBtn.classList.toggle("active", wbOpen); wbMenuBtn.textContent = wbOpen ? "🎨 Close Board" : "🎨 Whiteboard"; }
       const writable = canDrawOnWhiteboard();
       wbCanvas.style.pointerEvents = writable ? "auto" : "none"; wbCanvas.style.cursor = writable ? "crosshair" : "not-allowed";
       wbLockedPill.classList.toggle("hidden", !wbLocked || isHost); wbClearBtn.disabled = !writable; wbUndoBtn.disabled = !writable;
@@ -1817,45 +1651,59 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (localVadCtx) { localVadCtx.close().catch(() => {}); localVadCtx = null; }
       localMicSpeaking = false; updateSpeakingUI();
     }
+    function promoteActiveSpeakersInOrder(speakingIds) {
+      if (tileOrder.length <= getPageSize()) return false;
+      const now = Date.now(); if (now - lastSpeakerPromoteAt < 1500) return false;
+      let moved = false;
+      for (const id of speakingIds) {
+        if (id === "local" || !peerNames[id]) continue;
+        const idx = tileOrder.indexOf(id);
+        if (idx >= getPageSize() || (currentPage > 1 && !currentVisibleTileIds.has(id))) {
+          if (idx > 0) tileOrder.splice(idx, 1);
+          tileOrder.splice(1, 0, id); moved = true; break;
+        }
+      }
+      if (moved) { lastSpeakerPromoteAt = now; renderVisibleTiles(); }
+      return moved;
+    }
     function updateSpeakingUI() {
       const speakingSet = new Set(lkSpeakingIds);
       if (localMicSpeaking && micEnabled) speakingSet.add("local");
+      const now = Date.now();
+      for (const id of speakingSet) { if (id !== "local") audioLastSpokeAt.set(id, now); }
       const key = Array.from(speakingSet).sort().join(",");
       if (key === lastSpeakingKey) return;
       lastSpeakingKey = key;
       for (const id of speakingSet) { if (id !== "local") { lastActiveSpeakerTileId = id; break; } }
       if (!lastActiveSpeakerTileId && speakingSet.has("local")) lastActiveSpeakerTileId = "local";
-      document.querySelectorAll("#video-grid .video-tile").forEach(tile => tile.classList.toggle("speaking", speakingSet.has(tile.id.replace("tile-", ""))));
+      for (const tid of currentVisibleTileIds) document.getElementById(`tile-${tid}`)?.classList.toggle("speaking", speakingSet.has(tid));
       if (!participantsPanel.classList.contains("hidden")) {
         document.querySelectorAll("#participants-list .participant-row[data-pid]").forEach(row => {
           const pid = row.dataset.pid; row.classList.toggle("speaking", speakingSet.has(pid === clientId ? "local" : pid));
         });
       }
-      if ((currentViewMode === "speaker" || currentViewMode === "sidebar") && !pinnedTileId) {
-        const now = Date.now();
-        if (now - lastSpeakerSwitchAt > 700) { lastSpeakerSwitchAt = now; updateFeaturedTile(); }
+      if (currentViewMode === "grid" || currentViewMode === "compact") promoteActiveSpeakersInOrder(speakingSet);
+      if ((currentViewMode === "speaker" || currentViewMode === "sidebar") && !pinnedTileId && now - lastSpeakerSwitchAt > 700) {
+        lastSpeakerSwitchAt = now; renderVisibleTiles();
       }
     }
 
     function applyQualityMode(mode) {
       qualityMode = ["saver", "hd", "auto"].includes(mode) ? mode : "auto"; qualityModeSelect.value = qualityMode;
       try { localStorage.setItem("vc_quality_mode", qualityMode); } catch {}
-      appliedTrackQuality.clear();
-      applySubscriptionEfficiency();
+      appliedTrackQuality.clear(); scheduleSubscriptionSync(true);
     }
     qualityModeSelect.value = qualityMode;
     qualityModeSelect.onchange = () => { applyQualityMode(qualityModeSelect.value); controlsDock.classList.remove("more-open"); };
-
     function getTargetVideoQuality(isFeatured) {
       if (qualityMode === "saver") return LivekitClient.VideoQuality.LOW;
       if (qualityMode === "hd" || isFeatured) return LivekitClient.VideoQuality.HIGH;
+      if (currentVisibleTileIds.size > 12) return LivekitClient.VideoQuality.LOW;
       return LivekitClient.VideoQuality.MEDIUM;
     }
-
     function applyPublicationQuality(pub, isVisible, isFeatured) {
       if (!pub || pub.source !== LivekitClient.Track.Source.Camera) return;
-      const targetQ = getTargetVideoQuality(isFeatured);
-      const cacheKey = `${isVisible ? 1 : 0}:${targetQ}`;
+      const targetQ = getTargetVideoQuality(isFeatured), cacheKey = `${isVisible ? 1 : 0}:${targetQ}`;
       if (pub.trackSid && appliedTrackQuality.get(pub.trackSid) === cacheKey) return;
       if (pub.trackSid) appliedTrackQuality.set(pub.trackSid, cacheKey);
       try {
@@ -1868,65 +1716,69 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       } catch {}
     }
-
-    function applySubscriptionEfficiency() {
-      if (!lkRoom) return;
-      const pageSize = getPageSize(), start = (currentPage - 1) * pageSize, end = start + pageSize, visibleIds = new Set();
-      tileOrder.forEach((id, idx) => { const tile = document.getElementById(`tile-${id}`); if ((idx >= start && idx < end) || (tile && tile.classList.contains("featured-tile"))) visibleIds.add(id); });
+    function scheduleSubscriptionSync(immediate = false) {
+      if (immediate) { clearTimeout(subSyncTimer); subSyncTimer = null; syncSelectiveSubscriptions(); return; }
+      if (subSyncTimer) return;
+      subSyncTimer = setTimeout(() => { subSyncTimer = null; syncSelectiveSubscriptions(); }, 80);
+    }
+    function syncSelectiveSubscriptions() {
+      if (!lkRoom || lkRoom.state !== "connected") return;
+      const visibleIds = currentVisibleTileIds, audioCandidates = [];
       for (const participant of lkRoom.remoteParticipants.values()) {
         const pid = participant.identity, isVisible = visibleIds.has(pid);
         const isFeatured = Boolean(document.getElementById(`tile-${pid}`)?.classList.contains("featured-tile"));
         for (const pub of participant.trackPublications.values()) {
-          if (pub.source === LivekitClient.Track.Source.Camera) applyPublicationQuality(pub, isVisible, isFeatured);
+          if (pub.source === LivekitClient.Track.Source.ScreenShare || pub.source === LivekitClient.Track.Source.ScreenShareAudio) {
+            if (!pub.isSubscribed) { try { pub.setSubscribed?.(true); } catch {} }
+            continue;
+          }
+          if (pub.source === LivekitClient.Track.Source.Camera) {
+            const wantCam = isVisible && !pub.isMuted;
+            if (pub.isSubscribed !== wantCam) { try { pub.setSubscribed?.(wantCam); } catch {} }
+            if (wantCam) applyPublicationQuality(pub, true, isFeatured);
+            continue;
+          }
+          if (pub.source === LivekitClient.Track.Source.Microphone) {
+            if (pub.isMuted) {
+              if (pub.isSubscribed) { try { pub.setSubscribed?.(false); } catch {} }
+            } else {
+              let score = (lkSpeakingIds.has(pid) ? 10000 : 0) + (pid === currentHostId ? 5000 : 0) + (isVisible ? 1000 : 0);
+              score += Math.min(999, Math.floor((audioLastSpokeAt.get(pid) || 0) / 1000) % 999);
+              audioCandidates.push({ pub, score });
+            }
+          }
         }
       }
+      if (audioCandidates.length > MAX_AUDIO_SUBS) audioCandidates.sort((a, b) => b.score - a.score);
+      audioCandidates.forEach((entry, idx) => {
+        const wantAudio = idx < MAX_AUDIO_SUBS;
+        if (entry.pub.isSubscribed !== wantAudio) { try { entry.pub.setSubscribed?.(wantAudio); } catch {} }
+      });
     }
-
     function pruneGhostTiles() {
       const validIds = new Set(Object.keys(peerNames));
       if (lkRoom) { for (const p of lkRoom.remoteParticipants.values()) validIds.add(p.identity); }
-      for (const tid of [...tileOrder]) { if (tid !== "local" && !validIds.has(tid)) removeVideoTile(tid); }
+      let removed = false;
+      for (const tid of [...tileOrder]) {
+        if (tid !== "local" && !validIds.has(tid)) { tileOrder = tileOrder.filter(x => x !== tid); document.getElementById(`tile-${tid}`)?.remove(); removed = true; }
+      }
+      if (removed) renderVisibleTiles();
     }
 
     function getPageSize() { return currentViewMode === "compact" ? 24 : 12; }
     function updateGridCols(visibleCount) {
       lastVisibleTileCount = Math.max(1, visibleCount || 1);
-      if (currentViewMode !== "grid") {
-        videoGrid.style.removeProperty("--grid-cols");
-        videoGrid.style.removeProperty("--tile-w");
-        videoGrid.style.removeProperty("--tile-h");
-        return;
-      }
-      const isMob = window.innerWidth <= 900;
-      const gap = isMob ? 8 : 14;
-      const padX = isMob ? 16 : 36;
-      const padBottom = isMob ? 64 : 78;
-      const availW = Math.max(220, (videoGrid.clientWidth || window.innerWidth) - padX);
-      const availH = Math.max(120, (videoGrid.clientHeight || (window.innerHeight - 160)) - padBottom);
+      if (currentViewMode !== "grid") { videoGrid.style.removeProperty("--grid-cols"); videoGrid.style.removeProperty("--tile-w"); videoGrid.style.removeProperty("--tile-h"); return; }
+      const isMob = window.innerWidth <= 900, gap = isMob ? 8 : 14, padX = isMob ? 16 : 36, padBottom = isMob ? 64 : 78;
+      const availW = Math.max(220, (videoGrid.clientWidth || window.innerWidth) - padX), availH = Math.max(120, (videoGrid.clientHeight || (window.innerHeight - 160)) - padBottom);
       const stageShared = !screenStage.classList.contains("hidden") || !whiteboardStage.classList.contains("hidden");
-
-      let cols;
-      if (isMob) {
-        cols = lastVisibleTileCount <= 1 ? 1 : (stageShared ? Math.min(3, lastVisibleTileCount) : 2);
-      } else if (stageShared) {
-        cols = Math.min(4, lastVisibleTileCount);
-      } else {
-        cols = lastVisibleTileCount <= 1 ? 1 : (lastVisibleTileCount <= 4 ? 2 : (lastVisibleTileCount <= 9 ? 3 : 4));
-      }
-      const rows = Math.max(1, Math.ceil(lastVisibleTileCount / cols));
-      const maxWByCol = (availW - (cols - 1) * gap) / cols;
-      const minTileH = isMob ? 92 : 125;
-      const maxHByRow = Math.max(minTileH, (availH - (rows - 1) * gap) / rows);
-      const tileW = Math.max(130, Math.floor(Math.min(maxWByCol, maxHByRow * 16 / 9)));
-      const tileH = Math.max(76, Math.floor(tileW * 9 / 16));
-      videoGrid.style.setProperty("--grid-cols", String(cols));
-      videoGrid.style.setProperty("--tile-w", `${tileW}px`);
-      videoGrid.style.setProperty("--tile-h", `${tileH}px`);
+      let cols = isMob ? (lastVisibleTileCount <= 1 ? 1 : (stageShared ? Math.min(3, lastVisibleTileCount) : 2)) : (stageShared ? Math.min(4, lastVisibleTileCount) : (lastVisibleTileCount <= 1 ? 1 : (lastVisibleTileCount <= 4 ? 2 : (lastVisibleTileCount <= 9 ? 3 : 4))));
+      const rows = Math.max(1, Math.ceil(lastVisibleTileCount / cols)), maxWByCol = (availW - (cols - 1) * gap) / cols;
+      const maxHByRow = Math.max(isMob ? 92 : 125, (availH - (rows - 1) * gap) / rows);
+      const tileW = Math.max(130, Math.floor(Math.min(maxWByCol, maxHByRow * 16 / 9))), tileH = Math.max(76, Math.floor(tileW * 9 / 16));
+      videoGrid.style.setProperty("--grid-cols", String(cols)); videoGrid.style.setProperty("--tile-w", `${tileW}px`); videoGrid.style.setProperty("--tile-h", `${tileH}px`);
     }
-    if (typeof ResizeObserver !== "undefined") {
-      const gridRo = new ResizeObserver(() => updateGridCols(lastVisibleTileCount));
-      gridRo.observe(videoGrid);
-    }
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => updateGridCols(lastVisibleTileCount)).observe(videoGrid);
     window.addEventListener("resize", () => updateGridCols(lastVisibleTileCount));
 
     function showSwipeViewToast(mode) {
@@ -1941,10 +1793,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       videoGrid.classList.remove("mode-grid", "mode-speaker", "mode-sidebar", "mode-compact", "swipe-next", "swipe-prev");
       videoGrid.classList.add(`mode-${mode}`); videoGrid.classList.toggle("single-tile", tileOrder.length <= 1);
       if (swipeDirection === "next" || swipeDirection === "prev") { void videoGrid.offsetWidth; videoGrid.classList.add(swipeDirection === "next" ? "swipe-next" : "swipe-prev"); showSwipeViewToast(mode); }
-      updateFeaturedTile(); renderPagination();
+      renderVisibleTiles();
     }
     videoGrid.addEventListener("animationend", (e) => { if (e.target === videoGrid) videoGrid.classList.remove("swipe-next", "swipe-prev"); });
-
     let touchStartX = 0, touchStartY = 0, touchStartTime = 0, trackingSwipe = false;
     videoGrid.addEventListener("touchstart", (e) => {
       if (e.touches.length !== 1 || e.target.closest(".pin-btn") || e.target.closest(".snap-btn") || e.target.closest(".tile-mute-btn")) { trackingSwipe = false; return; }
@@ -1962,24 +1813,115 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       pill.onclick = () => { const tm = pill.dataset.mode; if (tm !== currentViewMode) applyViewMode(tm, VIEW_MODES.indexOf(tm) > VIEW_MODES.indexOf(currentViewMode) ? "next" : "prev"); };
     });
 
-    function updateFeaturedTile() {
-      document.querySelectorAll("#video-grid .video-tile").forEach(tile => {
-        tile.classList.remove("featured-tile");
-        const pb = tile.querySelector(".pin-btn");
-        if (pb) { const isP = tile.id === `tile-${pinnedTileId}`; pb.classList.toggle("pinned", isP); pb.textContent = isP ? "📌 Pinned" : "📌 Pin"; }
-      });
-      if (currentViewMode === "speaker" || currentViewMode === "sidebar") {
-        let targetId = (pinnedTileId && document.getElementById(`tile-${pinnedTileId}`)) ? pinnedTileId
-          : (lastActiveSpeakerTileId && document.getElementById(`tile-${lastActiveSpeakerTileId}`)) ? lastActiveSpeakerTileId
-          : (tileOrder.find(id => id !== "local") || "local");
-        const tt = document.getElementById(`tile-${targetId}`);
-        if (tt) { tt.classList.add("featured-tile"); tt.classList.remove("page-hidden"); }
+    function resolveFeaturedTileId() {
+      if (currentViewMode !== "speaker" && currentViewMode !== "sidebar") return null;
+      if (pinnedTileId && (pinnedTileId === "local" || peerNames[pinnedTileId])) return pinnedTileId;
+      if (lastActiveSpeakerTileId && (lastActiveSpeakerTileId === "local" || peerNames[lastActiveSpeakerTileId])) return lastActiveSpeakerTileId;
+      return tileOrder.find(id => id !== "local") || "local";
+    }
+    function detachTileVideoElement(tile) {
+      const vid = tile?.querySelector("video"); if (!vid) return;
+      const tid = tile.id.replace("tile-", "");
+      if (tid === "local" && lkRoom) { lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera)?.track?.detach(vid); }
+      else if (lkRoom) { lkRoom.remoteParticipants.get(tid)?.getTrackPublication(LivekitClient.Track.Source.Camera)?.track?.detach(vid); }
+      vid.srcObject = null;
+    }
+    function createOrUpdateTileDom(id) {
+      const isLocal = id === "local", labelText = isLocal ? `${getDisplayName()} (You)` : (peerNames[id] || `User ${id}`);
+      const cleanName = labelText.replace(/\s*\(You\)$/, ""), avatarUrl = getAvatarSrc(id);
+      let tile = document.getElementById(`tile-${id}`);
+      if (!tile) {
+        tile = document.createElement("div"); tile.id = `tile-${id}`; tile.className = "video-tile";
+        const video = document.createElement("video"); video.autoplay = true; video.playsInline = true; video.muted = true;
+        const placeholder = document.createElement("div"); placeholder.className = "placeholder";
+        const avatarEl = document.createElement("div"); avatarEl.className = "avatar-circle large";
+        const phText = document.createElement("div"); phText.className = "ph-text"; phText.textContent = isLocal ? "Camera Disabled" : "Camera Off";
+        placeholder.appendChild(avatarEl); placeholder.appendChild(phText); renderAvatarCircle(avatarEl, avatarUrl, cleanName);
+        const actions = document.createElement("div"); actions.className = "tile-actions";
+        const pinBtn = document.createElement("button"); pinBtn.type = "button"; pinBtn.className = "pin-btn"; pinBtn.textContent = "📌 Pin"; pinBtn.title = "Pin / Spotlight";
+        pinBtn.onclick = (e) => { e.stopPropagation(); if (pinnedTileId === id) pinnedTileId = null; else { pinnedTileId = id; if (currentViewMode === "grid" || currentViewMode === "compact") { applyViewMode("speaker"); return; } } renderVisibleTiles(); };
+        const snapBtn = document.createElement("button"); snapBtn.type = "button"; snapBtn.className = "snap-btn"; snapBtn.textContent = "📸"; snapBtn.title = `Screenshot ${cleanName}'s camera`;
+        snapBtn.onclick = (e) => { e.stopPropagation(); takeTileScreenshot(id, cleanName); };
+        const muteTileBtn = document.createElement("button"); muteTileBtn.type = "button"; muteTileBtn.className = "tile-mute-btn hidden"; muteTileBtn.textContent = "🔇"; muteTileBtn.title = `Mute ${cleanName}`;
+        muteTileBtn.onclick = (e) => { e.stopPropagation(); hostMuteMember(id, cleanName); };
+        actions.appendChild(pinBtn); actions.appendChild(snapBtn); actions.appendChild(muteTileBtn);
+        const label = document.createElement("div"); label.className = "label"; label.textContent = labelText;
+        tile.appendChild(video); tile.appendChild(placeholder); tile.appendChild(actions); tile.appendChild(label);
+        videoGrid.appendChild(tile);
+      } else {
+        tile.querySelector(".label").textContent = labelText;
+        const avatarEl = tile.querySelector(".placeholder .avatar-circle");
+        if (avatarEl) renderAvatarCircle(avatarEl, avatarUrl, cleanName);
       }
-      applySubscriptionEfficiency();
+      return tile;
+    }
+    function renderVisibleTiles() {
+      const pageSize = getPageSize(), totalPages = Math.max(1, Math.ceil(tileOrder.length / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const featuredId = resolveFeaturedTileId(), start = (currentPage - 1) * pageSize, end = start + pageSize, orderedWindow = [];
+      if (featuredId && (featuredId === "local" || tileOrder.includes(featuredId))) orderedWindow.push(featuredId);
+      for (let i = start; i < Math.min(end, tileOrder.length); i++) { const id = tileOrder[i]; if (!orderedWindow.includes(id)) orderedWindow.push(id); }
+      if (orderedWindow.length === 0) orderedWindow.push("local");
+      const nextVisibleSet = new Set(orderedWindow); currentVisibleTileIds = nextVisibleSet;
+      for (const child of Array.from(videoGrid.children)) {
+        const tid = child.id.replace("tile-", "");
+        if (!nextVisibleSet.has(tid)) { detachTileVideoElement(child); child.remove(); }
+      }
+      const speakingSet = new Set(lkSpeakingIds); if (localMicSpeaking && micEnabled) speakingSet.add("local");
+      for (const id of orderedWindow) {
+        const tile = createOrUpdateTileDom(id);
+        tile.classList.toggle("featured-tile", id === featuredId); tile.classList.toggle("speaking", speakingSet.has(id));
+        const pb = tile.querySelector(".pin-btn");
+        if (pb) { const isP = id === pinnedTileId; pb.classList.toggle("pinned", isP); pb.textContent = isP ? "📌 Pinned" : "📌 Pin"; }
+        const vid = tile.querySelector("video");
+        if (id === "local") {
+          if (camEnabled && rawCamStream) {
+            const lkPub = lkRoom?.localParticipant?.getTrackPublication(LivekitClient.Track.Source.Camera);
+            if (lkPub?.track) lkPub.track.attach(vid);
+            else { const t = getDesiredLocalVideoTrack(); if (t && (!vid.srcObject || vid.srcObject.getVideoTracks()[0] !== t)) vid.srcObject = new MediaStream([t]); }
+            vid.play().catch(() => {}); setTilePlaceholder("local", true, "Camera Disabled");
+          } else setTilePlaceholder("local", false, "Camera Disabled");
+        } else if (lkRoom) {
+          const pub = lkRoom.remoteParticipants.get(id)?.getTrackPublication(LivekitClient.Track.Source.Camera);
+          if (pub?.isSubscribed && pub.track && !pub.isMuted) {
+            pub.track.attach(vid); vid.muted = true; vid.playsInline = true; vid.play().catch(() => {}); setTilePlaceholder(id, true, "Camera Off");
+          } else setTilePlaceholder(id, false, "Camera Off");
+        }
+      }
+      videoGrid.classList.toggle("single-tile", tileOrder.length <= 1);
+      updateTileHostMuteButtons(); updateGridCols(orderedWindow.length);
+      paginationBar.classList.toggle("hidden", totalPages <= 1);
+      pageIndicator.textContent = `Page ${currentPage} / ${totalPages}`;
+      prevPageBtn.disabled = currentPage <= 1; nextPageBtn.disabled = currentPage >= totalPages;
+      scheduleSubscriptionSync();
     }
     viewModeSelect.value = currentViewMode;
     viewModeSelect.onchange = () => { applyViewMode(viewModeSelect.value); controlsDock.classList.remove("more-open"); };
-
+    function ensureVideoTile(id) {
+      if (id !== "local" && !tileOrder.includes(id)) tileOrder.push(id);
+      if (currentVisibleTileIds.has(id)) { const tile = createOrUpdateTileDom(id); updateTileHostMuteButtons(); return tile; }
+      renderVisibleTiles(); return document.getElementById(`tile-${id}`);
+    }
+    function attachRemoteCameraToTile(pid, pName, track, publication) {
+      if (!tileOrder.includes(pid)) tileOrder.push(pid);
+      if (!currentVisibleTileIds.has(pid)) { if (publication?.isSubscribed) { try { publication.setSubscribed?.(false); } catch {} } return; }
+      const tile = createOrUpdateTileDom(pid), vid = tile.querySelector("video");
+      applyPublicationQuality(publication, true, tile.classList.contains("featured-tile"));
+      if (track && vid) { track.attach(vid); vid.muted = true; vid.playsInline = true; vid.play().catch(() => {}); }
+      setTilePlaceholder(pid, !Boolean(publication?.isMuted || track?.isMuted), "Camera Off");
+    }
+    function setTilePlaceholder(id, showVideo, placeholderText = "Camera Off") {
+      const tile = document.getElementById(`tile-${id}`); if (!tile) return;
+      const ph = tile.querySelector(".placeholder"), phText = ph.querySelector(".ph-text");
+      if (phText) phText.textContent = placeholderText; ph.classList.toggle("hidden", showVideo);
+    }
+    function removeVideoTile(id) {
+      if (pinnedTileId === id) pinnedTileId = null; if (lastActiveSpeakerTileId === id) lastActiveSpeakerTileId = null;
+      const tile = document.getElementById(`tile-${id}`); if (tile) { detachTileVideoElement(tile); tile.remove(); }
+      tileOrder = tileOrder.filter(x => x !== id); renderVisibleTiles();
+    }
+    prevPageBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderVisibleTiles(); } };
+    nextPageBtn.onclick = () => { if (currentPage < Math.max(1, Math.ceil(tileOrder.length / getPageSize()))) { currentPage++; renderVisibleTiles(); } };
     function playChime(notes) {
       if (speakerMuted) return;
       try {
@@ -2022,7 +1964,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const micPub = p.getTrackPublication(LivekitClient.Track.Source.Microphone), camPub = p.getTrackPublication(LivekitClient.Track.Source.Camera);
       return { mic: Boolean(micPub && !micPub.isMuted), cam: Boolean(camPub && !camPub.isMuted) };
     }
-
     function syncPeersFromLiveKit() {
       if (!lkRoom) return;
       let changed = false;
@@ -2030,28 +1971,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const pid = participant.identity; if (!pid || pid === clientId) continue;
         const pName = participant.name || peerNames[pid] || `User ${pid}`;
         if (peerNames[pid] !== pName) { peerNames[pid] = pName; changed = true; }
-        if (!document.getElementById(`tile-${pid}`)) { ensureVideoTile(pid, pName, true, peerAvatars[pid] || ""); changed = true; }
+        if (!tileOrder.includes(pid)) { tileOrder.push(pid); changed = true; }
       }
-      if (changed) scheduleDmRefresh();
+      if (changed) { renderVisibleTiles(); scheduleDmRefresh(); }
     }
-
     function hostMuteMember(targetId, targetName) {
       if (!isHost || currentHostId !== clientId || !targetId || targetId === clientId) return;
       sendSignal({ type: "host_mute_member", target: targetId });
       showNoticeBanner(`🔇 Muted ${targetName || "member"}.`, "", 2400);
     }
-
     function updateTileHostMuteButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
-      document.querySelectorAll("#video-grid .video-tile").forEach(tile => {
-        const tid = tile.id.replace("tile-", "");
-        const btn = tile.querySelector(".tile-mute-btn");
-        if (!btn) return;
-        const canMute = strictHost && tid !== "local" && getRemoteMediaStatus(tid).mic;
-        btn.classList.toggle("hidden", !canMute);
-      });
+      for (const tile of videoGrid.children) {
+        const tid = tile.id.replace("tile-", ""), btn = tile.querySelector(".tile-mute-btn");
+        if (!btn) continue;
+        btn.classList.toggle("hidden", !(strictHost && tid !== "local" && getRemoteMediaStatus(tid).mic));
+      }
     }
-
     function updateParticipantCounters() {
       const inMeetingCount = Object.keys(peerNames).length + 1;
       participantCountEl.textContent = `👥 ${inMeetingCount} / ${maxUsersInRoom}`;
@@ -2062,27 +1998,24 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       joiningCountPill.textContent = `⏳ ${effectiveWaiting} pending`;
       joiningBtnBadge.classList.toggle("hidden", effectiveWaiting === 0);
       joiningBtnBadge.textContent = `${effectiveWaiting}`;
-      updateMediaSession();
-      updateTileHostMuteButtons();
+      updateMediaSession(); updateTileHostMuteButtons();
     }
-
     function sendScreenDecision(requesterId, approved) {
       delete pendingScreenRequests[requesterId];
       document.getElementById(`req-${requesterId}`)?.remove();
       sendSignal({ type: "screen_share_decision", target: requesterId, approved });
       scheduleParticipantsRender();
     }
-
     function scheduleParticipantsRender() {
       updateParticipantCounters();
       if (participantsPanel.classList.contains("hidden") || participantsRenderTimer) return;
-      participantsRenderTimer = setTimeout(() => { participantsRenderTimer = null; renderParticipantsList(); }, 120);
+      const delay = Object.keys(peerNames).length > 80 ? 280 : 120;
+      participantsRenderTimer = setTimeout(() => { participantsRenderTimer = null; renderParticipantsList(); }, delay);
     }
-
     function scheduleDmRefresh() {
       updateParticipantCounters();
-      if (dmRefreshTimer) return;
-      dmRefreshTimer = setTimeout(() => { dmRefreshTimer = null; refreshDmDropdown(); }, 120);
+      if (chatPanel.classList.contains("hidden") || activeChatTab !== "private" || dmRefreshTimer) return;
+      dmRefreshTimer = setTimeout(() => { dmRefreshTimer = null; refreshDmDropdown(); }, 220);
     }
 
     function renderParticipantsList() {
@@ -2100,7 +2033,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (filter && !req.name.toLowerCase().includes(filter)) continue;
           const row = document.createElement("div"); row.className = "participant-row"; row.style.borderColor = "#8ab4f8";
           const left = document.createElement("div"); left.className = "participant-left";
-          const av = document.createElement("div"); av.className = "avatar-circle small"; renderAvatarCircle(av, peerAvatars[req.id] || "", req.name);
+          const av = document.createElement("div"); av.className = "avatar-circle small"; renderAvatarCircle(av, getAvatarSrc(req.id), req.name);
           const nw = document.createElement("div"); nw.className = "participant-name-wrap";
           nw.innerHTML = `<span class="participant-name">${escapeHtml(req.name)}</span><span class="participant-tags"><span class="mini-tag" style="background:#1a73e8;color:#fff;">Wants to Share</span></span>`;
           left.appendChild(av); left.appendChild(nw);
@@ -2116,17 +2049,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (effectiveWaiting > 0) {
         const waitHeader = document.createElement("div"); waitHeader.className = "p-section-title"; waitHeader.innerHTML = `<span>⏳ Joining / Waiting Room (${effectiveWaiting})</span>`;
         if (isHost && waitingEntries.length > 0) {
-          const admitAllBtn = document.createElement("button"); admitAllBtn.className = "active"; admitAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; admitAllBtn.textContent = "Admit All";
+          const admitAllBtn = document.createElement("button"); admitAllBtn.className = "active"; admitAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; admitAllBtn.textContent = `Admit All (${waitingEntries.length})`;
           admitAllBtn.onclick = () => { waitingEntries.forEach(u => document.getElementById(`wait-${u.id}`)?.remove()); waitingUsers = {}; waitingCount = 0; sendSignal({ type: "admit_all" }); renderParticipantsList(); };
           waitHeader.appendChild(admitAllBtn);
         }
         frag.appendChild(waitHeader);
         if (isHost) {
+          let shownWait = 0;
           for (const u of waitingEntries) {
             if (filter && !u.name.toLowerCase().includes(filter)) continue;
+            if (shownWait++ >= 60) break;
             const row = document.createElement("div"); row.className = "participant-row"; row.style.borderColor = "#fbbc04";
             const left = document.createElement("div"); left.className = "participant-left";
-            const av = document.createElement("div"); av.className = "avatar-circle small"; renderAvatarCircle(av, u.avatar, u.name);
+            const av = document.createElement("div"); av.className = "avatar-circle small"; renderAvatarCircle(av, getAvatarSrc(u.id, u.avatar_v), u.name);
             const nw = document.createElement("div"); nw.className = "participant-name-wrap";
             nw.innerHTML = `<span class="participant-name">${escapeHtml(u.name)}</span><span class="participant-tags"><span class="mini-tag" style="background:#b45309;color:#fff;">Waiting</span></span>`;
             left.appendChild(av); left.appendChild(nw);
@@ -2144,24 +2079,35 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
 
       const strictHost = Boolean(isHost && currentHostId === clientId);
-      const allParticipants = [
-        { id: clientId, name: getDisplayName(), avatar: localAvatar, isSelf: true, isHost: strictHost, isPresenting: isSharingScreen, mic: micEnabled, cam: camEnabled },
-        ...Object.entries(peerNames).map(([id, name]) => { const s = getRemoteMediaStatus(id); return { id, name, avatar: peerAvatars[id] || "", isSelf: false, isHost: id === currentHostId, isPresenting: id === activeSharer, mic: s.mic, cam: s.cam }; })
-      ];
-      const inHeader = document.createElement("div"); inHeader.className = "p-section-title"; inHeader.innerHTML = `<span>In Meeting (${allParticipants.length})</span>`;
-      if (strictHost && allParticipants.some(x => !x.isSelf && x.mic)) {
+      const speakingSet = new Set(lkSpeakingIds); if (localMicSpeaking && micEnabled) speakingSet.add("local");
+      const allParticipants = [{ id: clientId, name: getDisplayName(), isSelf: true, isHost: strictHost, isPresenting: isSharingScreen, mic: micEnabled, cam: camEnabled, speaking: speakingSet.has("local") }];
+      for (const [id, name] of Object.entries(peerNames)) {
+        if (filter && !name.toLowerCase().includes(filter)) continue;
+        const s = getRemoteMediaStatus(id);
+        allParticipants.push({ id, name, isSelf: false, isHost: id === currentHostId, isPresenting: id === activeSharer, mic: s.mic, cam: s.cam, speaking: speakingSet.has(id) });
+      }
+      allParticipants.sort((a, b) => {
+        const score = (x) => (x.isSelf ? 100 : 0) + (x.isHost ? 50 : 0) + (x.isPresenting ? 30 : 0) + (x.speaking ? 20 : 0) + (x.mic ? 10 : 0) + (x.cam ? 5 : 0);
+        return score(b) - score(a);
+      });
+
+      const totalMatching = (filter && !getDisplayName().toLowerCase().includes(filter)) ? allParticipants.length - 1 : allParticipants.length;
+      const inHeader = document.createElement("div"); inHeader.className = "p-section-title"; inHeader.innerHTML = `<span>In Meeting (${Object.keys(peerNames).length + 1})</span>`;
+      if (strictHost) {
         const muteAllBtn = document.createElement("button"); muteAllBtn.className = "danger"; muteAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; muteAllBtn.textContent = "🔇 Mute All";
         muteAllBtn.onclick = () => { sendSignal({ type: "host_mute_all" }); showNoticeBanner("🔇 Muted all members.", "", 2500); };
         inHeader.appendChild(muteAllBtn);
       }
       frag.appendChild(inHeader);
 
-      const speakingSet = new Set(lkSpeakingIds); if (localMicSpeaking && micEnabled) speakingSet.add("local");
+      let renderedCount = 0;
       for (const p of allParticipants) {
-        if (filter && !p.name.toLowerCase().includes(filter)) continue;
-        const row = document.createElement("div"); row.className = `participant-row${speakingSet.has(p.isSelf ? "local" : p.id) ? " speaking" : ""}`; row.dataset.pid = p.id;
+        if (p.isSelf && filter && !p.name.toLowerCase().includes(filter)) continue;
+        if (renderedCount >= MAX_PARTICIPANT_ROWS) break;
+        renderedCount++;
+        const row = document.createElement("div"); row.className = `participant-row${p.speaking ? " speaking" : ""}`; row.dataset.pid = p.id;
         const left = document.createElement("div"); left.className = "participant-left";
-        const av = document.createElement("div"); av.className = "avatar-circle small"; renderAvatarCircle(av, p.avatar, p.name);
+        const av = document.createElement("div"); av.className = "avatar-circle small"; renderAvatarCircle(av, getAvatarSrc(p.isSelf ? "local" : p.id), p.name);
         const tags = [];
         if (p.isSelf) tags.push(`<span class="mini-tag">You</span>`);
         if (p.isHost) tags.push(`<span class="mini-tag host">Host</span>`);
@@ -2174,19 +2120,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (!p.isSelf) {
           if (strictHost) {
             const muteBtn = document.createElement("button");
-            muteBtn.className = p.mic ? "danger" : "secondary";
-            muteBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
-            muteBtn.textContent = p.mic ? "🔇 Mute" : "Muted";
-            muteBtn.disabled = !p.mic;
+            muteBtn.className = p.mic ? "danger" : "secondary"; muteBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
+            muteBtn.textContent = p.mic ? "🔇 Mute" : "Muted"; muteBtn.disabled = !p.mic;
             muteBtn.title = p.mic ? `Mute ${p.name}'s microphone` : `${p.name} is already muted`;
             muteBtn.onclick = () => hostMuteMember(p.id, p.name);
             right.appendChild(muteBtn);
           }
           const dmBtn = document.createElement("button"); dmBtn.className = "secondary"; dmBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;"; dmBtn.textContent = "DM";
-          dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); switchChatTab("private"); dmTarget.value = p.id; chatInput.focus(); };
+          dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); switchChatTab("private"); dmSearch.value = p.name; refreshDmDropdown(); dmTarget.value = p.id; chatInput.focus(); };
           right.appendChild(dmBtn);
         }
         row.appendChild(left); row.appendChild(right); frag.appendChild(row);
+      }
+      if (totalMatching > MAX_PARTICIPANT_ROWS) {
+        const moreNote = document.createElement("div"); moreNote.className = "meeting-sub"; moreNote.style.cssText = "text-align:center;padding:0.5rem;";
+        moreNote.textContent = `Showing top ${MAX_PARTICIPANT_ROWS} of ${totalMatching} matching participants — use Search above to find anyone.`;
+        frag.appendChild(moreNote);
       }
       participantsList.appendChild(frag);
     }
@@ -2203,12 +2152,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function openRecordingPlayer(title, url) { playerTitle.textContent = title; playerVideo.src = url; playerModal.classList.remove("hidden"); }
     playerCloseBtn.onclick = () => { playerVideo.pause(); playerVideo.removeAttribute("src"); playerVideo.load(); playerModal.classList.add("hidden"); };
-
     function openImageLightbox(title, url, downloadUrl) {
-      imgLightboxTitle.textContent = title || "Image";
-      imgLightboxImg.src = url;
-      imgLightboxDownload.href = downloadUrl || url;
-      imgLightboxDownload.download = title || "image.png";
+      imgLightboxTitle.textContent = title || "Image"; imgLightboxImg.src = url;
+      imgLightboxDownload.href = downloadUrl || url; imgLightboxDownload.download = title || "image.png";
       imgLightbox.classList.remove("hidden");
     }
     imgLightboxClose.onclick = () => { imgLightboxImg.removeAttribute("src"); imgLightbox.classList.add("hidden"); };
@@ -2245,82 +2191,56 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     screenFullscreenBtn.onclick = toggleScreenFullscreen;
     document.addEventListener("fullscreenchange", onFullscreenChange); document.addEventListener("webkitfullscreenchange", onFullscreenChange);
 
-    /* Screen Share Pinch-to-Zoom & Pan (Mobile & Desktop) */
     function clampScreenPan() {
       if (screenZoomScale <= 1) { screenZoomTx = 0; screenZoomTy = 0; return; }
       const rect = screenVideoWrap.getBoundingClientRect();
-      const maxX = Math.max(0, (rect.width * (screenZoomScale - 1)) / 2);
-      const maxY = Math.max(0, (rect.height * (screenZoomScale - 1)) / 2);
-      screenZoomTx = Math.max(-maxX, Math.min(maxX, screenZoomTx));
-      screenZoomTy = Math.max(-maxY, Math.min(maxY, screenZoomTy));
+      const maxX = Math.max(0, (rect.width * (screenZoomScale - 1)) / 2), maxY = Math.max(0, (rect.height * (screenZoomScale - 1)) / 2);
+      screenZoomTx = Math.max(-maxX, Math.min(maxX, screenZoomTx)); screenZoomTy = Math.max(-maxY, Math.min(maxY, screenZoomTy));
     }
     function applyScreenZoom() {
       clampScreenPan();
-      screenStageVideo.style.transform = screenZoomScale > 1
-        ? `translate3d(${screenZoomTx}px, ${screenZoomTy}px, 0) scale(${screenZoomScale})`
-        : "";
+      screenStageVideo.style.transform = screenZoomScale > 1 ? `translate3d(${screenZoomTx}px, ${screenZoomTy}px, 0) scale(${screenZoomScale})` : "";
       screenZoomResetBtn.textContent = `🔍 ${screenZoomScale.toFixed(1)}x`;
       screenZoomResetBtn.classList.toggle("hidden", screenZoomScale <= 1.02);
     }
-    function resetScreenZoom() {
-      screenZoomScale = 1; screenZoomTx = 0; screenZoomTy = 0;
-      applyScreenZoom();
-    }
+    function resetScreenZoom() { screenZoomScale = 1; screenZoomTx = 0; screenZoomTy = 0; applyScreenZoom(); }
     screenZoomResetBtn.onclick = resetScreenZoom;
-    screenStageVideo.ondblclick = () => {
-      if (screenZoomScale > 1.05) resetScreenZoom();
-      else { screenZoomScale = 2.2; applyScreenZoom(); }
-    };
+    screenStageVideo.ondblclick = () => { if (screenZoomScale > 1.05) resetScreenZoom(); else { screenZoomScale = 2.2; applyScreenZoom(); } };
     let sPinchStartDist = 0, sPinchStartScale = 1, sPanStartX = 0, sPanStartY = 0, sPanOrigTx = 0, sPanOrigTy = 0, sLastTapAt = 0;
     screenVideoWrap.addEventListener("touchstart", (e) => {
       if (screenStageVideo.classList.contains("hidden")) return;
       if (e.touches.length === 2) {
-        e.preventDefault();
-        sPinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
-        sPinchStartScale = screenZoomScale;
+        e.preventDefault(); sPinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1; sPinchStartScale = screenZoomScale;
       } else if (e.touches.length === 1) {
         const now = Date.now();
-        if (now - sLastTapAt < 280) {
-          e.preventDefault();
-          sLastTapAt = 0;
-          if (screenZoomScale > 1.05) resetScreenZoom();
-          else { screenZoomScale = 2.2; applyScreenZoom(); }
-          return;
-        }
+        if (now - sLastTapAt < 280) { e.preventDefault(); sLastTapAt = 0; if (screenZoomScale > 1.05) resetScreenZoom(); else { screenZoomScale = 2.2; applyScreenZoom(); } return; }
         sLastTapAt = now;
-        if (screenZoomScale > 1.02) {
-          sPanStartX = e.touches[0].clientX; sPanStartY = e.touches[0].clientY;
-          sPanOrigTx = screenZoomTx; sPanOrigTy = screenZoomTy;
-        }
+        if (screenZoomScale > 1.02) { sPanStartX = e.touches[0].clientX; sPanStartY = e.touches[0].clientY; sPanOrigTx = screenZoomTx; sPanOrigTy = screenZoomTy; }
       }
     }, { passive: false });
     screenVideoWrap.addEventListener("touchmove", (e) => {
       if (screenStageVideo.classList.contains("hidden")) return;
       if (e.touches.length === 2) {
-        e.preventDefault();
-        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        screenZoomScale = Math.max(1, Math.min(4, sPinchStartScale * (dist / sPinchStartDist)));
-        applyScreenZoom();
+        e.preventDefault(); const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        screenZoomScale = Math.max(1, Math.min(4, sPinchStartScale * (dist / sPinchStartDist))); applyScreenZoom();
       } else if (e.touches.length === 1 && screenZoomScale > 1.02) {
-        e.preventDefault();
-        screenZoomTx = sPanOrigTx + (e.touches[0].clientX - sPanStartX);
-        screenZoomTy = sPanOrigTy + (e.touches[0].clientY - sPanStartY);
-        applyScreenZoom();
+        e.preventDefault(); screenZoomTx = sPanOrigTx + (e.touches[0].clientX - sPanStartX); screenZoomTy = sPanOrigTy + (e.touches[0].clientY - sPanStartY); applyScreenZoom();
       }
     }, { passive: false });
 
     function showNoticeBanner(text, variant = "", durationMs = 4500) {
+      while (bannerContainer.children.length > 5) bannerContainer.firstElementChild?.remove();
       const card = document.createElement("div"); card.className = `banner-card ${variant}`;
       card.innerHTML = `<span class="banner-text">${escapeHtml(text)}</span>`; bannerContainer.appendChild(card);
       if (durationMs > 0) setTimeout(() => card.remove(), durationMs);
       return card;
     }
-
     function showWaitingUserBanner(user) {
+      if (bannerContainer.children.length > 6) return;
       document.getElementById(`wait-${user.id}`)?.remove();
       const card = document.createElement("div"); card.id = `wait-${user.id}`; card.className = "banner-card waiting-req";
       const textSpan = document.createElement("span"); textSpan.className = "banner-text";
-      const avatarEl = document.createElement("div"); avatarEl.className = "avatar-circle small"; renderAvatarCircle(avatarEl, user.avatar, user.name);
+      const avatarEl = document.createElement("div"); avatarEl.className = "avatar-circle small"; renderAvatarCircle(avatarEl, getAvatarSrc(user.id, user.avatar_v), user.name);
       const labelEl = document.createElement("span"); labelEl.innerHTML = `<b>${escapeHtml(user.name)}</b> is in the waiting room`;
       textSpan.appendChild(avatarEl); textSpan.appendChild(labelEl);
       const actions = document.createElement("div"); actions.className = "row"; actions.style.flexShrink = "0";
@@ -2329,7 +2249,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       actions.querySelector(".decline-btn").onclick = () => { delete waitingUsers[user.id]; sendSignal({ type: "join_decision", target: user.id, approved: false }); card.remove(); scheduleParticipantsRender(); };
       card.appendChild(textSpan); card.appendChild(actions); bannerContainer.appendChild(card);
     }
-
     function showHostRequestBanner(requesterId, requesterName) {
       document.getElementById(`req-${requesterId}`)?.remove();
       const card = document.createElement("div"); card.id = `req-${requesterId}`; card.className = "banner-card";
@@ -2338,7 +2257,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       card.querySelector(".deny-btn").onclick = () => sendScreenDecision(requesterId, false);
       bannerContainer.appendChild(card);
     }
-
     function showApprovedBanner() {
       document.getElementById("approved-banner")?.remove();
       const card = document.createElement("div"); card.id = "approved-banner"; card.className = "banner-card approved";
@@ -2347,6 +2265,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       card.querySelector(".dismiss-btn").onclick = () => card.remove();
       bannerContainer.appendChild(card);
     }
+
     function attachAudioTrackToRecorder(mediaStreamTrack) {
       if (!isRecordingLocally || !recAudioCtx || !recAudioDest || !mediaStreamTrack || recConnectedTrackIds.has(mediaStreamTrack.id)) return;
       try { recAudioCtx.createMediaStreamSource(new MediaStream([mediaStreamTrack])).connect(recAudioDest); recConnectedTrackIds.add(mediaStreamTrack.id); } catch {}
@@ -2366,7 +2285,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) { drawContained(ctx, screenStageVideo, 0, 0, recCanvas.width, recCanvas.height); return; }
       if (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) { drawContained(ctx, localScreenMirrorVideo, 0, 0, recCanvas.width, recCanvas.height); return; }
       if (wbOpen && !whiteboardStage.classList.contains("hidden")) { drawContained(ctx, wbCanvas, 0, 0, recCanvas.width, recCanvas.height); return; }
-      const tiles = Array.from(videoGrid.querySelectorAll(".video-tile:not(.page-hidden)")), count = Math.max(1, tiles.length), cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols), cellW = recCanvas.width / cols, cellH = recCanvas.height / rows;
+      const tiles = Array.from(videoGrid.querySelectorAll(".video-tile")), count = Math.max(1, tiles.length), cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols), cellW = recCanvas.width / cols, cellH = recCanvas.height / rows;
       tiles.forEach((tile, i) => {
         const x = (i % cols) * cellW, y = Math.floor(i / cols) * cellH;
         ctx.fillStyle = "#3c4043"; ctx.fillRect(x + 4, y + 4, cellW - 8, cellH - 8);
@@ -2620,7 +2539,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       } catch { meetingList.innerHTML = `<div class="meeting-sub">Failed to load meetings.</div>`; }
     }
-
     instantBtn.onclick = async () => {
       const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked }) });
       if (!res.ok) { alert("Could not create meeting (rate limit or invalid input)."); return; }
@@ -2629,21 +2547,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       history.pushState({}, "", `/room/${meeting.id}`);
       enterMeetingScreen(meeting.id, meeting.title);
     };
-
     function formatInviteDateTime(iso) {
-      if (!iso) return "now";
-      const d = new Date(iso);
-      if (isNaN(d)) return iso;
-      const datePart = d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-      const timePart = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-      return `${datePart} ${timePart}`;
+      if (!iso) return "now"; const d = new Date(iso); if (isNaN(d)) return iso;
+      return `${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })}`;
     }
-
     function buildMeetingInviteText(title, scheduledAt, durationMinutes, url) {
-      const whenText = formatInviteDateTime(scheduledAt);
-      return `Hello! I invite you to join my meeting online, this ${whenText}.\nMeeting: ${title || "Meeting"}\nDuration: ${formatDurationLabel(durationMinutes)}\nLink: ${url}`;
+      return `Hello! I invite you to join my meeting online, this ${formatInviteDateTime(scheduledAt)}.\nMeeting: ${title || "Meeting"}\nDuration: ${formatDurationLabel(durationMinutes)}\nLink: ${url}`;
     }
-
     schedBtn.onclick = async () => {
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
@@ -2654,10 +2564,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const meetingUrl = getMeetingUrl(meeting.id);
       schedLinkBox.textContent = `Scheduled (${formatDurationLabel(meeting.duration_minutes)})! Link: ${meetingUrl}`;
       schedInviteMsg.value = buildMeetingInviteText(meeting.title, meeting.scheduled_at, meeting.duration_minutes, meetingUrl);
-      schedStartBtn.onclick = () => {
-        history.pushState({}, "", `/room/${encodeURIComponent(meeting.id)}`);
-        enterMeetingScreen(meeting.id, meeting.title);
-      };
+      schedStartBtn.onclick = () => { history.pushState({}, "", `/room/${encodeURIComponent(meeting.id)}`); enterMeetingScreen(meeting.id, meeting.title); };
       schedCopyInviteBtn.onclick = (e) => copyText(schedInviteMsg.value, e.currentTarget);
       schedCopyBtn.onclick = (e) => copyText(meetingUrl, e.currentTarget);
       schedResult.classList.remove("hidden"); schedTitle.value = "";
@@ -2673,8 +2580,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
       const meeting = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json();
       directRoomCard.classList.remove("hidden"); directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
-      const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join";
-      const dt = formatDurationLabel(meeting.duration_minutes);
+      const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes);
       directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt} • ${jt}` : `Meeting Code: ${roomId} • Duration: ${dt} • ${jt}`;
       directRoomLink.textContent = getMeetingUrl(roomId);
       directJoinBtn.onclick = () => enterMeetingScreen(roomId, meeting.title);
@@ -2690,15 +2596,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
 
     function refreshDmDropdown() {
-      const prevSelected = dmTarget.value; dmTarget.innerHTML = "";
+      const prevSelected = dmTarget.value, query = (dmSearch?.value || "").trim().toLowerCase();
+      dmTarget.innerHTML = "";
       const entries = Object.entries(peerNames);
-      if (entries.length === 0) { const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No other participants in room"; dmTarget.appendChild(opt); }
-      else {
-        for (const [id, name] of entries) { const opt = document.createElement("option"); opt.value = id; opt.textContent = `${name} (${id.slice(0, 4)})`; dmTarget.appendChild(opt); }
-        if (prevSelected && peerNames[prevSelected]) dmTarget.value = prevSelected;
+      if (entries.length === 0) {
+        const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No other participants in room"; dmTarget.appendChild(opt);
+      } else {
+        const frag = document.createDocumentFragment(); let count = 0;
+        for (const [id, name] of entries) {
+          if (query && !name.toLowerCase().includes(query) && !id.toLowerCase().includes(query)) continue;
+          if (count >= MAX_DM_OPTIONS) break;
+          const opt = document.createElement("option"); opt.value = id; opt.textContent = `${name} (${id.slice(0, 4)})`; frag.appendChild(opt); count++;
+        }
+        if (count === 0) { const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No matching participant"; frag.appendChild(opt); }
+        else if (entries.length > MAX_DM_OPTIONS && !query) { const hint = document.createElement("option"); hint.disabled = true; hint.textContent = `— Type in filter above (${entries.length} total) —`; frag.appendChild(hint); }
+        dmTarget.appendChild(frag);
+        if (prevSelected && peerNames[prevSelected] && Array.from(dmTarget.options).some(o => o.value === prevSelected)) dmTarget.value = prevSelected;
       }
       scheduleParticipantsRender();
     }
+    if (dmSearch) dmSearch.addEventListener("input", refreshDmDropdown);
+
     function updateUnreadBadges() {
       badgePublic.textContent = unreadPublic; badgePublic.classList.toggle("hidden", unreadPublic === 0);
       badgePrivate.textContent = unreadPrivate; badgePrivate.classList.toggle("hidden", unreadPrivate === 0);
@@ -2709,31 +2627,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       tabPublic.classList.toggle("active-tab", isPub); tabPrivate.classList.toggle("active-tab", !isPub);
       publicMessages.classList.toggle("hidden", !isPub); privateMessages.classList.toggle("hidden", isPub);
       dmBar.classList.toggle("hidden", isPub); chatInput.placeholder = isPub ? "Message everyone (or Ctrl+V image)..." : "Private message (or Ctrl+V image)...";
-      if (isPub) unreadPublic = 0; else unreadPrivate = 0; updateUnreadBadges();
+      if (isPub) unreadPublic = 0; else { unreadPrivate = 0; refreshDmDropdown(); }
+      updateUnreadBadges();
     }
     tabPublic.onclick = () => switchChatTab("public"); tabPrivate.onclick = () => switchChatTab("private");
     toggleChatBtn.onclick = () => {
       const opening = chatPanel.classList.contains("hidden"); chatPanel.classList.toggle("hidden", !opening);
-      if (opening) { participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); if (activeChatTab === "public") unreadPublic = 0; else unreadPrivate = 0; }
+      if (opening) { participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); if (activeChatTab === "public") unreadPublic = 0; else { unreadPrivate = 0; refreshDmDropdown(); } }
       else emojiPicker.classList.add("hidden");
       updateUnreadBadges();
     };
 
-    function formatFileSize(bytes) {
-      const b = Number(bytes || 0);
-      if (b < 1024) return `${b} B`;
-      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
-      return `${(b / (1024 * 1024)).toFixed(2)} MB`;
-    }
+    function formatFileSize(bytes) { const b = Number(bytes || 0); return b < 1024 ? `${b} B` : (b < 1024 * 1024 ? `${(b / 1024).toFixed(1)} KB` : `${(b / (1024 * 1024)).toFixed(2)} MB`); }
     function getFileIcon(mime, filename) {
       const m = (mime || "").toLowerCase(), n = (filename || "").toLowerCase();
-      if (m.startsWith("image/")) return "🖼️";
-      if (m === "application/pdf" || n.endsWith(".pdf")) return "📄";
-      if (m.startsWith("video/") || /\.(mp4|webm|mov|mkv)$/.test(n)) return "🎬";
-      if (m.startsWith("audio/") || /\.(mp3|wav|ogg|m4a)$/.test(n)) return "🎵";
-      if (/\.(zip|rar|7z|tar|gz)$/.test(n)) return "🗜️";
-      if (/\.(xls|xlsx|csv)$/.test(n)) return "📊";
-      if (/\.(doc|docx|txt|md|rtf)$/.test(n)) return "📝";
+      if (m.startsWith("image/")) return "🖼️"; if (m === "application/pdf" || n.endsWith(".pdf")) return "📄";
+      if (m.startsWith("video/") || /\.(mp4|webm|mov|mkv)$/.test(n)) return "🎬"; if (m.startsWith("audio/") || /\.(mp3|wav|ogg|m4a)$/.test(n)) return "🎵";
+      if (/\.(zip|rar|7z|tar|gz)$/.test(n)) return "🗜️"; if (/\.(xls|xlsx|csv)$/.test(n)) return "📊"; if (/\.(doc|docx|txt|md|rtf)$/.test(n)) return "📝";
       return "📎";
     }
     function buildEmojiPicker() {
@@ -2742,12 +2652,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const btn = document.createElement("button"); btn.type = "button"; btn.className = "emoji-opt"; btn.textContent = em;
         btn.onclick = (e) => {
           e.stopPropagation();
-          const start = chatInput.selectionStart ?? chatInput.value.length;
-          const end = chatInput.selectionEnd ?? chatInput.value.length;
+          const start = chatInput.selectionStart ?? chatInput.value.length, end = chatInput.selectionEnd ?? chatInput.value.length;
           chatInput.value = chatInput.value.slice(0, start) + em + chatInput.value.slice(end);
-          const pos = start + em.length;
-          chatInput.focus();
-          try { chatInput.setSelectionRange(pos, pos); } catch {}
+          const pos = start + em.length; chatInput.focus(); try { chatInput.setSelectionRange(pos, pos); } catch {}
         };
         grid.appendChild(btn);
       }
@@ -2758,15 +2665,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.addEventListener("click", (e) => { if (!emojiPicker.classList.contains("hidden") && !emojiPicker.contains(e.target) && e.target !== chatEmojiBtn) emojiPicker.classList.add("hidden"); });
 
     function renderPendingAttachments() {
-      chatAttachPreview.innerHTML = "";
-      chatAttachPreview.classList.toggle("hidden", pendingChatFiles.length === 0);
+      chatAttachPreview.innerHTML = ""; chatAttachPreview.classList.toggle("hidden", pendingChatFiles.length === 0);
       pendingChatFiles.forEach((item, idx) => {
         const chip = document.createElement("div"); chip.className = "attach-chip";
-        if (item.previewUrl) {
-          const img = document.createElement("img"); img.src = item.previewUrl; img.alt = item.file.name; chip.appendChild(img);
-        } else {
-          const ico = document.createElement("span"); ico.style.fontSize = "1.15rem"; ico.textContent = getFileIcon(item.file.type, item.file.name); chip.appendChild(ico);
-        }
+        if (item.previewUrl) { const img = document.createElement("img"); img.src = item.previewUrl; img.alt = item.file.name; chip.appendChild(img); }
+        else { const ico = document.createElement("span"); ico.style.fontSize = "1.15rem"; ico.textContent = getFileIcon(item.file.type, item.file.name); chip.appendChild(ico); }
         const meta = document.createElement("div"); meta.className = "attach-chip-meta";
         meta.innerHTML = `<span class="attach-chip-name">${escapeHtml(item.file.name)}</span><span class="attach-chip-size">${formatFileSize(item.file.size)}</span>`;
         const rm = document.createElement("button"); rm.type = "button"; rm.className = "attach-chip-rm"; rm.textContent = "✕"; rm.title = "Remove";
@@ -2774,24 +2677,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         chip.appendChild(meta); chip.appendChild(rm); chatAttachPreview.appendChild(chip);
       });
     }
-    function clearPendingAttachments() {
-      pendingChatFiles.forEach(it => { if (it.previewUrl) URL.revokeObjectURL(it.previewUrl); });
-      pendingChatFiles = [];
-      renderPendingAttachments();
-    }
+    function clearPendingAttachments() { pendingChatFiles.forEach(it => { if (it.previewUrl) URL.revokeObjectURL(it.previewUrl); }); pendingChatFiles = []; renderPendingAttachments(); }
     function addPendingFiles(fileList) {
-      const files = Array.from(fileList || []);
-      for (const file of files) {
+      for (const file of Array.from(fileList || [])) {
         if (file.size > 25 * 1024 * 1024) { showNoticeBanner(`⚠️ "${file.name}" exceeds the 25 MB chat file limit.`, "denied", 4000); continue; }
         if (pendingChatFiles.length >= 6) { showNoticeBanner("⚠️ Max 6 attachments per message.", "denied", 3000); break; }
-        const previewUrl = (file.type || "").startsWith("image/") ? URL.createObjectURL(file) : null;
-        pendingChatFiles.push({ file, previewUrl });
+        pendingChatFiles.push({ file, previewUrl: (file.type || "").startsWith("image/") ? URL.createObjectURL(file) : null });
       }
       renderPendingAttachments();
     }
     chatAttachBtn.onclick = () => chatFileInput.click();
     chatFileInput.onchange = (e) => { addPendingFiles(e.target.files); chatFileInput.value = ""; chatInput.focus(); };
-
     function handleChatPaste(e) {
       const cd = e.clipboardData; if (!cd) return;
       const pastedFiles = [];
@@ -2799,21 +2695,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         for (const item of cd.items) {
           if (item.kind === "file") {
             const f = item.getAsFile();
-            if (f) {
-              const ext = (f.type && f.type.split("/")[1]) ? f.type.split("/")[1].replace(/[^a-z0-9]/gi, "") : "png";
-              const named = (!f.name || f.name === "image.png") ? new File([f], `screenshot-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext || "png"}`, { type: f.type || "image/png" }) : f;
-              pastedFiles.push(named);
-            }
+            if (f) { const ext = (f.type && f.type.split("/")[1]) ? f.type.split("/")[1].replace(/[^a-z0-9]/gi, "") : "png"; pastedFiles.push((!f.name || f.name === "image.png") ? new File([f], `screenshot-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext || "png"}`, { type: f.type || "image/png" }) : f); }
           }
         }
-      } else if (cd.files?.length) {
-        for (const f of cd.files) pastedFiles.push(f);
-      }
-      if (pastedFiles.length > 0) {
-        e.preventDefault();
-        addPendingFiles(pastedFiles);
-        showNoticeBanner(`📋 Pasted ${pastedFiles.length} image/file into chat — press Send!`, "approved", 2200);
-      }
+      } else if (cd.files?.length) { for (const f of cd.files) pastedFiles.push(f); }
+      if (pastedFiles.length > 0) { e.preventDefault(); addPendingFiles(pastedFiles); showNoticeBanner(`📋 Pasted ${pastedFiles.length} image/file into chat — press Send!`, "approved", 2200); }
     }
     chatInput.addEventListener("paste", handleChatPaste);
     chatPanel.addEventListener("paste", (e) => { if (e.target !== chatInput) handleChatPaste(e); });
@@ -2824,45 +2710,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function uploadChatFile(file) {
       const resp = await fetch(`/api/chat-files/${encodeURIComponent(currentRoomId)}`, {
         method: "POST",
-        headers: {
-          "Content-Type": file.type || "application/octet-stream",
-          "X-Client-Id": clientId,
-          "X-Upload-Token": uploadToken,
-          "X-File-Name": encodeURIComponent(file.name || "attachment"),
-          "X-File-Type": file.type || "application/octet-stream"
-        },
+        headers: { "Content-Type": file.type || "application/octet-stream", "X-Client-Id": clientId, "X-Upload-Token": uploadToken, "X-File-Name": encodeURIComponent(file.name || "attachment"), "X-File-Type": file.type || "application/octet-stream" },
         body: file
       });
-      if (!resp.ok) {
-        let msg = "Upload failed";
-        try { msg = (await resp.json()).detail || msg; } catch {}
-        throw new Error(msg);
-      }
+      if (!resp.ok) { let msg = "Upload failed"; try { msg = (await resp.json()).detail || msg; } catch {} throw new Error(msg); }
       return await resp.json();
     }
-
-    function isSafeChatUrl(url) {
-      return typeof url === "string" && url.startsWith(`/api/chat-files/${encodeURIComponent(currentRoomId)}/`) && !/[\r\n<>"]/.test(url);
-    }
-
+    function isSafeChatUrl(url) { return typeof url === "string" && url.startsWith(`/api/chat-files/${encodeURIComponent(currentRoomId)}/`) && !/[\r\n<>"]/.test(url); }
     function appendChatMessage({ container, senderName, text = "", attachments = [], isSelf, isDm = false, dmLabel = "", replyToId = null }) {
+      while (container.children.length >= MAX_CHAT_DOM_MSGS) container.firstElementChild?.remove();
       const item = document.createElement("div"); item.className = `msg-item${isSelf ? " self" : ""}${isDm ? " dm" : ""}`;
       const metaEl = document.createElement("div"); metaEl.className = "msg-meta";
       metaEl.innerHTML = `${isDm ? `<span class="dm-tag">${escapeHtml(dmLabel)}</span>` : ""}${escapeHtml(senderName)} • ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
       const bubble = document.createElement("div"); bubble.className = "msg-bubble";
-      if (text) {
-        const textEl = document.createElement("div");
-        textEl.textContent = text;
-        bubble.appendChild(textEl);
-      }
+      if (text) { const textEl = document.createElement("div"); textEl.textContent = text; bubble.appendChild(textEl); }
       const safeAtts = Array.isArray(attachments) ? attachments.filter(a => a && isSafeChatUrl(a.url)) : [];
       if (safeAtts.length > 0) {
         const attWrap = document.createElement("div"); attWrap.className = `msg-attachments${text ? "" : " no-text"}`;
         for (const att of safeAtts) {
-          const viewUrl = att.url;
-          const dlUrl = `${viewUrl}${viewUrl.includes("?") ? "&" : "?"}download=1`;
-          const isImg = (att.mime_type || "").startsWith("image/");
-          const isPdf = (att.mime_type || "") === "application/pdf" || (att.filename || "").toLowerCase().endsWith(".pdf");
+          const viewUrl = att.url, dlUrl = `${viewUrl}${viewUrl.includes("?") ? "&" : "?"}download=1`;
+          const isImg = (att.mime_type || "").startsWith("image/"), isPdf = (att.mime_type || "") === "application/pdf" || (att.filename || "").toLowerCase().endsWith(".pdf");
           if (isImg) {
             const imgWrap = document.createElement("div"); imgWrap.className = "msg-img-wrap";
             const img = document.createElement("img"); img.className = "msg-img-thumb"; img.src = viewUrl; img.alt = att.filename || "Image"; img.loading = "lazy";
@@ -2880,7 +2747,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
         bubble.appendChild(attWrap);
       }
-      if (isDm && !isSelf && replyToId && peerNames[replyToId]) { item.title = "Click to reply privately"; item.onclick = () => { dmTarget.value = replyToId; chatInput.focus(); }; }
+      if (isDm && !isSelf && replyToId && peerNames[replyToId]) { item.title = "Click to reply privately"; item.onclick = () => { dmSearch.value = peerNames[replyToId]; refreshDmDropdown(); dmTarget.value = replyToId; chatInput.focus(); }; }
       item.appendChild(metaEl); item.appendChild(bubble);
       container.appendChild(item); container.scrollTop = container.scrollHeight;
     }
@@ -2910,25 +2777,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function sendRoomData(payload, targetId = null) {
       const fullPayload = { ...payload, msgId: `${clientId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, sender: clientId, sender_name: getDisplayName() };
       if (targetId) fullPayload.target = targetId;
-      sendSignal(fullPayload);
+      const dcOnly = lkRoom && lkRoom.state === "connected" && ["caption", "reaction"].includes(payload.type);
+      if (!dcOnly) sendSignal(fullPayload);
       if (lkRoom && lkRoom.state === "connected" && ["caption", "reaction", "chat_public", "chat_private"].includes(payload.type)) {
-        try { const bytes = new TextEncoder().encode(JSON.stringify(fullPayload)), opts = { reliable: true }; if (targetId) opts.destinationIdentities = [targetId]; lkRoom.localParticipant.publishData(bytes, opts).catch(() => {}); } catch {}
+        try { const bytes = new TextEncoder().encode(JSON.stringify(fullPayload)), opts = { reliable: payload.type !== "caption" }; if (targetId) opts.destinationIdentities = [targetId]; lkRoom.localParticipant.publishData(bytes, opts).catch(() => {}); } catch {}
       }
     }
     async function sendChatMessage() {
       if (isSendingChat) return;
-      const text = chatInput.value.trim();
-      const filesToSend = [...pendingChatFiles];
+      const text = chatInput.value.trim(), filesToSend = [...pendingChatFiles];
       if (!text && filesToSend.length === 0) return;
       if (activeChatTab === "private" && (!dmTarget.value || !peerNames[dmTarget.value])) return alert("Select a participant to send a personal message.");
-
       isSendingChat = true; sendChatBtn.disabled = true;
       let uploadedAttachments = [];
       try {
-        if (filesToSend.length > 0) {
-          sendChatBtn.textContent = "Uploading...";
-          for (const item of filesToSend) uploadedAttachments.push(await uploadChatFile(item.file));
-        }
+        if (filesToSend.length > 0) { sendChatBtn.textContent = "Uploading..."; for (const item of filesToSend) uploadedAttachments.push(await uploadChatFile(item.file)); }
         if (activeChatTab === "public") {
           sendRoomData({ type: "chat_public", text, attachments: uploadedAttachments });
           appendChatMessage({ container: publicMessages, senderName: `${getDisplayName()} (You)`, text, attachments: uploadedAttachments, isSelf: true });
@@ -2937,111 +2800,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           sendRoomData({ type: "chat_private", text, attachments: uploadedAttachments }, targetId);
           appendChatMessage({ container: privateMessages, senderName: "You", text, attachments: uploadedAttachments, isSelf: true, isDm: true, dmLabel: `To ${peerNames[targetId]}` });
         }
-        chatInput.value = "";
-        clearPendingAttachments();
-        emojiPicker.classList.add("hidden");
+        chatInput.value = ""; clearPendingAttachments(); emojiPicker.classList.add("hidden");
       } catch (err) {
         showNoticeBanner(`❌ Attachment upload failed: ${err?.message || err}`, "denied", 4000);
-      } finally {
-        isSendingChat = false; sendChatBtn.disabled = false; sendChatBtn.textContent = "Send";
-      }
+      } finally { isSendingChat = false; sendChatBtn.disabled = false; sendChatBtn.textContent = "Send"; }
     }
     sendChatBtn.onclick = sendChatMessage; chatInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChatMessage(); } });
 
     function showReaction(emoji, senderName, tileId) {
-      const el = document.createElement("div"); el.className = "floating-reaction"; el.style.left = `${15 + Math.random() * 70}%`;
-      el.innerHTML = `<span class="emoji">${escapeHtml(emoji)}</span><span class="who">${escapeHtml(senderName)}</span>`;
-      el.addEventListener("animationend", () => el.remove()); reactionLayer.appendChild(el);
+      if (reactionLayer.children.length < 20) {
+        const el = document.createElement("div"); el.className = "floating-reaction"; el.style.left = `${15 + Math.random() * 70}%`;
+        el.innerHTML = `<span class="emoji">${escapeHtml(emoji)}</span><span class="who">${escapeHtml(senderName)}</span>`;
+        el.addEventListener("animationend", () => el.remove()); reactionLayer.appendChild(el);
+      }
       const tile = document.getElementById(`tile-${tileId}`);
       if (tile) { let b = tile.querySelector(".tile-reaction"); if (!b) { b = document.createElement("div"); b.className = "tile-reaction"; tile.appendChild(b); } b.textContent = emoji; clearTimeout(tileReactionTimers[tileId]); tileReactionTimers[tileId] = setTimeout(() => b.remove(), 3000); }
     }
     document.querySelectorAll(".react-btn").forEach(btn => { btn.onclick = () => { sendRoomData({ type: "reaction", emoji: btn.dataset.emoji }); showReaction(btn.dataset.emoji, getDisplayName(), "local"); }; });
-
-    function ensureVideoTile(id, labelText, isMuted = true, avatarUrl = "") {
-      let tile = document.getElementById(`tile-${id}`);
-      const cleanName = labelText.replace(/\s*\(You\)$/, "");
-      if (!tile) {
-        tile = document.createElement("div"); tile.id = `tile-${id}`; tile.className = "video-tile";
-        const video = document.createElement("video"); video.autoplay = true; video.playsInline = true; video.muted = true;
-        const placeholder = document.createElement("div"); placeholder.className = "placeholder";
-        const avatarEl = document.createElement("div"); avatarEl.className = "avatar-circle large";
-        const phText = document.createElement("div"); phText.className = "ph-text"; phText.textContent = "Camera Off";
-        placeholder.appendChild(avatarEl); placeholder.appendChild(phText);
-        renderAvatarCircle(avatarEl, avatarUrl, cleanName);
-        const actions = document.createElement("div"); actions.className = "tile-actions";
-        const pinBtn = document.createElement("button"); pinBtn.type = "button"; pinBtn.className = "pin-btn"; pinBtn.textContent = "📌 Pin"; pinBtn.title = "Pin / Spotlight";
-        pinBtn.onclick = (e) => { e.stopPropagation(); if (pinnedTileId === id) pinnedTileId = null; else { pinnedTileId = id; if (currentViewMode === "grid" || currentViewMode === "compact") { applyViewMode("speaker"); return; } } updateFeaturedTile(); };
-        const snapBtn = document.createElement("button"); snapBtn.type = "button"; snapBtn.className = "snap-btn"; snapBtn.textContent = "📸"; snapBtn.title = `Screenshot ${cleanName}'s camera`;
-        snapBtn.onclick = (e) => { e.stopPropagation(); takeTileScreenshot(id, cleanName); };
-        const muteTileBtn = document.createElement("button"); muteTileBtn.type = "button"; muteTileBtn.className = "tile-mute-btn hidden"; muteTileBtn.textContent = "🔇"; muteTileBtn.title = `Mute ${cleanName}`;
-        muteTileBtn.onclick = (e) => { e.stopPropagation(); hostMuteMember(id, cleanName); };
-        actions.appendChild(pinBtn); actions.appendChild(snapBtn); actions.appendChild(muteTileBtn);
-        const label = document.createElement("div"); label.className = "label"; label.textContent = labelText;
-        tile.appendChild(video); tile.appendChild(placeholder); tile.appendChild(actions); tile.appendChild(label);
-        videoGrid.appendChild(tile);
-        if (!tileOrder.includes(id)) tileOrder.push(id);
-        videoGrid.classList.toggle("single-tile", tileOrder.length <= 1);
-        updateFeaturedTile(); renderPagination();
-      } else {
-        tile.querySelector(".label").textContent = labelText;
-        const avatarEl = tile.querySelector(".placeholder .avatar-circle");
-        if (avatarEl) renderAvatarCircle(avatarEl, avatarUrl, cleanName);
-      }
-      updateTileHostMuteButtons();
-      return tile;
-    }
-
-    function attachRemoteCameraToTile(pid, pName, pAvatar, track, publication) {
-      const tile = ensureVideoTile(pid, pName, true, pAvatar);
-      const vid = tile.querySelector("video");
-      const isFeatured = tile.classList.contains("featured-tile");
-      const isVisible = !tile.classList.contains("page-hidden");
-      applyPublicationQuality(publication, isVisible, isFeatured);
-      if (track && vid) {
-        track.attach(vid);
-        vid.muted = true;
-        vid.playsInline = true;
-        vid.play().catch(() => {});
-      }
-      const isMuted = Boolean(publication?.isMuted || track?.isMuted);
-      setTilePlaceholder(pid, !isMuted, "Camera Off");
-    }
-
-    function setTilePlaceholder(id, showVideo, placeholderText = "Camera Off") {
-      const tile = document.getElementById(`tile-${id}`); if (!tile) return;
-      const ph = tile.querySelector(".placeholder"), phText = ph.querySelector(".ph-text");
-      if (phText) phText.textContent = placeholderText; ph.classList.toggle("hidden", showVideo);
-    }
-    function removeVideoTile(id) {
-      if (pinnedTileId === id) pinnedTileId = null;
-      if (lastActiveSpeakerTileId === id) lastActiveSpeakerTileId = null;
-      document.getElementById(`tile-${id}`)?.remove();
-      tileOrder = tileOrder.filter(x => x !== id);
-      videoGrid.classList.toggle("single-tile", tileOrder.length <= 1);
-      updateFeaturedTile(); renderPagination();
-    }
-    function renderPagination() {
-      const pageSize = getPageSize(), totalPages = Math.max(1, Math.ceil(tileOrder.length / pageSize));
-      if (currentPage > totalPages) currentPage = totalPages;
-      const start = (currentPage - 1) * pageSize, end = start + pageSize;
-      let visibleCount = 0;
-      tileOrder.forEach((id, idx) => {
-        const tile = document.getElementById(`tile-${id}`);
-        if (tile) {
-          const hide = !tile.classList.contains("featured-tile") && (idx < start || idx >= end);
-          tile.classList.toggle("page-hidden", hide);
-          if (!hide) visibleCount++;
-        }
-      });
-      updateGridCols(visibleCount);
-      paginationBar.classList.toggle("hidden", totalPages <= 1);
-      pageIndicator.textContent = `Page ${currentPage} / ${totalPages}`;
-      prevPageBtn.disabled = currentPage <= 1; nextPageBtn.disabled = currentPage >= totalPages;
-      applySubscriptionEfficiency();
-    }
-    prevPageBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderPagination(); } };
-    nextPageBtn.onclick = () => { if (currentPage < Math.max(1, Math.ceil(tileOrder.length / getPageSize()))) { currentPage++; renderPagination(); } };
-
     async function checkDeviceExists(kind) { if (!navigator.mediaDevices?.getUserMedia) return false; if (navigator.mediaDevices.enumerateDevices) return (await navigator.mediaDevices.enumerateDevices()).some(d => d.kind === kind); return true; }
     function handleMediaError(err, typeLabel) {
       if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError" || err.name === "OverconstrainedError") showNoticeBanner(`❌ No ${typeLabel} found on this device.`, "denied", 5000);
@@ -3051,64 +2826,36 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     const VOICE_PRESET_INFO = {
-      none: { label: "Normal (Natural Voice)", defaultPitch: 0 },
-      deep: { label: "Deep Bass", defaultPitch: -4.5 },
-      anime: { label: "Cute / High", defaultPitch: 4.0 },
-      helium: { label: "Chipmunk", defaultPitch: 7.0 },
-      robot: { label: "Robot", defaultPitch: -1.0 },
-      monster: { label: "Monster", defaultPitch: -7.0 },
-      alien: { label: "Alien", defaultPitch: 2.5 },
-      radio: { label: "Radio / Walkie-Talkie", defaultPitch: 0 },
-      echo: { label: "Cavern Echo", defaultPitch: -1.0 },
-      phone: { label: "Old Phone", defaultPitch: 0 }
+      none: { label: "Normal (Natural Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass", defaultPitch: -4.5 },
+      anime: { label: "Cute / High", defaultPitch: 4.0 }, helium: { label: "Chipmunk", defaultPitch: 7.0 },
+      robot: { label: "Robot", defaultPitch: -1.0 }, monster: { label: "Monster", defaultPitch: -7.0 },
+      alien: { label: "Alien", defaultPitch: 2.5 }, radio: { label: "Radio / Walkie-Talkie", defaultPitch: 0 },
+      echo: { label: "Cavern Echo", defaultPitch: -1.0 }, phone: { label: "Old Phone", defaultPitch: 0 }
     };
     const VOICE_PITCH_WORKLET_CODE = `
       class PitchShifterProcessor extends AudioWorkletProcessor {
-        static get parameterDescriptors() {
-          return [{ name: "pitchRatio", defaultValue: 1, minValue: 0.25, maxValue: 4.0, automationRate: "k-rate" }];
-        }
-        constructor() {
-          super();
-          this.bufSize = 4096;
-          this.mask = 4095;
-          this.grain = 2048;
-          this.buf = new Float32Array(this.bufSize);
-          this.w = 0;
-          this.phase = 0;
-        }
+        static get parameterDescriptors() { return [{ name: "pitchRatio", defaultValue: 1, minValue: 0.25, maxValue: 4.0, automationRate: "k-rate" }]; }
+        constructor() { super(); this.bufSize = 4096; this.mask = 4095; this.grain = 2048; this.buf = new Float32Array(this.bufSize); this.w = 0; this.phase = 0; }
         process(inputs, outputs, parameters) {
-          const input = inputs[0]?.[0];
-          const output = outputs[0]?.[0];
+          const input = inputs[0]?.[0], output = outputs[0]?.[0];
           if (!output) return true;
           if (!input) { output.fill(0); return true; }
           const ratio = parameters.pitchRatio[0];
           if (Math.abs(ratio - 1.0) < 0.002) {
-            for (let i = 0; i < output.length; i++) {
-              this.buf[this.w] = input[i];
-              this.w = (this.w + 1) & this.mask;
-              output[i] = input[i];
-            }
+            for (let i = 0; i < output.length; i++) { this.buf[this.w] = input[i]; this.w = (this.w + 1) & this.mask; output[i] = input[i]; }
             return true;
           }
-          const step = (1.0 - ratio) / this.grain;
-          const twoPi = 2.0 * Math.PI;
+          const step = (1.0 - ratio) / this.grain, twoPi = 2.0 * Math.PI;
           for (let i = 0; i < input.length; i++) {
             this.buf[this.w] = input[i];
-            let p1 = this.phase + step;
-            if (p1 >= 1.0) p1 -= 1.0;
-            else if (p1 < 0.0) p1 += 1.0;
-            this.phase = p1;
-            let p2 = p1 + 0.5;
-            if (p2 >= 1.0) p2 -= 1.0;
-            const d1 = 2.0 + p1 * this.grain;
-            const d2 = 2.0 + p2 * this.grain;
+            let p1 = this.phase + step; if (p1 >= 1.0) p1 -= 1.0; else if (p1 < 0.0) p1 += 1.0;
+            this.phase = p1; let p2 = p1 + 0.5; if (p2 >= 1.0) p2 -= 1.0;
+            const d1 = 2.0 + p1 * this.grain, d2 = 2.0 + p2 * this.grain;
             const pos1 = this.w - d1, i1 = Math.floor(pos1), f1 = pos1 - i1;
             const s1 = this.buf[i1 & this.mask] + (this.buf[(i1 + 1) & this.mask] - this.buf[i1 & this.mask]) * f1;
             const pos2 = this.w - d2, i2 = Math.floor(pos2), f2 = pos2 - i2;
             const s2 = this.buf[i2 & this.mask] + (this.buf[(i2 + 1) & this.mask] - this.buf[i2 & this.mask]) * f2;
-            const w1 = 0.5 * (1.0 - Math.cos(twoPi * p1));
-            const w2 = 0.5 * (1.0 - Math.cos(twoPi * p2));
-            output[i] = s1 * w1 + s2 * w2;
+            output[i] = s1 * (0.5 * (1.0 - Math.cos(twoPi * p1))) + s2 * (0.5 * (1.0 - Math.cos(twoPi * p2)));
             this.w = (this.w + 1) & this.mask;
           }
           return true;
@@ -3116,116 +2863,70 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       registerProcessor("pitch-shifter-processor", PitchShifterProcessor);
     `;
-
     function needsVoiceFxPipeline() { return voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf; }
-    function saveVoiceFxPrefs() {
-      try {
-        localStorage.setItem("vc_voice_preset", voicePreset);
-        localStorage.setItem("vc_voice_pitch", String(voicePitch));
-      } catch {}
-    }
+    function saveVoiceFxPrefs() { try { localStorage.setItem("vc_voice_preset", voicePreset); localStorage.setItem("vc_voice_pitch", String(voicePitch)); } catch {} }
     function makeDistortionCurve(amount = 20) {
       const n = 256, curve = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        const x = (i * 2) / n - 1;
-        curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
-      }
+      for (let i = 0; i < n; i++) { const x = (i * 2) / n - 1; curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x)); }
       return curve;
     }
     async function ensureVoiceWorklet(ctx) {
-      if (voiceFxWorkletLoaded) return true;
-      if (!ctx?.audioWorklet) return false;
+      if (voiceFxWorkletLoaded) return true; if (!ctx?.audioWorklet) return false;
       if (voiceFxWorkletLoading) return voiceFxWorkletLoading;
       voiceFxWorkletLoading = (async () => {
         try {
           const url = URL.createObjectURL(new Blob([VOICE_PITCH_WORKLET_CODE], { type: "application/javascript" }));
-          await ctx.audioWorklet.addModule(url);
-          URL.revokeObjectURL(url);
-          voiceFxWorkletLoaded = true;
-          return true;
-        } catch {
-          return false;
-        } finally {
-          voiceFxWorkletLoading = null;
-        }
+          await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url); voiceFxWorkletLoaded = true; return true;
+        } catch { return false; } finally { voiceFxWorkletLoading = null; }
       })();
       return voiceFxWorkletLoading;
     }
     function clearVoiceFxGraph() {
       if (voiceFxOscNode) { try { voiceFxOscNode.stop(); } catch {} voiceFxOscNode = null; }
       for (const n of voiceFxActiveNodes) { try { n.disconnect(); } catch {} }
-      voiceFxActiveNodes = [];
-      voiceFxPitchNode = null;
+      voiceFxActiveNodes = []; voiceFxPitchNode = null;
       if (voiceFxSource) { try { voiceFxSource.disconnect(); } catch {} }
     }
-    function stopVoiceFxMeter() {
-      if (voiceFxMeterTimer) { clearInterval(voiceFxMeterTimer); voiceFxMeterTimer = null; }
-      if (vfxMeterFill) vfxMeterFill.style.width = "0%";
-    }
+    function stopVoiceFxMeter() { if (voiceFxMeterTimer) { clearInterval(voiceFxMeterTimer); voiceFxMeterTimer = null; } if (vfxMeterFill) vfxMeterFill.style.width = "0%"; }
     function startVoiceFxMeter() {
-      stopVoiceFxMeter();
-      if (!voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden")) return;
+      stopVoiceFxMeter(); if (!voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden")) return;
       const buf = new Uint8Array(voiceFxDryAnalyser.frequencyBinCount);
       voiceFxMeterTimer = setInterval(() => {
         if (!voiceFxDryAnalyser || voiceFxModal.classList.contains("hidden") || !micEnabled) { vfxMeterFill.style.width = "0%"; return; }
-        voiceFxDryAnalyser.getByteFrequencyData(buf);
-        let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i];
-        const pct = Math.min(100, Math.round((sum / buf.length) * 2.2));
-        vfxMeterFill.style.width = `${pct}%`;
+        voiceFxDryAnalyser.getByteFrequencyData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i];
+        vfxMeterFill.style.width = `${Math.min(100, Math.round((sum / buf.length) * 2.2))}%`;
       }, 60);
     }
     function stopVoiceFxPipeline() {
-      stopVoiceFxMeter();
-      clearVoiceFxGraph();
+      stopVoiceFxMeter(); clearVoiceFxGraph();
       if (voiceFxMonitorGain) { try { voiceFxMonitorGain.disconnect(); } catch {} voiceFxMonitorGain = null; }
       if (voiceFxDryAnalyser) { try { voiceFxDryAnalyser.disconnect(); } catch {} voiceFxDryAnalyser = null; }
       if (voiceFxDest) { try { voiceFxDest.stream.getTracks().forEach(t => t.stop()); } catch {} voiceFxDest = null; }
-      voiceFxSource = null;
-      if (voiceFxCtx) { voiceFxCtx.close().catch(() => {}); voiceFxCtx = null; }
+      voiceFxSource = null; if (voiceFxCtx) { voiceFxCtx.close().catch(() => {}); voiceFxCtx = null; }
       voiceFxWorkletLoaded = false; voiceFxWorkletLoading = null;
     }
-    function stopRawMicStream() {
-      if (rawMicStream) { rawMicStream.getTracks().forEach(t => t.stop()); rawMicStream = null; }
-    }
+    function stopRawMicStream() { if (rawMicStream) { rawMicStream.getTracks().forEach(t => t.stop()); rawMicStream = null; } }
     async function rebuildVoiceFxGraph() {
       if (!rawMicStream || !rawMicStream.active) return null;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!voiceFxCtx || voiceFxCtx.state === "closed") {
-        voiceFxCtx = new AudioCtx({ sampleRate: 48000, latencyHint: "interactive" });
-        voiceFxWorkletLoaded = false;
-      }
+      if (!voiceFxCtx || voiceFxCtx.state === "closed") { voiceFxCtx = new AudioCtx({ sampleRate: 48000, latencyHint: "interactive" }); voiceFxWorkletLoaded = false; }
       if (voiceFxCtx.state === "suspended") await voiceFxCtx.resume().catch(() => {});
       if (!voiceFxDest) voiceFxDest = voiceFxCtx.createMediaStreamDestination();
-      if (!voiceFxMonitorGain) {
-        voiceFxMonitorGain = voiceFxCtx.createGain();
-        voiceFxMonitorGain.connect(voiceFxCtx.destination);
-      }
+      if (!voiceFxMonitorGain) { voiceFxMonitorGain = voiceFxCtx.createGain(); voiceFxMonitorGain.connect(voiceFxCtx.destination); }
       voiceFxMonitorGain.gain.setTargetAtTime(voiceMonitorSelf ? 0.9 : 0.0, voiceFxCtx.currentTime, 0.02);
-
-      const micTrack = rawMicStream.getAudioTracks()[0];
-      if (!micTrack) return null;
+      const micTrack = rawMicStream.getAudioTracks()[0]; if (!micTrack) return null;
       if (!voiceFxSource || voiceFxSource.mediaStream?.getAudioTracks()[0] !== micTrack) {
         if (voiceFxSource) { try { voiceFxSource.disconnect(); } catch {} }
         voiceFxSource = voiceFxCtx.createMediaStreamSource(new MediaStream([micTrack]));
       }
-      if (!voiceFxDryAnalyser) {
-        voiceFxDryAnalyser = voiceFxCtx.createAnalyser();
-        voiceFxDryAnalyser.fftSize = 128;
-      }
+      if (!voiceFxDryAnalyser) { voiceFxDryAnalyser = voiceFxCtx.createAnalyser(); voiceFxDryAnalyser.fftSize = 128; }
       clearVoiceFxGraph();
-
-      let head = voiceFxSource;
-      const trackNode = (n) => { voiceFxActiveNodes.push(n); return n; };
-
-      const hasWorklet = await ensureVoiceWorklet(voiceFxCtx);
-      if (hasWorklet) {
+      let head = voiceFxSource; const trackNode = (n) => { voiceFxActiveNodes.push(n); return n; };
+      if (await ensureVoiceWorklet(voiceFxCtx)) {
         const pitchNode = trackNode(new AudioWorkletNode(voiceFxCtx, "pitch-shifter-processor"));
         pitchNode.parameters.get("pitchRatio").value = Math.pow(2, voicePitch / 12);
-        voiceFxPitchNode = pitchNode;
-        head.connect(pitchNode);
-        head = pitchNode;
+        voiceFxPitchNode = pitchNode; head.connect(pitchNode); head = pitchNode;
       }
-
       if (voicePreset === "deep") {
         const low = trackNode(voiceFxCtx.createBiquadFilter()); low.type = "lowshelf"; low.frequency.value = 180; low.gain.value = 6.5;
         const high = trackNode(voiceFxCtx.createBiquadFilter()); high.type = "highshelf"; high.frequency.value = 3200; high.gain.value = -2;
@@ -3279,132 +2980,79 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const peak = trackNode(voiceFxCtx.createBiquadFilter()); peak.type = "peaking"; peak.frequency.value = 1350; peak.Q.value = 2; peak.gain.value = 5.5;
         head.connect(hp); hp.connect(lp); lp.connect(peak); head = peak;
       }
-
       const comp = trackNode(voiceFxCtx.createDynamicsCompressor());
       comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.12;
-      head.connect(comp);
-      comp.connect(voiceFxDryAnalyser);
-      comp.connect(voiceFxDest);
-      comp.connect(voiceFxMonitorGain);
-      startVoiceFxMeter();
-      return voiceFxDest.stream.getAudioTracks()[0] || null;
+      head.connect(comp); comp.connect(voiceFxDryAnalyser); comp.connect(voiceFxDest); comp.connect(voiceFxMonitorGain);
+      startVoiceFxMeter(); return voiceFxDest.stream.getAudioTracks()[0] || null;
     }
-
     async function syncLiveMicOutput() {
       updateVoiceFxModalUI();
       if (!micEnabled || !rawMicStream) return;
-      const rawTrack = rawMicStream.getAudioTracks()[0];
-      if (!rawTrack) return;
-
+      const rawTrack = rawMicStream.getAudioTracks()[0]; if (!rawTrack) return;
       let nextTrack = rawTrack;
-      if (needsVoiceFxPipeline()) {
-        const processed = await rebuildVoiceFxGraph();
-        if (processed) nextTrack = processed;
-      } else {
-        stopVoiceFxPipeline();
-      }
-
+      if (needsVoiceFxPipeline()) { const processed = await rebuildVoiceFxGraph(); if (processed) nextTrack = processed; }
+      else stopVoiceFxPipeline();
       startLocalVoiceMonitor(nextTrack);
       if (lkRoom && lkRoom.state === "connected") {
         const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
         if (pub?.track) {
           if (pub.track.mediaStreamTrack !== nextTrack) {
-            const wasRawTrack = pub.track.mediaStreamTrack === rawTrack;
-            try { await lkRoom.localParticipant.unpublishTrack(pub.track, !wasRawTrack); } catch {}
+            const wasRaw = pub.track.mediaStreamTrack === rawTrack;
+            try { await lkRoom.localParticipant.unpublishTrack(pub.track, !wasRaw); } catch {}
             await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 48_000, priority: "high" }, dtx: false, red: false });
           }
         } else {
           await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 48_000, priority: "high" }, dtx: false, red: false });
         }
-        syncAllAudioToRecorder();
-        if (captionsEnabled) { startSpeechRecognition(); syncWhisperAudioTracks(); }
+        syncAllAudioToRecorder(); if (captionsEnabled) { startSpeechRecognition(); syncWhisperAudioTracks(); }
       }
       updateControlButtons();
     }
-
     function updateVoiceFxModalUI() {
-      const active = needsVoiceFxPipeline();
-      const info = VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none;
+      const active = needsVoiceFxPipeline(), info = VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none;
       document.querySelectorAll("#vfx-preset-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.vfx === voicePreset));
-      vfxPitchSlider.value = String(voicePitch);
-      vfxPitchLabel.textContent = `${voicePitch > 0 ? "+" : ""}${voicePitch} st`;
-      vfxMonitorChk.checked = voiceMonitorSelf;
-      vfxStatusPill.textContent = `Preset: ${info.label}`;
+      vfxPitchSlider.value = String(voicePitch); vfxPitchLabel.textContent = `${voicePitch > 0 ? "+" : ""}${voicePitch} st`;
+      vfxMonitorChk.checked = voiceMonitorSelf; vfxStatusPill.textContent = `Preset: ${info.label}`;
       vfxMicState.textContent = micEnabled ? (active ? "🎙️ FX Live" : "🎤 Mic Live") : "🔇 Mic Off";
       vfxEnableMicBtn.classList.toggle("hidden", micEnabled);
       if (voiceFxBtn) voiceFxBtn.classList.toggle("active", active);
       if (modalVfxBtn) modalVfxBtn.classList.toggle("active", active);
       if (popoverVfxBtn) popoverVfxBtn.classList.toggle("selected-mic", active);
     }
-
-    function openVoiceFxModal() {
-      controlsDock.classList.remove("more-open");
-      micPopover.classList.add("hidden");
-      voiceFxModal.classList.remove("hidden");
-      updateVoiceFxModalUI();
-      if (micEnabled) startVoiceFxMeter();
-    }
-    if (voiceFxBtn) voiceFxBtn.onclick = openVoiceFxModal;
-    if (modalVfxBtn) modalVfxBtn.onclick = openVoiceFxModal;
-    if (popoverVfxBtn) popoverVfxBtn.onclick = openVoiceFxModal;
+    function openVoiceFxModal() { controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); voiceFxModal.classList.remove("hidden"); updateVoiceFxModalUI(); if (micEnabled) startVoiceFxMeter(); }
+    if (voiceFxBtn) voiceFxBtn.onclick = openVoiceFxModal; if (modalVfxBtn) modalVfxBtn.onclick = openVoiceFxModal; if (popoverVfxBtn) popoverVfxBtn.onclick = openVoiceFxModal;
     vfxCloseBtn.onclick = () => {
-      voiceFxModal.classList.add("hidden");
-      stopVoiceFxMeter();
-      if (voiceMonitorSelf) {
-        voiceMonitorSelf = false;
-        if (voiceFxMonitorGain && voiceFxCtx) voiceFxMonitorGain.gain.setTargetAtTime(0, voiceFxCtx.currentTime, 0.02);
-        updateVoiceFxModalUI();
-      }
+      voiceFxModal.classList.add("hidden"); stopVoiceFxMeter();
+      if (voiceMonitorSelf) { voiceMonitorSelf = false; if (voiceFxMonitorGain && voiceFxCtx) voiceFxMonitorGain.gain.setTargetAtTime(0, voiceFxCtx.currentTime, 0.02); updateVoiceFxModalUI(); }
     };
     voiceFxModal.onclick = (e) => { if (e.target === voiceFxModal) vfxCloseBtn.click(); };
     vfxEnableMicBtn.onclick = async () => { await enableMicrophone(); };
     document.querySelectorAll("#vfx-preset-grid .fx-chip[data-vfx]").forEach(btn => {
-      btn.onclick = async () => {
-        voicePreset = btn.dataset.vfx;
-        voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch;
-        saveVoiceFxPrefs();
-        await syncLiveMicOutput();
-      };
+      btn.onclick = async () => { voicePreset = btn.dataset.vfx; voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
     });
     vfxPitchSlider.oninput = async () => {
-      voicePitch = Number(vfxPitchSlider.value || 0);
-      saveVoiceFxPrefs();
-      if (voiceFxPitchNode && voiceFxCtx) {
-        voiceFxPitchNode.parameters.get("pitchRatio").setTargetAtTime(Math.pow(2, voicePitch / 12), voiceFxCtx.currentTime, 0.02);
-        updateVoiceFxModalUI();
-      } else {
-        await syncLiveMicOutput();
-      }
+      voicePitch = Number(vfxPitchSlider.value || 0); saveVoiceFxPrefs();
+      if (voiceFxPitchNode && voiceFxCtx) { voiceFxPitchNode.parameters.get("pitchRatio").setTargetAtTime(Math.pow(2, voicePitch / 12), voiceFxCtx.currentTime, 0.02); updateVoiceFxModalUI(); }
+      else await syncLiveMicOutput();
     };
     vfxMonitorChk.onchange = async () => {
       voiceMonitorSelf = vfxMonitorChk.checked;
       if (voiceMonitorSelf && !micEnabled) await enableMicrophone();
-      else if (voiceFxMonitorGain && voiceFxCtx) {
-        voiceFxMonitorGain.gain.setTargetAtTime(voiceMonitorSelf ? 0.9 : 0.0, voiceFxCtx.currentTime, 0.02);
-        updateVoiceFxModalUI();
-      } else {
-        await syncLiveMicOutput();
-      }
+      else if (voiceFxMonitorGain && voiceFxCtx) { voiceFxMonitorGain.gain.setTargetAtTime(voiceMonitorSelf ? 0.9 : 0.0, voiceFxCtx.currentTime, 0.02); updateVoiceFxModalUI(); }
+      else await syncLiveMicOutput();
     };
-    vfxResetBtn.onclick = async () => {
-      voicePreset = "none"; voicePitch = 0; voiceMonitorSelf = false;
-      saveVoiceFxPrefs();
-      await syncLiveMicOutput();
-    };
+    vfxResetBtn.onclick = async () => { voicePreset = "none"; voicePitch = 0; voiceMonitorSelf = false; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
 
     async function enableMicrophone() {
       if (!(await checkDeviceExists("audioinput"))) { showNoticeBanner("❌ No microphone found on this device. Using Computer Speaker Only.", "denied"); return false; }
       try {
         if (!rawMicStream || !rawMicStream.active || rawMicStream.getAudioTracks()[0]?.readyState === "ended") {
-          stopRawMicStream();
-          rawMicStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
+          stopRawMicStream(); rawMicStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
         }
-        wantMicOnJoin = true; micEnabled = true;
-        await syncLiveMicOutput();
+        wantMicOnJoin = true; micEnabled = true; await syncLiveMicOutput();
         updateControlButtons(); updateMediaSession(); return true;
       } catch (err) {
-        handleMediaError(err, "microphone");
-        micEnabled = false; wantMicOnJoin = false;
+        handleMediaError(err, "microphone"); micEnabled = false; wantMicOnJoin = false;
         stopVoiceFxPipeline(); stopRawMicStream(); updateVoiceFxModalUI(); updateControlButtons(); return false;
       }
     }
@@ -3422,22 +3070,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function needsFxPipeline() { return camBgMode !== "none" || camStyle !== "none" || camEffect !== "none" || camMirror; }
     function needsSegmentation() { return camBgMode !== "none"; }
     function saveCamFxPrefs() {
-      try {
-        localStorage.setItem("vc_cam_bg_mode", camBgMode);
-        localStorage.setItem("vc_cam_bg_color", camBgColor);
-        localStorage.setItem("vc_cam_style", camStyle);
-        localStorage.setItem("vc_cam_effect", camEffect);
-        localStorage.setItem("vc_cam_mirror", camMirror ? "1" : "0");
-      } catch {}
+      try { localStorage.setItem("vc_cam_bg_mode", camBgMode); localStorage.setItem("vc_cam_bg_color", camBgColor); localStorage.setItem("vc_cam_style", camStyle); localStorage.setItem("vc_cam_effect", camEffect); localStorage.setItem("vc_cam_mirror", camMirror ? "1" : "0"); } catch {}
     }
-    function loadCustomBgImage(dataUrl) {
-      if (!dataUrl) { customBgImg = null; return; }
-      const img = new Image();
-      img.onload = () => { customBgImg = img; };
-      img.src = dataUrl;
-    }
+    function loadCustomBgImage(dataUrl) { if (!dataUrl) { customBgImg = null; return; } const img = new Image(); img.onload = () => { customBgImg = img; }; img.src = dataUrl; }
     if (camBgCustomUrl) loadCustomBgImage(camBgCustomUrl);
-
     function getStyleCssFilter(style) {
       switch (style) {
         case "beauty": return "brightness(1.07) contrast(0.96) saturate(1.1) sepia(0.05)";
@@ -3450,236 +3086,145 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         default: return "none";
       }
     }
-
     function getPresetBgCanvas(name, w, h) {
-      const key = `${name}:${w}x${h}`;
-      if (presetBgCache[key]) return presetBgCache[key];
-      const c = document.createElement("canvas"); c.width = w; c.height = h;
-      const ctx = c.getContext("2d");
+      const key = `${name}:${w}x${h}`; if (presetBgCache[key]) return presetBgCache[key];
+      const c = document.createElement("canvas"); c.width = w; c.height = h; const ctx = c.getContext("2d");
       if (name === "office") {
-        const g = ctx.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, "#1e293b"); g.addColorStop(0.55, "#334155"); g.addColorStop(1, "#0f172a");
+        const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#1e293b"); g.addColorStop(0.55, "#334155"); g.addColorStop(1, "#0f172a");
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = "rgba(255, 255, 255, 0.06)"; ctx.fillRect(w * 0.08, h * 0.1, w * 0.28, h * 0.65);
         ctx.fillStyle = "rgba(147, 197, 253, 0.12)"; ctx.fillRect(w * 0.1, h * 0.12, w * 0.24, h * 0.61);
         ctx.fillStyle = "rgba(255, 255, 255, 0.04)"; ctx.fillRect(w * 0.65, h * 0.18, w * 0.28, h * 0.04); ctx.fillRect(w * 0.65, h * 0.42, w * 0.28, h * 0.04);
         ctx.fillStyle = "rgba(180, 120, 70, 0.28)"; ctx.fillRect(0, h * 0.82, w, h * 0.18);
       } else if (name === "neon") {
-        const g = ctx.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, "#090218"); g.addColorStop(0.55, "#1e0b36"); g.addColorStop(1, "#06112b");
+        const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#090218"); g.addColorStop(0.55, "#1e0b36"); g.addColorStop(1, "#06112b");
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-        for (let i = 0; i < 10; i++) {
-          ctx.beginPath(); ctx.arc(((i * 173) % w), ((i * 97) % (h * 0.7)), 30 + (i % 4) * 28, 0, Math.PI * 2);
-          ctx.fillStyle = i % 2 === 0 ? "rgba(236, 72, 153, 0.16)" : "rgba(34, 211, 238, 0.16)"; ctx.fill();
-        }
+        for (let i = 0; i < 10; i++) { ctx.beginPath(); ctx.arc(((i * 173) % w), ((i * 97) % (h * 0.7)), 30 + (i % 4) * 28, 0, Math.PI * 2); ctx.fillStyle = i % 2 === 0 ? "rgba(236, 72, 153, 0.16)" : "rgba(34, 211, 238, 0.16)"; ctx.fill(); }
         ctx.strokeStyle = "rgba(34, 211, 238, 0.28)"; ctx.lineWidth = 2;
         for (let y = h * 0.62; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
         for (let x = -w; x < w * 2; x += 90) { ctx.beginPath(); ctx.moveTo(w / 2, h * 0.62); ctx.lineTo(x, h); ctx.stroke(); }
       } else if (name === "sunset") {
-        const g = ctx.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, "#311042"); g.addColorStop(0.4, "#be185d"); g.addColorStop(0.68, "#f97316"); g.addColorStop(0.7, "#1e1b4b"); g.addColorStop(1, "#0f172a");
+        const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#311042"); g.addColorStop(0.4, "#be185d"); g.addColorStop(0.68, "#f97316"); g.addColorStop(0.7, "#1e1b4b"); g.addColorStop(1, "#0f172a");
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-        ctx.beginPath(); ctx.arc(w * 0.72, h * 0.45, Math.min(w, h) * 0.14, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(254, 240, 138, 0.85)"; ctx.fill();
+        ctx.beginPath(); ctx.arc(w * 0.72, h * 0.45, Math.min(w, h) * 0.14, 0, Math.PI * 2); ctx.fillStyle = "rgba(254, 240, 138, 0.85)"; ctx.fill();
       } else {
-        const g = ctx.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, "#020617"); g.addColorStop(0.6, "#0f172a"); g.addColorStop(1, "#022c22");
+        const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#020617"); g.addColorStop(0.6, "#0f172a"); g.addColorStop(1, "#022c22");
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
         const a1 = ctx.createRadialGradient(w * 0.3, h * 0.3, 10, w * 0.35, h * 0.35, w * 0.5);
         a1.addColorStop(0, "rgba(52, 211, 153, 0.45)"); a1.addColorStop(0.5, "rgba(167, 139, 250, 0.25)"); a1.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = a1; ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        for (let i = 0; i < 55; i++) { ctx.fillRect((i * 199) % w, (i * 83) % (h * 0.75), (i % 3) + 1, (i % 3) + 1); }
+        ctx.fillStyle = "rgba(255,255,255,0.75)"; for (let i = 0; i < 55; i++) ctx.fillRect((i * 199) % w, (i * 83) % (h * 0.75), (i % 3) + 1, (i % 3) + 1);
       }
-      presetBgCache[key] = c;
-      return c;
+      presetBgCache[key] = c; return c;
     }
-
     function ensureSelfieSegmentation() {
       if (selfieSeg) return Promise.resolve(selfieSeg);
       if (segInitPromise) return segInitPromise;
       if (typeof SelfieSegmentation === "undefined") { updateFxModalUI(); return Promise.resolve(null); }
       segInitPromise = (async () => {
         try {
-          const seg = new SelfieSegmentation({
-            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
-          });
+          const seg = new SelfieSegmentation({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}` });
           seg.setOptions({ modelSelection: 1 });
           seg.onResults((results) => {
-            segBusy = false;
-            if (!results?.segmentationMask) return;
+            segBusy = false; if (!results?.segmentationMask) return;
             if (!segMaskCanvas) { segMaskCanvas = document.createElement("canvas"); segMaskCtx = segMaskCanvas.getContext("2d"); }
             const mw = results.segmentationMask.width || 256, mh = results.segmentationMask.height || 144;
             if (segMaskCanvas.width !== mw || segMaskCanvas.height !== mh) { segMaskCanvas.width = mw; segMaskCanvas.height = mh; }
-            segMaskCtx.clearRect(0, 0, mw, mh);
-            segMaskCtx.drawImage(results.segmentationMask, 0, 0, mw, mh);
+            segMaskCtx.clearRect(0, 0, mw, mh); segMaskCtx.drawImage(results.segmentationMask, 0, 0, mw, mh);
             if (!segReady) { segReady = true; updateFxModalUI(); }
           });
-          selfieSeg = seg;
-          updateFxModalUI();
-          return seg;
-        } catch {
-          segBusy = false;
-          updateFxModalUI();
-          return null;
-        }
+          selfieSeg = seg; updateFxModalUI(); return seg;
+        } catch { segBusy = false; updateFxModalUI(); return null; }
       })();
       return segInitPromise;
     }
-
     function initFxParticles(w, h) {
       fxParticles.length = 0;
       const colors = ["#f43f5e", "#3b82f6", "#22c55e", "#eab308", "#a855f7", "#06b6d4"];
-      for (let i = 0; i < 28; i++) {
-        fxParticles.push({
-          x: Math.random() * w, y: Math.random() * h,
-          vx: (Math.random() - 0.5) * 1.4, vy: 1 + Math.random() * 2.2,
-          size: 4 + Math.random() * 7, phase: Math.random() * Math.PI * 2,
-          color: colors[i % colors.length]
-        });
-      }
+      for (let i = 0; i < 28; i++) fxParticles.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - 0.5) * 1.4, vy: 1 + Math.random() * 2.2, size: 4 + Math.random() * 7, phase: Math.random() * Math.PI * 2, color: colors[i % colors.length] });
     }
-
     function drawCamEffectOverlay(ctx, w, h, effect, nowMs) {
       if (!effect || effect === "none") return;
       if (fxParticles.length === 0) initFxParticles(w, h);
       ctx.save();
       if (effect === "vignette") {
         const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.22, w / 2, h / 2, Math.max(w, h) * 0.58);
-        g.addColorStop(0, "rgba(0,0,0,0)");
-        g.addColorStop(0.55, "rgba(0,0,0,0.28)");
-        g.addColorStop(1, "rgba(0,0,0,0.88)");
+        g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.55, "rgba(0,0,0,0.28)"); g.addColorStop(1, "rgba(0,0,0,0.88)");
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       } else if (effect === "cinema-bars") {
-        const barH = Math.round(h * 0.13);
-        ctx.fillStyle = "#000000";
-        ctx.fillRect(0, 0, w, barH);
-        ctx.fillRect(0, h - barH, w, barH);
-        ctx.fillStyle = "rgba(255,255,255,0.14)";
-        ctx.fillRect(0, barH, w, 1);
-        ctx.fillRect(0, h - barH - 1, w, 1);
+        const barH = Math.round(h * 0.13); ctx.fillStyle = "#000000"; ctx.fillRect(0, 0, w, barH); ctx.fillRect(0, h - barH, w, barH);
+        ctx.fillStyle = "rgba(255,255,255,0.14)"; ctx.fillRect(0, barH, w, 1); ctx.fillRect(0, h - barH - 1, w, 1);
       } else if (effect === "neon-frame") {
-        ctx.lineWidth = 8; ctx.shadowBlur = 16;
-        ctx.strokeStyle = "#22d3ee"; ctx.shadowColor = "#22d3ee"; ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.lineWidth = 8; ctx.shadowBlur = 16; ctx.strokeStyle = "#22d3ee"; ctx.shadowColor = "#22d3ee"; ctx.strokeRect(8, 8, w - 16, h - 16);
         ctx.lineWidth = 3; ctx.strokeStyle = "#ec4899"; ctx.shadowColor = "#ec4899"; ctx.strokeRect(16, 16, w - 32, h - 32);
       } else if (effect === "sparkles") {
         for (const p of fxParticles) {
           const alpha = 0.25 + 0.75 * Math.abs(Math.sin(nowMs * 0.004 + p.phase));
           ctx.fillStyle = `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
           ctx.beginPath(); ctx.arc(p.x % w, p.y % h, p.size * 0.35, 0, Math.PI * 2); ctx.fill();
-          ctx.fillRect((p.x % w) - p.size * 0.8, (p.y % h) - 1, p.size * 1.6, 2);
-          ctx.fillRect((p.x % w) - 1, (p.y % h) - p.size * 0.8, 2, p.size * 1.6);
+          ctx.fillRect((p.x % w) - p.size * 0.8, (p.y % h) - 1, p.size * 1.6, 2); ctx.fillRect((p.x % w) - 1, (p.y % h) - p.size * 0.8, 2, p.size * 1.6);
         }
       } else if (effect === "snow") {
         ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-        for (const p of fxParticles) {
-          p.y = (p.y + p.vy) % h; p.x = (p.x + Math.sin(nowMs * 0.002 + p.phase) * 0.8 + w) % w;
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.42, 0, Math.PI * 2); ctx.fill();
-        }
+        for (const p of fxParticles) { p.y = (p.y + p.vy) % h; p.x = (p.x + Math.sin(nowMs * 0.002 + p.phase) * 0.8 + w) % w; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.42, 0, Math.PI * 2); ctx.fill(); }
       } else if (effect === "confetti") {
-        for (const p of fxParticles) {
-          p.y = (p.y + p.vy * 1.35) % h; p.x = (p.x + p.vx + w) % w;
-          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(nowMs * 0.005 + p.phase);
-          ctx.fillStyle = p.color; ctx.fillRect(-p.size * 0.5, -p.size * 0.25, p.size, p.size * 0.5);
-          ctx.restore();
-        }
+        for (const p of fxParticles) { p.y = (p.y + p.vy * 1.35) % h; p.x = (p.x + p.vx + w) % w; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(nowMs * 0.005 + p.phase); ctx.fillStyle = p.color; ctx.fillRect(-p.size * 0.5, -p.size * 0.25, p.size, p.size * 0.5); ctx.restore(); }
       } else if (effect === "hearts") {
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        for (const p of fxParticles) {
-          p.y = (p.y - p.vy * 0.85 + h) % h; p.x = (p.x + Math.sin(nowMs * 0.003 + p.phase) * 0.7 + w) % w;
-          ctx.font = `${Math.round(p.size * 2)}px system-ui, sans-serif`;
-          ctx.fillText("❤️", p.x, p.y);
-        }
+        for (const p of fxParticles) { p.y = (p.y - p.vy * 0.85 + h) % h; p.x = (p.x + Math.sin(nowMs * 0.003 + p.phase) * 0.7 + w) % w; ctx.font = `${Math.round(p.size * 2)}px system-ui, sans-serif`; ctx.fillText("❤️", p.x, p.y); }
       }
       ctx.restore();
     }
-
     function drawFastBlurredBg(targetCtx, w, h, strong) {
       const bw = strong ? 40 : 88, bh = strong ? 22 : 50;
       if (!blurBgCanvas) { blurBgCanvas = document.createElement("canvas"); blurBgCtx = blurBgCanvas.getContext("2d"); }
       if (blurBgCanvas.width !== bw || blurBgCanvas.height !== bh) { blurBgCanvas.width = bw; blurBgCanvas.height = bh; }
-      blurBgCtx.save();
-      blurBgCtx.imageSmoothingEnabled = true;
-      blurBgCtx.clearRect(0, 0, bw, bh);
+      blurBgCtx.save(); blurBgCtx.imageSmoothingEnabled = true; blurBgCtx.clearRect(0, 0, bw, bh);
       if (camMirror) { blurBgCtx.translate(bw, 0); blurBgCtx.scale(-1, 1); }
-      drawCovered(blurBgCtx, rawCamVideo, 0, 0, bw, bh);
-      blurBgCtx.restore();
-      targetCtx.save();
-      targetCtx.imageSmoothingEnabled = true;
-      targetCtx.imageSmoothingQuality = "high";
-      targetCtx.drawImage(blurBgCanvas, 0, 0, w, h);
-      targetCtx.restore();
+      drawCovered(blurBgCtx, rawCamVideo, 0, 0, bw, bh); blurBgCtx.restore();
+      targetCtx.save(); targetCtx.imageSmoothingEnabled = true; targetCtx.imageSmoothingQuality = "high";
+      targetCtx.drawImage(blurBgCanvas, 0, 0, w, h); targetCtx.restore();
     }
-
     function renderCamFxFrame() {
       if (!fxCanvas || !fxCtx || !rawCamVideo || rawCamVideo.readyState < 2 || rawCamVideo.videoWidth === 0) return;
       const w = 854, h = 480;
       if (fxCanvas.width !== w || fxCanvas.height !== h) { fxCanvas.width = w; fxCanvas.height = h; initFxParticles(w, h); }
       if (!personCanvas) { personCanvas = document.createElement("canvas"); personCtx = personCanvas.getContext("2d"); }
       if (personCanvas.width !== w || personCanvas.height !== h) { personCanvas.width = w; personCanvas.height = h; }
-
-      const nowMs = performance.now();
-      const styleFilter = getStyleCssFilter(camStyle);
-
+      const nowMs = performance.now(), styleFilter = getStyleCssFilter(camStyle);
       if (needsSegmentation()) {
         if (selfieSeg && !segBusy && (nowMs - lastSegSentAt >= 42)) {
-          lastSegSentAt = nowMs;
-          segBusy = true;
+          lastSegSentAt = nowMs; segBusy = true;
           if (!segInputCanvas) { segInputCanvas = document.createElement("canvas"); segInputCanvas.width = 256; segInputCanvas.height = 144; segInputCtx = segInputCanvas.getContext("2d"); }
           drawCovered(segInputCtx, rawCamVideo, 0, 0, 256, 144);
           Promise.resolve(selfieSeg.send({ image: segInputCanvas })).catch(() => { segBusy = false; });
         }
-
-        if (camBgMode === "blur-soft" || camBgMode === "blur-strong") {
-          drawFastBlurredBg(fxCtx, w, h, camBgMode === "blur-strong");
-        } else if (camBgMode === "color") {
-          fxCtx.fillStyle = camBgColor || "#1e3a8a"; fxCtx.fillRect(0, 0, w, h);
-        } else if (camBgMode === "custom" && customBgImg && customBgImg.complete && customBgImg.naturalWidth > 0) {
-          drawCovered(fxCtx, customBgImg, 0, 0, w, h);
-        } else {
-          const preset = getPresetBgCanvas(["office", "neon", "sunset", "aurora"].includes(camBgMode) ? camBgMode : "office", w, h);
-          fxCtx.drawImage(preset, 0, 0, w, h);
-        }
-
+        if (camBgMode === "blur-soft" || camBgMode === "blur-strong") drawFastBlurredBg(fxCtx, w, h, camBgMode === "blur-strong");
+        else if (camBgMode === "color") { fxCtx.fillStyle = camBgColor || "#1e3a8a"; fxCtx.fillRect(0, 0, w, h); }
+        else if (camBgMode === "custom" && customBgImg && customBgImg.complete && customBgImg.naturalWidth > 0) drawCovered(fxCtx, customBgImg, 0, 0, w, h);
+        else fxCtx.drawImage(getPresetBgCanvas(["office", "neon", "sunset", "aurora"].includes(camBgMode) ? camBgMode : "office", w, h), 0, 0, w, h);
         if (segReady && segMaskCanvas) {
-          personCtx.save();
-          personCtx.clearRect(0, 0, w, h);
-          personCtx.globalCompositeOperation = "source-over";
-          personCtx.imageSmoothingEnabled = true;
-          personCtx.imageSmoothingQuality = "high";
+          personCtx.save(); personCtx.clearRect(0, 0, w, h); personCtx.globalCompositeOperation = "source-over";
+          personCtx.imageSmoothingEnabled = true; personCtx.imageSmoothingQuality = "high";
           if (camMirror) { personCtx.translate(w, 0); personCtx.scale(-1, 1); }
-          personCtx.drawImage(segMaskCanvas, 0, 0, w, h);
-          personCtx.globalCompositeOperation = "source-in";
+          personCtx.drawImage(segMaskCanvas, 0, 0, w, h); personCtx.globalCompositeOperation = "source-in";
           if (styleFilter !== "none") personCtx.filter = styleFilter;
-          drawCovered(personCtx, rawCamVideo, 0, 0, w, h);
-          personCtx.restore();
-          fxCtx.drawImage(personCanvas, 0, 0, w, h);
+          drawCovered(personCtx, rawCamVideo, 0, 0, w, h); personCtx.restore(); fxCtx.drawImage(personCanvas, 0, 0, w, h);
         } else {
-          fxCtx.save();
-          if (styleFilter !== "none") fxCtx.filter = styleFilter;
-          if (camMirror) { fxCtx.translate(w, 0); fxCtx.scale(-1, 1); }
-          drawCovered(fxCtx, rawCamVideo, 0, 0, w, h);
-          fxCtx.restore();
+          fxCtx.save(); if (styleFilter !== "none") fxCtx.filter = styleFilter; if (camMirror) { fxCtx.translate(w, 0); fxCtx.scale(-1, 1); }
+          drawCovered(fxCtx, rawCamVideo, 0, 0, w, h); fxCtx.restore();
         }
       } else {
-        fxCtx.save();
-        if (styleFilter !== "none") fxCtx.filter = styleFilter;
-        if (camMirror) { fxCtx.translate(w, 0); fxCtx.scale(-1, 1); }
-        drawCovered(fxCtx, rawCamVideo, 0, 0, w, h);
-        fxCtx.restore();
+        fxCtx.save(); if (styleFilter !== "none") fxCtx.filter = styleFilter; if (camMirror) { fxCtx.translate(w, 0); fxCtx.scale(-1, 1); }
+        drawCovered(fxCtx, rawCamVideo, 0, 0, w, h); fxCtx.restore();
       }
       drawCamEffectOverlay(fxCtx, w, h, camEffect, nowMs);
     }
-
     function runFxRafLoop(ts) {
       if (!fxStream) { fxRafId = null; return; }
-      if (!document.hidden && (ts - lastFxFrameAt >= 30)) {
-        lastFxFrameAt = ts;
-        renderCamFxFrame();
-      }
+      if (!document.hidden && (ts - lastFxFrameAt >= 30)) { lastFxFrameAt = ts; renderCamFxFrame(); }
       fxRafId = requestAnimationFrame(runFxRafLoop);
     }
-
     function startFxPipeline() {
       if (!fxCanvas) { fxCanvas = document.createElement("canvas"); fxCanvas.width = 854; fxCanvas.height = 480; fxCtx = fxCanvas.getContext("2d", { alpha: false }); }
       if (needsSegmentation()) ensureSelfieSegmentation();
@@ -3695,7 +3240,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       return fxStream;
     }
-
     function stopFxPipeline() {
       if (fxRafId) { cancelAnimationFrame(fxRafId); fxRafId = null; }
       if (fxWorker) { fxWorker.postMessage("stop"); fxWorker.terminate(); fxWorker = null; }
@@ -3704,81 +3248,56 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (fxStream) { fxStream.getTracks().forEach(t => t.stop()); fxStream = null; }
       segBusy = false;
     }
-
     function stopRawCamStream() {
       if (rawCamVideo) { try { rawCamVideo.pause(); rawCamVideo.srcObject = null; } catch {} rawCamVideo = null; }
       if (rawCamStream) { rawCamStream.getTracks().forEach(t => t.stop()); rawCamStream = null; }
     }
-
     function getDesiredLocalVideoTrack() {
-      const rawTrack = rawCamStream?.getVideoTracks?.()[0];
-      if (!rawTrack) return null;
-      if (needsFxPipeline()) {
-        const s = startFxPipeline();
-        const t = s.getVideoTracks()[0];
-        if (t) t.contentHint = "motion";
-        return t;
-      }
-      stopFxPipeline();
-      rawTrack.contentHint = "motion";
-      return rawTrack;
+      const rawTrack = rawCamStream?.getVideoTracks?.()[0]; if (!rawTrack) return null;
+      if (needsFxPipeline()) { const t = startFxPipeline().getVideoTracks()[0]; if (t) t.contentHint = "motion"; return t; }
+      stopFxPipeline(); rawTrack.contentHint = "motion"; return rawTrack;
     }
-
     async function syncLiveCameraOutput() {
-      updateFxModalUI();
-      if (!camEnabled || !rawCamStream) return;
-      const nextTrack = getDesiredLocalVideoTrack();
-      if (!nextTrack) return;
-      const previewStream = new MediaStream([nextTrack]);
-      const lv = ensureVideoTile("local", `${getDisplayName()} (You)`, true, localAvatar).querySelector("video");
+      updateFxModalUI(); if (!camEnabled || !rawCamStream) return;
+      const nextTrack = getDesiredLocalVideoTrack(); if (!nextTrack) return;
+      const previewStream = new MediaStream([nextTrack]), lv = ensureVideoTile("local")?.querySelector("video");
       if (lkRoom && lkRoom.state === "connected") {
         const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera);
         if (pub?.track) {
           if (pub.track.mediaStreamTrack !== nextTrack) {
-            const wasFxTrack = Boolean(fxStream && fxStream.getVideoTracks().includes(pub.track.mediaStreamTrack));
-            try { await lkRoom.localParticipant.unpublishTrack(pub.track, wasFxTrack); } catch {}
+            const wasFx = Boolean(fxStream && fxStream.getVideoTracks().includes(pub.track.mediaStreamTrack));
+            try { await lkRoom.localParticipant.unpublishTrack(pub.track, wasFx); } catch {}
             await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Camera, ...CAM_PUBLISH_DEFAULTS });
-          } else if (lv) {
-            pub.track.attach(lv);
-          }
+          } else if (lv) pub.track.attach(lv);
         } else {
           await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Camera, ...CAM_PUBLISH_DEFAULTS });
         }
         if (lv) lv.play().catch(() => {});
       } else if (lv) {
-        lv.srcObject = previewStream;
-        lv.play().catch(() => {});
+        lv.srcObject = previewStream; lv.play().catch(() => {});
         if (hasJoinedRoom) showNoticeBanner("⚠️ Video server (LiveKit) is not connected — others cannot see your camera yet.", "denied", 4000);
       }
       if (!camFxModal.classList.contains("hidden")) { fxPreviewVideo.srcObject = previewStream; fxPreviewVideo.play().catch(() => {}); }
     }
-
     function updateFxModalUI() {
       document.querySelectorAll("#fx-bg-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.bg === camBgMode));
       document.querySelectorAll("#fx-style-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.style === camStyle));
       document.querySelectorAll("#fx-effect-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.effect === camEffect));
-      fxBgColorInput.value = camBgColor;
-      fxMirrorChk.checked = camMirror;
-      camFxBtn.classList.toggle("active", needsFxPipeline());
-      modalFxBtn.classList.toggle("active", needsFxPipeline());
+      fxBgColorInput.value = camBgColor; fxMirrorChk.checked = camMirror;
+      camFxBtn.classList.toggle("active", needsFxPipeline()); modalFxBtn.classList.toggle("active", needsFxPipeline());
       fxPreviewOff.classList.toggle("hidden", camEnabled && Boolean(rawCamStream));
       if (needsSegmentation() && typeof SelfieSegmentation === "undefined") { fxStatusPill.textContent = "⚠️ AI BG offline"; fxStatusPill.classList.remove("hidden"); }
       else if (needsSegmentation() && !segReady) { fxStatusPill.textContent = "⏳ Loading AI BG..."; fxStatusPill.classList.remove("hidden"); }
       else if (needsFxPipeline()) { fxStatusPill.textContent = "✅ FX Active (30fps)"; fxStatusPill.classList.remove("hidden"); }
       else fxStatusPill.classList.add("hidden");
     }
-
     camFxBtn.onclick = () => { controlsDock.classList.remove("more-open"); camFxModal.classList.remove("hidden"); updateFxModalUI(); if (camEnabled) syncLiveCameraOutput(); };
     modalFxBtn.onclick = () => { camFxModal.classList.remove("hidden"); updateFxModalUI(); if (camEnabled) syncLiveCameraOutput(); };
     fxCloseBtn.onclick = () => { camFxModal.classList.add("hidden"); if (!camEnabled) fxPreviewVideo.srcObject = null; };
     camFxModal.onclick = (e) => { if (e.target === camFxModal) fxCloseBtn.click(); };
     fxToggleCamBtn.onclick = async () => { await enableCamera(); };
     document.querySelectorAll("#fx-bg-grid .fx-chip[data-bg]").forEach(btn => {
-      btn.onclick = () => {
-        const bg = btn.dataset.bg;
-        if (bg === "custom") { fxBgFileInput.click(); return; }
-        camBgMode = bg; saveCamFxPrefs(); syncLiveCameraOutput();
-      };
+      btn.onclick = () => { const bg = btn.dataset.bg; if (bg === "custom") { fxBgFileInput.click(); return; } camBgMode = bg; saveCamFxPrefs(); syncLiveCameraOutput(); };
     });
     fxBgColorInput.oninput = () => { camBgColor = fxBgColorInput.value; camBgMode = "color"; saveCamFxPrefs(); syncLiveCameraOutput(); };
     fxBgFileInput.onchange = (e) => {
@@ -3798,12 +3317,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       };
       r.readAsDataURL(f); fxBgFileInput.value = "";
     };
-    document.querySelectorAll("#fx-style-grid .fx-chip[data-style]").forEach(btn => {
-      btn.onclick = () => { camStyle = btn.dataset.style; saveCamFxPrefs(); syncLiveCameraOutput(); };
-    });
-    document.querySelectorAll("#fx-effect-grid .fx-chip[data-effect]").forEach(btn => {
-      btn.onclick = () => { camEffect = btn.dataset.effect; saveCamFxPrefs(); syncLiveCameraOutput(); };
-    });
+    document.querySelectorAll("#fx-style-grid .fx-chip[data-style]").forEach(btn => { btn.onclick = () => { camStyle = btn.dataset.style; saveCamFxPrefs(); syncLiveCameraOutput(); }; });
+    document.querySelectorAll("#fx-effect-grid .fx-chip[data-effect]").forEach(btn => { btn.onclick = () => { camEffect = btn.dataset.effect; saveCamFxPrefs(); syncLiveCameraOutput(); }; });
     fxMirrorChk.onchange = () => { camMirror = fxMirrorChk.checked; saveCamFxPrefs(); syncLiveCameraOutput(); };
     fxResetBtn.onclick = () => { camBgMode = "none"; camStyle = "none"; camEffect = "none"; camMirror = false; saveCamFxPrefs(); syncLiveCameraOutput(); };
 
@@ -3813,21 +3328,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (!rawCamStream || !rawCamStream.active || rawCamStream.getVideoTracks()[0]?.readyState === "ended") {
           stopRawCamStream();
           rawCamStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" } });
-          rawCamVideo = document.createElement("video");
-          rawCamVideo.muted = true; rawCamVideo.autoplay = true; rawCamVideo.playsInline = true;
-          rawCamVideo.srcObject = rawCamStream;
-          await rawCamVideo.play().catch(() => {});
+          rawCamVideo = document.createElement("video"); rawCamVideo.muted = true; rawCamVideo.autoplay = true; rawCamVideo.playsInline = true;
+          rawCamVideo.srcObject = rawCamStream; await rawCamVideo.play().catch(() => {});
         }
-        wantCamOnJoin = true; camEnabled = true;
-        setTilePlaceholder("local", true, "Camera Disabled");
-        await syncLiveCameraOutput();
-        updateControlButtons();
-        return true;
+        wantCamOnJoin = true; camEnabled = true; setTilePlaceholder("local", true, "Camera Disabled");
+        await syncLiveCameraOutput(); updateControlButtons(); return true;
       } catch (err) {
-        handleMediaError(err, "camera");
-        camEnabled = false; wantCamOnJoin = false;
-        stopFxPipeline(); stopRawCamStream(); updateFxModalUI(); updateControlButtons();
-        return false;
+        handleMediaError(err, "camera"); camEnabled = false; wantCamOnJoin = false;
+        stopFxPipeline(); stopRawCamStream(); updateFxModalUI(); updateControlButtons(); return false;
       }
     }
     async function disableCamera() {
@@ -3835,83 +3343,52 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lkRoom) {
         const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera);
-        if (pub?.track) {
-          if (lv) pub.track.detach(lv);
-          try { await lkRoom.localParticipant.unpublishTrack(pub.track, true); } catch {}
-        }
+        if (pub?.track) { if (lv) pub.track.detach(lv); try { await lkRoom.localParticipant.unpublishTrack(pub.track, true); } catch {} }
       }
       if (lv) lv.srcObject = null;
-      fxPreviewVideo.srcObject = null;
-      stopFxPipeline(); stopRawCamStream();
+      fxPreviewVideo.srcObject = null; stopFxPipeline(); stopRawCamStream();
       setTilePlaceholder("local", false, "Camera Disabled"); updateFxModalUI(); updateControlButtons();
     }
+
     function updateRemoteScreenAudioLabel(participant, presenterName) {
       if (!participant || screenStage.classList.contains("hidden")) return;
       const audioPub = participant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio);
       const hasAudio = Boolean(audioPub && !audioPub.isMuted);
-      screenStageLabel.textContent = hasAudio
-        ? `🖥️ ${presenterName} is presenting (1080p HD + 🔊 Audio)`
-        : `🖥️ ${presenterName} is presenting (1080p HD • 🔇 No screen audio shared)`;
+      screenStageLabel.textContent = hasAudio ? `🖥️ ${presenterName} is presenting (1080p HD + 🔊 Audio)` : `🖥️ ${presenterName} is presenting (1080p HD • 🔇 No screen audio shared)`;
     }
     function showRemoteScreenStage(presenterName, track, publication) {
-      activeScreenPublication = publication || null;
-      tuneLowLatencyTrack(track);
-      resetScreenZoom();
+      activeScreenPublication = publication || null; tuneLowLatencyTrack(track); resetScreenZoom();
       screenStage.classList.remove("hidden"); screenStageVideo.classList.remove("hidden"); screenFullscreenBtn.classList.remove("hidden");
       onFullscreenChange();
       const sharerParticipant = publication?.participant || (activeSharer ? lkRoom?.remoteParticipants?.get(activeSharer) : null);
       if (sharerParticipant) updateRemoteScreenAudioLabel(sharerParticipant, presenterName);
       else screenStageLabel.textContent = `🖥️ ${presenterName} is presenting (1080p HD)`;
-      screenStageVideo.muted = true;
-      screenStageVideo.playsInline = true;
-      track.attach(screenStageVideo);
-      screenStageVideo.play().catch(() => {});
-      applyHighQualityScreenShare();
-      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
+      screenStageVideo.muted = true; screenStageVideo.playsInline = true;
+      track.attach(screenStageVideo); screenStageVideo.play().catch(() => {});
+      applyHighQualityScreenShare(); requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     async function hideScreenStage() {
-      activeScreenPublication = null; await exitScreenFullscreenIfActive();
-      resetScreenZoom();
-      clearTimeout(screenWarningTimer);
-      screenWarningPopup.classList.add("hidden");
+      activeScreenPublication = null; await exitScreenFullscreenIfActive(); resetScreenZoom();
+      clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden");
       screenStage.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden"); screenStageVideo.classList.remove("hidden"); screenStageVideo.srcObject = null;
       if (localScreenMirrorVideo) { localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo = null; }
       requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     async function stopScreenShare(notifyServer = true) {
-      if (lkRoom) {
-        try { await lkRoom.localParticipant.setScreenShareEnabled(false); } catch {}
-      }
-      isSharingScreen = false;
-      if (notifyServer) sendSignal({ type: "screen_share_stopped" });
-      await hideScreenStage();
-      updateControlButtons();
+      if (lkRoom) { try { await lkRoom.localParticipant.setScreenShareEnabled(false); } catch {} }
+      isSharingScreen = false; if (notifyServer) sendSignal({ type: "screen_share_stopped" });
+      await hideScreenStage(); updateControlButtons();
     }
     async function launchDisplayMedia() {
       if (!lkRoom) return;
       if (lkRoom.state !== "connected") { showNoticeBanner("⚠️ Video server (LiveKit) is not connected yet — cannot share screen.", "denied", 4000); return; }
       const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-      const videoOpts = {
-        selfBrowserSurface: "exclude",
-        surfaceSwitching: "include",
-        systemAudio: "include",
-        contentHint: "detail",
-        ...(isSafari ? {} : { resolution: LivekitClient.ScreenSharePresets.h1080fps30.resolution })
-      };
+      const videoOpts = { selfBrowserSurface: "exclude", surfaceSwitching: "include", systemAudio: "include", contentHint: "detail", ...(isSafari ? {} : { resolution: LivekitClient.ScreenSharePresets.h1080fps30.resolution }) };
       const pubOpts = { screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30, priority: "high" }, simulcast: false, degradationPreference: "maintain-resolution" };
       let started = false;
-      for (const audioOpt of [
-        { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        true,
-        false
-      ]) {
-        try {
-          await lkRoom.localParticipant.setScreenShareEnabled(true, { audio: audioOpt, ...videoOpts }, pubOpts);
-          started = true;
-          break;
-        } catch (err) {
-          if (err?.name === "NotAllowedError" || err?.name === "AbortError") return;
-        }
+      for (const audioOpt of [{ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, true, false]) {
+        try { await lkRoom.localParticipant.setScreenShareEnabled(true, { audio: audioOpt, ...videoOpts }, pubOpts); started = true; break; }
+        catch (err) { if (err?.name === "NotAllowedError" || err?.name === "AbortError") return; }
       }
       if (!started) return;
       isSharingScreen = true; screenShareApproved = false; screenRequestPending = false; sendSignal({ type: "screen_share_started" });
@@ -3922,26 +3399,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       screenStage.classList.remove("hidden"); screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
       screenStageLabel.textContent = hasScreenAudio ? "🖥️ You are sharing your screen (1080p HD + Audio)" : "🖥️ You are sharing your screen in 1080p HD (No Audio)";
       if (!hasScreenAudio) showNoticeBanner("ℹ️ No screen sound was shared — choose a Browser Tab and check 'Share tab audio' (or 'Share system audio').", "", 5000);
-      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
-      updateControlButtons();
+      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount)); updateControlButtons();
     }
 
-    function applySpeakerMuteState() {
-      audioContainer.querySelectorAll("audio").forEach((el) => { el.muted = speakerMuted; });
-    }
+    function applySpeakerMuteState() { audioContainer.querySelectorAll("audio").forEach((el) => { el.muted = speakerMuted; }); }
     function showUnlockAudioBanner() {
       if (document.getElementById("unlock-audio-banner")) return;
-      const card = document.createElement("div");
-      card.id = "unlock-audio-banner";
-      card.className = "banner-card waiting-req";
+      const card = document.createElement("div"); card.id = "unlock-audio-banner"; card.className = "banner-card waiting-req";
       card.innerHTML = `<span class="banner-text">🔇 Phone blocked screen/meeting audio autoplay.</span><button class="active" type="button" style="padding:0.4rem 0.75rem;">🔊 Tap to Enable Sound</button>`;
       card.querySelector("button").onclick = async () => {
-        unlockUiAudio();
-        if (lkRoom) { try { await lkRoom.startAudio(); } catch {} }
-        audioContainer.querySelectorAll("audio").forEach((a) => {
-          a.muted = speakerMuted;
-          if (!speakerMuted) a.play().catch(() => {});
-        });
+        unlockUiAudio(); if (lkRoom) { try { await lkRoom.startAudio(); } catch {} }
+        audioContainer.querySelectorAll("audio").forEach((a) => { a.muted = speakerMuted; if (!speakerMuted) a.play().catch(() => {}); });
         card.remove();
       };
       bannerContainer.appendChild(card);
@@ -3956,6 +3424,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (track.mediaStreamTrack) attachAudioTrackToRecorder(track.mediaStreamTrack);
       syncWhisperAudioTracks();
     }
+
     async function connectLiveKit(url, token) {
       if (typeof LivekitClient === "undefined") { showNoticeBanner("❌ LiveKit client script failed to load.", "denied", 0); return; }
       if (lkRoom) { try { await lkRoom.disconnect(); } catch {} lkRoom = null; }
@@ -3969,9 +3438,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         videoCaptureDefaults: { resolution: LivekitClient.VideoPresets.h1080.resolution, frameRate: 30, facingMode: "user" },
         publishDefaults: {
           audioPreset: { maxBitrate: 48_000, priority: "high" },
-          dtx: false,
-          red: false,
-          ...CAM_PUBLISH_DEFAULTS,
+          dtx: false, red: false, ...CAM_PUBLISH_DEFAULTS,
           screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30, priority: "high" }
         }
       });
@@ -3981,17 +3448,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         else document.getElementById("unlock-audio-banner")?.remove();
       });
       lkRoom.on(LivekitClient.RoomEvent.ConnectionStateChanged, (state) => {
-        if (state === LivekitClient.ConnectionState.Disconnected && !isLeavingCall) {
-          showNoticeBanner("⚠️ LiveKit media disconnected — camera & screen share won't show until reconnected.", "denied", 5000);
-        }
+        if (state === LivekitClient.ConnectionState.Disconnected && !isLeavingCall) showNoticeBanner("⚠️ LiveKit media disconnected — camera & screen share won't show until reconnected.", "denied", 5000);
       });
-      lkRoom.on(LivekitClient.RoomEvent.Reconnecting, () => {
-        if (!isLeavingCall) showNoticeBanner("🔄 Reconnecting media...", "waiting-req", 2500);
-      });
+      lkRoom.on(LivekitClient.RoomEvent.Reconnecting, () => { if (!isLeavingCall) showNoticeBanner("🔄 Reconnecting media...", "waiting-req", 2500); });
       lkRoom.on(LivekitClient.RoomEvent.Reconnected, () => {
         showNoticeBanner("✅ Reconnected!", "approved", 2000);
         if (wantMicOnJoin && !lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone)?.track) enableMicrophone();
         if (wantCamOnJoin && !lkRoom.localParticipant.isCameraEnabled) enableCamera();
+        scheduleSubscriptionSync(true);
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackSubscriptionFailed, (trackSid, participant, reason) => {
         showNoticeBanner(`❌ Failed to receive media from ${participant?.name || participant?.identity}: ${reason || "WebRTC blocked"}`, "denied", 6000);
@@ -3999,19 +3463,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lkRoom.on(LivekitClient.RoomEvent.ParticipantConnected, (p) => {
         if (!p.identity || p.identity === clientId) return;
         peerNames[p.identity] = p.name || peerNames[p.identity] || `User ${p.identity}`;
-        ensureVideoTile(p.identity, peerNames[p.identity], true, peerAvatars[p.identity] || "");
+        ensureVideoTile(p.identity);
         scheduleDmRefresh();
       });
       lkRoom.on(LivekitClient.RoomEvent.ParticipantDisconnected, async (p) => {
         const pid = p.identity;
         for (const pub of p.trackPublications.values()) {
           if (pub.trackSid) appliedTrackQuality.delete(pub.trackSid);
-          if (activeScreenPublication && pub.trackSid === activeScreenPublication.trackSid) {
-            try { pub.track?.detach(screenStageVideo); } catch {}
-            await hideScreenStage();
-          }
+          if (activeScreenPublication && pub.trackSid === activeScreenPublication.trackSid) { try { pub.track?.detach(screenStageVideo); } catch {} await hideScreenStage(); }
         }
-        delete peerNames[pid]; delete peerAvatars[pid]; delete pendingScreenRequests[pid]; lkSpeakingIds.delete(pid);
+        delete peerNames[pid]; delete peerAvatarVers[pid]; delete pendingScreenRequests[pid]; lkSpeakingIds.delete(pid); audioLastSpokeAt.delete(pid);
         document.getElementById(`req-${pid}`)?.remove(); removeVideoTile(pid); scheduleDmRefresh(); syncWhisperAudioTracks();
       });
       lkRoom.on(LivekitClient.RoomEvent.DataReceived, (payload, participant) => {
@@ -4025,10 +3486,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         } catch {}
       });
       lkRoom.on(LivekitClient.RoomEvent.ActiveSpeakersChanged, (speakers) => {
-        lkSpeakingIds.clear(); for (const sp of speakers) lkSpeakingIds.add(sp.identity === clientId ? "local" : sp.identity); updateSpeakingUI();
+        lkSpeakingIds.clear();
+        for (const sp of speakers) lkSpeakingIds.add(sp.identity === clientId ? "local" : sp.identity);
+        updateSpeakingUI();
+        scheduleSubscriptionSync();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
-        const pid = participant.identity, pName = participant.name || peerNames[pid] || `User ${pid}`, pAvatar = peerAvatars[pid] || "";
+        const pid = participant.identity, pName = participant.name || peerNames[pid] || `User ${pid}`;
         if (!peerNames[pid]) { peerNames[pid] = pName; scheduleDmRefresh(); }
         tuneLowLatencyTrack(track);
         if (track.kind === LivekitClient.Track.Kind.Audio) {
@@ -4038,7 +3502,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           showRemoteScreenStage(pName, track, publication);
           updateRemoteScreenAudioLabel(participant, pName);
         } else if (publication.source === LivekitClient.Track.Source.Camera) {
-          attachRemoteCameraToTile(pid, pName, pAvatar, track, publication);
+          attachRemoteCameraToTile(pid, pName, track, publication);
         }
         scheduleParticipantsRender();
       });
@@ -4047,45 +3511,37 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (track.kind === LivekitClient.Track.Kind.Audio) {
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
-        }
-        else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        } else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
         else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
-      lkRoom.on(LivekitClient.RoomEvent.TrackPublished, (pub, participant) => {
-        if (pub.source === LivekitClient.Track.Source.Camera && participant) {
-          const tile = document.getElementById(`tile-${participant.identity}`);
-          applyPublicationQuality(pub, tile ? !tile.classList.contains("page-hidden") : true, Boolean(tile?.classList.contains("featured-tile")));
-        }
-        scheduleParticipantsRender();
-      });
+      lkRoom.on(LivekitClient.RoomEvent.TrackPublished, () => { scheduleSubscriptionSync(); scheduleParticipantsRender(); });
       lkRoom.on(LivekitClient.RoomEvent.TrackUnpublished, async (pub) => {
         if (pub?.trackSid) appliedTrackQuality.delete(pub.trackSid);
         if (pub?.source === LivekitClient.Track.Source.ScreenShare && (!activeScreenPublication || activeScreenPublication.trackSid === pub.trackSid)) {
           try { pub.track?.detach(screenStageVideo); } catch {}
           await hideScreenStage();
         }
-        scheduleParticipantsRender();
+        scheduleSubscriptionSync(); scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackMuted, (pub, p) => {
         if (pub.source === LivekitClient.Track.Source.Camera && p.identity !== clientId) setTilePlaceholder(p.identity, false, "Camera Off");
         if (pub.source === LivekitClient.Track.Source.ScreenShareAudio && p.identity !== clientId) updateRemoteScreenAudioLabel(p, p.name || peerNames[p.identity] || "Presenter");
-        scheduleParticipantsRender();
+        scheduleSubscriptionSync(); scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackUnmuted, (pub, p) => {
         if (pub.track) tuneLowLatencyTrack(pub.track);
-        if (pub.source === LivekitClient.Track.Source.Camera && p.identity !== clientId) {
-          attachRemoteCameraToTile(p.identity, p.name || peerNames[p.identity] || `User ${p.identity}`, peerAvatars[p.identity] || "", pub.track, pub);
+        if (pub.source === LivekitClient.Track.Source.Camera && p.identity !== clientId && pub.isSubscribed && pub.track) {
+          attachRemoteCameraToTile(p.identity, p.name || peerNames[p.identity] || `User ${p.identity}`, pub.track, pub);
         }
         if (pub.source === LivekitClient.Track.Source.ScreenShareAudio && p.identity !== clientId) updateRemoteScreenAudioLabel(p, p.name || peerNames[p.identity] || "Presenter");
-        scheduleParticipantsRender();
+        scheduleSubscriptionSync(); scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.LocalTrackPublished, (pub) => {
         if (pub.source === LivekitClient.Track.Source.Camera && pub.track) {
           if (pub.track.mediaStreamTrack) pub.track.mediaStreamTrack.contentHint = "motion";
-          const lv = ensureVideoTile("local", `${getDisplayName()} (You)`, true, localAvatar).querySelector("video");
-          pub.track.attach(lv);
-          if (lv) lv.play().catch(() => {});
+          const lv = ensureVideoTile("local")?.querySelector("video");
+          if (lv) { pub.track.attach(lv); lv.play().catch(() => {}); }
           setTilePlaceholder("local", true, "Camera Disabled");
         }
         else if (pub.source === LivekitClient.Track.Source.Microphone && pub.track?.mediaStreamTrack) { startLocalVoiceMonitor(pub.track.mediaStreamTrack); attachAudioTrackToRecorder(pub.track.mediaStreamTrack); syncWhisperAudioTracks(); }
@@ -4098,7 +3554,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         scheduleParticipantsRender();
       });
 
-      try { await lkRoom.connect(url, token); }
+      try { await lkRoom.connect(url, token, { autoSubscribe: false }); }
       catch (err) { showNoticeBanner(`❌ LiveKit error (${url}): ${err?.message || err}`, "denied", 0); return; }
 
       try { await lkRoom.startAudio(); } catch {}
@@ -4106,28 +3562,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) {
-        if (lv.srcObject !== fxStream && !rawCamStream?.getVideoTracks().includes(lv.srcObject.getVideoTracks()[0])) {
-          lv.srcObject.getTracks().forEach(t => t.stop());
-        }
+        if (lv.srcObject !== fxStream && !rawCamStream?.getVideoTracks().includes(lv.srcObject.getVideoTracks()[0])) lv.srcObject.getTracks().forEach(t => t.stop());
         lv.srcObject = null;
       }
       if (wantMicOnJoin) await enableMicrophone();
       if (wantCamOnJoin) await enableCamera();
 
       for (const participant of lkRoom.remoteParticipants.values()) {
-        const pid = participant.identity, pName = participant.name || peerNames[pid] || `User ${pid}`, pAvatar = peerAvatars[pid] || "";
-        peerNames[pid] = pName; ensureVideoTile(pid, pName, true, pAvatar);
-        for (const pub of participant.trackPublications.values()) {
-          if (pub.isSubscribed && pub.track) {
-            tuneLowLatencyTrack(pub.track);
-            if (pub.track.kind === LivekitClient.Track.Kind.Audio) { attachRemoteAudio(pub.track); if (pub.source === LivekitClient.Track.Source.ScreenShareAudio) updateRemoteScreenAudioLabel(participant, pName); }
-            else if (pub.source === LivekitClient.Track.Source.ScreenShare) { showRemoteScreenStage(pName, pub.track, pub); updateRemoteScreenAudioLabel(participant, pName); }
-            else if (pub.source === LivekitClient.Track.Source.Camera) { attachRemoteCameraToTile(pid, pName, pAvatar, pub.track, pub); }
-          }
-        }
+        const pid = participant.identity;
+        if (!peerNames[pid]) peerNames[pid] = participant.name || `User ${pid}`;
+        if (!tileOrder.includes(pid)) tileOrder.push(pid);
       }
-      pruneGhostTiles(); applySubscriptionEfficiency(); refreshDmDropdown(); renderParticipantsList();
-      realtimeSyncTimer = setInterval(enforceRealtimeMediaSync, 4000);
+      pruneGhostTiles(); renderVisibleTiles(); scheduleSubscriptionSync(true); refreshDmDropdown(); renderParticipantsList();
+      realtimeSyncTimer = setInterval(enforceRealtimeMediaSync, 3000);
       if (keepAwakeEnabled) requestWakeLock();
       if (isHost && currentHostId === clientId && autoRecordOnJoin && !isRecordingLocally) setTimeout(() => { if (hasJoinedRoom && isHost && currentHostId === clientId && !isRecordingLocally) startHostRecording(); }, 400);
     }
@@ -4136,26 +3583,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
       micMainBtn.innerHTML = micEnabled ? (needsVoiceFxPipeline() ? '🎙️ <span class="hide-sm">Mic FX</span> ▾' : '🎤 <span class="hide-sm">Mic</span> ▾') : '🔇 <span class="hide-sm">Speaker</span> ▾';
-      micMainBtn.classList.toggle("active", micEnabled);
-      micMainBtn.classList.toggle("meet-blue", !micEnabled);
+      micMainBtn.classList.toggle("active", micEnabled); micMainBtn.classList.toggle("meet-blue", !micEnabled);
       micMainBtn.title = micEnabled ? "Microphone On (tap for Speaker Only or Voice Changer)" : "Speaker Only / Mic Off (tap to enable Microphone)";
-      muteSpeakerBtn.textContent = speakerMuted ? "🔇" : "🔊";
-      muteSpeakerBtn.title = speakerMuted ? "Speaker Muted (tap to unmute)" : "Mute Speaker Audio";
+      muteSpeakerBtn.textContent = speakerMuted ? "🔇" : "🔊"; muteSpeakerBtn.title = speakerMuted ? "Speaker Muted (tap to unmute)" : "Mute Speaker Audio";
       muteSpeakerBtn.classList.toggle("danger", speakerMuted);
-      wakeLockBtn.textContent = keepAwakeEnabled ? "🔆 Awake: On" : "🌙 Awake: Off";
-      wakeLockBtn.classList.toggle("active", keepAwakeEnabled);
-      wakeLockBtn.classList.toggle("secondary", !keepAwakeEnabled);
-      pipBtn.textContent = isPipActive ? "🪟 Exit Float" : "🪟 Float Screen";
-      pipBtn.classList.toggle("active", isPipActive);
-      pipBtn.classList.toggle("secondary", !isPipActive);
-      camBtn.disabled = false;
-      camBtn.textContent = "📷";
-      camBtn.title = camEnabled ? "Turn Off Camera" : "Turn On Camera";
-      camBtn.classList.toggle("active", camEnabled);
+      wakeLockBtn.textContent = keepAwakeEnabled ? "🔆 Awake: On" : "🌙 Awake: Off"; wakeLockBtn.classList.toggle("active", keepAwakeEnabled); wakeLockBtn.classList.toggle("secondary", !keepAwakeEnabled);
+      pipBtn.textContent = isPipActive ? "🪟 Exit Float" : "🪟 Float Screen"; pipBtn.classList.toggle("active", isPipActive); pipBtn.classList.toggle("secondary", !isPipActive);
+      camBtn.disabled = false; camBtn.textContent = "📷"; camBtn.title = camEnabled ? "Turn Off Camera" : "Turn On Camera"; camBtn.classList.toggle("active", camEnabled);
       modalCamBtn.textContent = camEnabled ? "📷 Disable Camera" : "📷 Enable Camera"; modalCamBtn.classList.toggle("active", camEnabled); modalCamBtn.classList.toggle("secondary", !camEnabled);
-      ccBtn.textContent = captionsEnabled ? "💬 CC: On" : "💬 CC: Off";
-      ccBtn.classList.toggle("active", captionsEnabled);
-      ccBtn.classList.toggle("secondary", !captionsEnabled);
+      ccBtn.textContent = captionsEnabled ? "💬 CC: On" : "💬 CC: Off"; ccBtn.classList.toggle("active", captionsEnabled); ccBtn.classList.toggle("secondary", !captionsEnabled);
       hostBadge.classList.toggle("hidden", !strictHost); hostRecordBtn.classList.toggle("hidden", !strictHost);
       extendTimeBtn.classList.toggle("hidden", !(strictHost && meetingEndsAtMs));
       if (strictHost) { hostRecordBtn.textContent = isRecordingLocally ? "⏹ Stop Recording" : "🔴 Record"; hostRecordBtn.classList.toggle("danger", isRecordingLocally); hostRecordBtn.classList.toggle("secondary", !isRecordingLocally); }
@@ -4168,8 +3604,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const someoneElseSharing = Boolean(activeSharer && activeSharer !== clientId);
       hostStopShareBtn.classList.toggle("hidden", !(strictHost && someoneElseSharing));
 
-      screenBtn.classList.remove("active", "warning", "meet-blue", "hidden");
-      screenBtn.classList.add("icon-only");
+      screenBtn.classList.remove("active", "warning", "meet-blue", "hidden"); screenBtn.classList.add("icon-only");
       if (!navigator.mediaDevices?.getDisplayMedia) screenBtn.classList.add("hidden");
       else if (isSharingScreen) { screenBtn.disabled = false; screenBtn.classList.remove("icon-only"); screenBtn.textContent = "🖥️ Stop"; screenBtn.title = "Stop Sharing Screen"; screenBtn.classList.add("active"); }
       else if (someoneElseSharing) { screenBtn.disabled = true; screenBtn.textContent = "🔒"; screenBtn.title = `${activeSharerName || "Someone"} is sharing`; document.getElementById("approved-banner")?.remove(); }
@@ -4186,16 +3621,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     useMicBtn.onclick = async () => { micPopover.classList.add("hidden"); await enableMicrophone(); };
     useSpeakerBtn.onclick = async () => { micPopover.classList.add("hidden"); await useSpeakerOnly(); showNoticeBanner("🔊 Switched to Computer Speaker Only (microphone off).", "", 2500); };
     muteSpeakerBtn.onclick = async () => {
-      speakerMuted = !speakerMuted;
-      applySpeakerMuteState();
-      if (!speakerMuted) {
-        unlockUiAudio();
-        if (lkRoom) { try { await lkRoom.startAudio(); } catch {} }
-        audioContainer.querySelectorAll("audio").forEach((a) => a.play().catch(() => {}));
-        document.getElementById("unlock-audio-banner")?.remove();
-      }
-      updateControlButtons();
-      showNoticeBanner(speakerMuted ? "🔇 Speaker muted (incoming audio silenced)." : "🔊 Speaker unmuted.", "", 2500);
+      speakerMuted = !speakerMuted; applySpeakerMuteState();
+      if (!speakerMuted) { unlockUiAudio(); if (lkRoom) { try { await lkRoom.startAudio(); } catch {} } audioContainer.querySelectorAll("audio").forEach((a) => a.play().catch(() => {})); document.getElementById("unlock-audio-banner")?.remove(); }
+      updateControlButtons(); showNoticeBanner(speakerMuted ? "🔇 Speaker muted (incoming audio silenced)." : "🔊 Speaker unmuted.", "", 2500);
     };
     camBtn.onclick = async () => { if (camEnabled) await disableCamera(); else await enableCamera(); };
     modalCamBtn.onclick = async () => { if (camEnabled) await disableCamera(); else await enableCamera(); };
@@ -4225,17 +3653,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function enterMeetingScreen(roomId, title) {
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
-      waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear();
+      waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
       syncMeetingCountdown(null, null);
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard();
-      videoGrid.innerHTML = ""; tileOrder = ["local"]; currentPage = 1;
+      videoGrid.innerHTML = ""; tileOrder = ["local"]; currentPage = 1; currentVisibleTileIds = new Set(["local"]);
       renderAvatarPreviews(); lobbyView.classList.add("hidden"); callView.classList.remove("hidden");
       callTitleText.textContent = currentMeetingTitle; callSub.textContent = `Code: ${roomId} • Link: ${getMeetingUrl(roomId)}`;
       joinModalTitle.textContent = `Join "${currentMeetingTitle}"`;
-      refreshDmDropdown(); ensureVideoTile("local", `${getDisplayName()} (You)`, true, localAvatar);
+      refreshDmDropdown(); ensureVideoTile("local");
       setTilePlaceholder("local", false, "Camera Disabled"); applyViewMode(currentViewMode); updateControlButtons();
       joinOptionsOverlay.classList.remove("hidden");
       pushMeetingBackGuard();
@@ -4276,13 +3704,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const byHost = msg.by || "Host";
           if (micEnabled || wantMicOnJoin) await useSpeakerOnly();
           const muteText = `🔇 You were muted by the host (${byHost}).`;
-          showNoticeBanner(muteText, "denied", 7000);
-          playChime([[392, 0.14], [329.63, 0.22]]);
+          showNoticeBanner(muteText, "denied", 7000); playChime([[392, 0.14], [329.63, 0.22]]);
           if (!screenStage.classList.contains("hidden")) {
             screenWarningPopup.innerHTML = `<span class="banner-text">${escapeHtml(muteText)}</span><button class="secondary close-sw-btn" type="button" style="padding:0.25rem 0.5rem;font-size:0.75rem;">✕</button>`;
             screenWarningPopup.querySelector(".close-sw-btn").onclick = () => screenWarningPopup.classList.add("hidden");
-            screenWarningPopup.classList.remove("hidden");
-            clearTimeout(screenWarningTimer);
+            screenWarningPopup.classList.remove("hidden"); clearTimeout(screenWarningTimer);
             screenWarningTimer = setTimeout(() => screenWarningPopup.classList.add("hidden"), 7000);
           }
           return;
@@ -4303,26 +3729,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           isHost = Boolean(msg.is_host); currentHostId = msg.host_id || null;
           if (isHost && msg.host_secret) { try { sessionStorage.setItem(`vc_host_key_${currentRoomId}`, msg.host_secret); } catch {} }
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked); autoRecordOnJoin = Boolean(msg.auto_record);
-          activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 100;
+          activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 500;
           syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           wbOpen = Boolean(msg.whiteboard_open); wbLocked = Boolean(msg.whiteboard_locked); wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : []; redrawWhiteboard();
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (msg.is_recording && !isReconnect) showNoticeBanner("🔴 Notice: This meeting is currently being recorded by the host.", "denied", 6000);
 
-          const validIds = new Set(msg.users.map(u => u.id));
-          for (const tid of [...tileOrder]) { if (tid !== "local" && !validIds.has(tid) && !lkRoom?.remoteParticipants?.has(tid)) { delete peerNames[tid]; delete peerAvatars[tid]; removeVideoTile(tid); } }
-          for (const user of msg.users) { peerNames[user.id] = user.name; peerAvatars[user.id] = user.avatar || ""; ensureVideoTile(user.id, user.name, true, user.avatar || ""); }
-          refreshDmDropdown(); updateControlButtons();
+          peerNames = {}; peerAvatarVers = {}; tileOrder = ["local"];
+          for (const user of msg.users) {
+            peerNames[user.id] = user.name; peerAvatarVers[user.id] = user.avatar_v || "";
+            if (!tileOrder.includes(user.id)) tileOrder.push(user.id);
+          }
+          renderVisibleTiles(); scheduleDmRefresh(); updateControlButtons();
           if (msg.livekit_url && msg.livekit_token && (!lkRoom || lkRoom.state === "disconnected")) await connectLiveKit(msg.livekit_url, msg.livekit_token);
         } else if (msg.type === "room_policy") {
           const prevSharer = activeSharer;
           isHost = msg.host_id === clientId; currentHostId = msg.host_id || null;
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count ?? waitingCount;
-          if (prevSharer && !activeSharer && !isSharingScreen) {
-            try { activeScreenPublication?.track?.detach(screenStageVideo); } catch {}
-            hideScreenStage();
-          }
+          if (prevSharer && !activeSharer && !isSharingScreen) { try { activeScreenPublication?.track?.detach(screenStageVideo); } catch {} hideScreenStage(); }
           if ("ends_at" in msg) syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           if (typeof msg.whiteboard_open === "boolean") wbOpen = msg.whiteboard_open;
           if (typeof msg.whiteboard_locked === "boolean") wbLocked = msg.whiteboard_locked;
@@ -4346,12 +3771,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           handleIncomingRoomEvent(msg, false);
         } else if (msg.type === "user_joined") {
           const isNew = !peerNames[msg.user.id];
-          peerNames[msg.user.id] = msg.user.name; peerAvatars[msg.user.id] = msg.user.avatar || "";
-          ensureVideoTile(msg.user.id, msg.user.name, true, msg.user.avatar || "");
-          scheduleDmRefresh();
-          if (isNew) { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined the meeting.`, "", 2800); }
+          peerNames[msg.user.id] = msg.user.name; peerAvatarVers[msg.user.id] = msg.user.avatar_v || "";
+          ensureVideoTile(msg.user.id); scheduleDmRefresh();
+          if (isNew && Object.keys(peerNames).length < 60) { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined the meeting.`, "", 2600); }
+        } else if (msg.type === "users_joined_batch") {
+          const users = Array.isArray(msg.users) ? msg.users : [];
+          for (const u of users) {
+            peerNames[u.id] = u.name; peerAvatarVers[u.id] = u.avatar_v || "";
+            if (!tileOrder.includes(u.id)) tileOrder.push(u.id);
+          }
+          renderVisibleTiles(); scheduleDmRefresh(); scheduleParticipantsRender();
+          if (users.length > 0) { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined the meeting.`, "", 3000); }
         } else if (msg.type === "user_left") {
-          delete peerNames[msg.sender]; delete peerAvatars[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender);
+          delete peerNames[msg.sender]; delete peerAvatarVers[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
           document.getElementById(`req-${msg.sender}`)?.remove();
           removeVideoTile(msg.sender); scheduleDmRefresh();
         }
@@ -4363,7 +3795,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     async function performLeaveMeeting() {
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); wsPingTimer = null;
-      clearInterval(realtimeSyncTimer); realtimeSyncTimer = null; appliedTrackQuality.clear();
+      clearInterval(realtimeSyncTimer); realtimeSyncTimer = null; clearTimeout(subSyncTimer); subSyncTimer = null; appliedTrackQuality.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); imgLightboxClose.click();
       camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
@@ -4376,16 +3808,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (document.fullscreenElement === whiteboardStage || document.webkitFullscreenElement === whiteboardStage) { try { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } catch {} }
       if (ws) try { ws.close(); } catch {} ws = null;
       if (lkRoom) { try { await lkRoom.disconnect(); } catch {} lkRoom = null; }
-      stopFxPipeline(); stopRawCamStream();
-      stopVoiceFxPipeline(); stopRawMicStream();
+      stopFxPipeline(); stopRawCamStream(); stopVoiceFxPipeline(); stopRawMicStream();
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) { lv.srcObject.getTracks().forEach(t => t.stop()); lv.srcObject = null; }
-      peerNames = {}; peerAvatars = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = ""; uploadToken = ""; roomLocked = false;
+      peerNames = {}; peerAvatarVers = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = ""; uploadToken = ""; roomLocked = false; audioLastSpokeAt.clear();
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
-      wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1;
+      wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1; currentVisibleTileIds = new Set(["local"]);
       wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; isSharingScreen = false; hasJoinedRoom = false;
       isHost = false; autoRecordOnJoin = false; isMeetingRecording = false; requireJoinApproval = false; activeSharer = null; activeSharerName = null; screenRequestPending = false; screenShareApproved = false;
       audioContainer.innerHTML = ""; await hideScreenStage(); whiteboardStage.classList.add("hidden"); videoGrid.innerHTML = ""; reactionLayer.innerHTML = ""; bannerContainer.innerHTML = ""; publicMessages.innerHTML = ""; privateMessages.innerHTML = ""; participantSearch.value = "";
+      if (dmSearch) dmSearch.value = "";
       controlsDock.classList.remove("more-open"); participantsPanel.classList.add("hidden"); chatPanel.classList.add("hidden");
       if (window.innerWidth <= 900) { reactionBar.classList.add("hidden"); toggleReactionsBtn.classList.remove("meet-blue"); }
       else { reactionBar.classList.remove("hidden"); toggleReactionsBtn.classList.add("meet-blue"); }
@@ -4396,55 +3828,32 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       checkUrlForRoom(); if (isMainHostServer) { loadMeetings(); loadRecordings(); }
     }
 
-    function isInActiveMeeting() {
-      return !isLeavingCall && !callView.classList.contains("hidden");
-    }
-
+    function isInActiveMeeting() { return !isLeavingCall && !callView.classList.contains("hidden"); }
     function pushMeetingBackGuard() {
       if (!currentRoomId) return;
-      try {
-        if (!history.state || !history.state.inMeetingGuard) {
-          history.pushState({ inMeetingGuard: true, roomId: currentRoomId }, "", getMeetingUrl(currentRoomId));
-        }
-      } catch {}
+      try { if (!history.state || !history.state.inMeetingGuard) history.pushState({ inMeetingGuard: true, roomId: currentRoomId }, "", getMeetingUrl(currentRoomId)); } catch {}
     }
-
     function openLeaveConfirmModal() {
-      leaveConfirmMsg.textContent = isRecordingLocally
-        ? "Are you sure you want to leave this meeting? Your active recording will stop and save first."
-        : "Are you sure you want to leave this meeting?";
+      leaveConfirmMsg.textContent = isRecordingLocally ? "Are you sure you want to leave this meeting? Your active recording will stop and save first." : "Are you sure you want to leave this meeting?";
       leaveConfirmModal.classList.remove("hidden");
     }
-
     leaveBtn.onclick = () => { openLeaveConfirmModal(); };
-    leaveConfirmNo.onclick = () => {
-      leaveConfirmModal.classList.add("hidden");
-      if (isInActiveMeeting()) pushMeetingBackGuard();
-    };
+    leaveConfirmNo.onclick = () => { leaveConfirmModal.classList.add("hidden"); if (isInActiveMeeting()) pushMeetingBackGuard(); };
     leaveConfirmModal.onclick = (e) => { if (e.target === leaveConfirmModal) leaveConfirmNo.click(); };
     leaveConfirmYes.onclick = async () => { await performLeaveMeeting(); };
 
     function handlePageExit() {
-      isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); clearInterval(realtimeSyncTimer);
+      isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); clearInterval(realtimeSyncTimer); clearTimeout(subSyncTimer);
       releaseWakeLock(); stopBackgroundKeepalive(); stopPipStream(); stopFxPipeline(); stopRawCamStream(); stopVoiceFxPipeline(); stopRawMicStream();
       if (ws) try { ws.close(); } catch {}
       if (lkRoom) try { lkRoom.disconnect(); } catch {}
     }
-    window.addEventListener("beforeunload", (e) => {
-      if (isInActiveMeeting()) {
-        e.preventDefault();
-        e.returnValue = "";
-        return "";
-      }
-    });
+    window.addEventListener("beforeunload", (e) => { if (isInActiveMeeting()) { e.preventDefault(); e.returnValue = ""; return ""; } });
     window.addEventListener("pagehide", handlePageExit);
     window.addEventListener("popstate", () => {
       if (isInActiveMeeting()) {
-        try {
-          history.pushState({ inMeetingGuard: true, roomId: currentRoomId }, "", getMeetingUrl(currentRoomId));
-        } catch {}
-        openLeaveConfirmModal();
-        return;
+        try { history.pushState({ inMeetingGuard: true, roomId: currentRoomId }, "", getMeetingUrl(currentRoomId)); } catch {}
+        openLeaveConfirmModal(); return;
       }
       checkUrlForRoom();
     });
@@ -4453,16 +3862,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   </script>
 </body>
 </html>"""
+# --- Thread-safe SQLite helpers offloaded from event loop ---
 
-
-def get_db():
-    conn = sqlite3.connect(DB_PATH, timeout=10.0)
+def _connect_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
     return conn
 
 
 def init_db():
-    with get_db() as conn:
+    with _connect_db() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS meetings (
                 id TEXT PRIMARY KEY,
@@ -4493,6 +3903,79 @@ def init_db():
 init_db()
 
 
+def _db_get_meeting_row(meeting_id: str) -> dict | None:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def _db_insert_meeting(values: tuple):
+    with _connect_db() as conn:
+        conn.execute(
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            values,
+        )
+
+
+def _db_list_meetings() -> list[dict]:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes "
+            "FROM meetings ORDER BY COALESCE(scheduled_at, created_at) ASC"
+        ).fetchall()
+    return [
+        {
+            **dict(r),
+            "require_screen_approval": bool(r["require_screen_approval"]),
+            "record_meeting": bool(r["record_meeting"]),
+            "require_join_approval": bool(r["require_join_approval"]),
+            "duration_minutes": int(r["duration_minutes"] or 0),
+        }
+        for r in rows
+    ]
+
+
+def _db_delete_meeting(meeting_id: str) -> int:
+    with _connect_db() as conn:
+        return conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount
+
+
+def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int):
+    with _connect_db() as conn:
+        existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (room_id,)).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
+                (int(require_join), int(require_screen), host_secret, room_id),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    room_id, f"Room {room_id}", "Host", None, datetime.now(timezone.utc).isoformat(),
+                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins),
+                ),
+            )
+
+
+async def get_meeting_row(meeting_id: str) -> dict | None:
+    return await asyncio.to_thread(_db_get_meeting_row, meeting_id)
+
+
+async def upsert_meeting_policy(room_id: str, meta: dict):
+    await asyncio.to_thread(
+        _db_upsert_meeting_policy,
+        room_id,
+        bool(meta["require_join_approval"]),
+        bool(meta["require_screen_approval"]),
+        meta.get("host_secret"),
+        bool(meta["auto_record"]),
+        int(meta.get("duration_minutes", 0)),
+    )
+
+
 def is_main_host_request(request: Request) -> bool:
     client_ip = request.client.host if request.client else ""
     if client_ip not in ("127.0.0.1", "::1"):
@@ -4514,41 +3997,28 @@ def generate_meeting_code() -> str:
     return f"{''.join(secrets.choice(alphabet) for _ in range(3))}-{''.join(secrets.choice(alphabet) for _ in range(4))}-{''.join(secrets.choice(alphabet) for _ in range(3))}"
 
 
-def get_meeting_row(meeting_id: str) -> dict | None:
-    with get_db() as conn:
-        conn.row_factory = sqlite3.Row
-        row = conn.execute("SELECT * FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
-    return dict(row) if row else None
-
-
-def upsert_meeting_policy(room_id: str, meta: dict):
-    with get_db() as conn:
-        existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (room_id,)).fetchone()
-        if existing:
-            conn.execute(
-                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
-                (int(meta["require_join_approval"]), int(meta["require_screen_approval"]), meta.get("host_secret"), room_id),
-            )
-        else:
-            conn.execute(
-                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    room_id, f"Room {room_id}", "Host", None, datetime.now(timezone.utc).isoformat(),
-                    meta.get("host_secret"), int(meta["require_screen_approval"]), int(meta["auto_record"]),
-                    int(meta["require_join_approval"]), int(meta.get("duration_minutes", 0)),
-                ),
-            )
-
-
-def sanitize_avatar(avatar: str | None) -> str:
-    if not isinstance(avatar, str) or len(avatar) > 600_000:
+def decode_and_store_avatar(room_id: str, client_id: str, avatar_data_url: str | None) -> str:
+    meta = room_meta.get(room_id)
+    if not meta:
         return ""
-    for prefix in SAFE_AVATAR_PREFIXES:
-        if avatar.startswith(prefix):
-            b64_part = avatar[len(prefix):]
+    avatars = meta.setdefault("avatars", {})
+    if not isinstance(avatar_data_url, str) or not avatar_data_url or len(avatar_data_url) > MAX_AVATAR_B64_LEN:
+        avatars.pop(client_id, None)
+        return ""
+    for prefix, mime in SAFE_AVATAR_MIME.items():
+        if avatar_data_url.startswith(prefix):
+            b64_part = avatar_data_url[len(prefix):]
             if b64_part and BASE64_BODY_RE.match(b64_part):
-                return avatar
-            return ""
+                try:
+                    raw = base64.b64decode(b64_part, validate=True)
+                    if 10 < len(raw) <= 135_000:
+                        ver = hashlib.sha1(raw).hexdigest()[:10]
+                        avatars[client_id] = (raw, mime, ver)
+                        return ver
+                except Exception:
+                    pass
+            break
+    avatars.pop(client_id, None)
     return ""
 
 
@@ -4580,7 +4050,16 @@ def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool) -
         lk_api.AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET)
         .with_identity(client_id)
         .with_name(name)
-        .with_grants(lk_api.VideoGrants(room_join=True, room=room_id, can_publish=True, can_subscribe=True, can_publish_data=True, room_admin=is_host))
+        .with_grants(
+            lk_api.VideoGrants(
+                room_join=True,
+                room=room_id,
+                can_publish=True,
+                can_subscribe=True,
+                can_publish_data=True,
+                room_admin=is_host,
+            )
+        )
         .to_jwt()
     )
 
@@ -4610,6 +4089,7 @@ def cleanup_room_resources(room_id: str):
         timer_task = meta.get("timer_task")
         if timer_task and not timer_task.done():
             timer_task.cancel()
+        meta.get("avatars", {}).clear()
         for finfo in meta.get("chat_files", {}).values():
             try:
                 Path(finfo["path"]).unlink(missing_ok=True)
@@ -4647,7 +4127,7 @@ def _find_favicon() -> tuple[Path | None, str]:
 async def favicon():
     path, mime = _find_favicon()
     if path:
-        return FileResponse(path, media_type=mime, headers={"Cache-Control": "no-cache, must-revalidate"})
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "public, max-age=3600"})
     raise HTTPException(status_code=404, detail="Favicon not found")
 
 
@@ -4668,9 +4148,28 @@ async def owner_status(request: Request):
     return {"is_main_host": is_main_host_request(request)}
 
 
+@app.get("/api/avatars/{room_id}/{client_id}")
+async def get_user_avatar(room_id: str, client_id: str, request: Request):
+    validate_safe_id(room_id, "room ID")
+    validate_safe_id(client_id, "client ID")
+    meta = room_meta.get(room_id)
+    entry = meta.get("avatars", {}).get(client_id) if meta else None
+    if not entry:
+        raise HTTPException(status_code=404, detail="Avatar not found")
+    raw_bytes, mime, ver = entry
+    etag = f'"{ver}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "public, max-age=86400"})
+    return Response(
+        content=raw_bytes,
+        media_type=mime,
+        headers={"ETag": etag, "Cache-Control": "public, max-age=86400"},
+    )
+
+
 @app.post("/api/meetings")
 async def create_meeting(payload: MeetingCreate, request: Request):
-    check_rate_limit(f"create:{get_client_ip(request)}", 15, 60.0)
+    check_rate_limit(f"create:{get_client_ip(request)}", 20, 60.0)
     meeting_id = generate_meeting_code()
     host_key = secrets.token_urlsafe(16)
     created_at = datetime.now(timezone.utc).isoformat()
@@ -4678,11 +4177,14 @@ async def create_meeting(payload: MeetingCreate, request: Request):
     host_name = (payload.host_name or "Host").strip()[:60] or "Host"
     scheduled_at = payload.scheduled_at[:64] if isinstance(payload.scheduled_at, str) and payload.scheduled_at else None
     duration_minutes = max(0, min(1440, int(payload.duration_minutes or 0)))
-    with get_db() as conn:
-        conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (meeting_id, title, host_name, scheduled_at, created_at, host_key, int(payload.require_screen_approval), int(payload.record_meeting), int(payload.require_join_approval), duration_minutes),
-        )
+    await asyncio.to_thread(
+        _db_insert_meeting,
+        (
+            meeting_id, title, host_name, scheduled_at, created_at, host_key,
+            int(payload.require_screen_approval), int(payload.record_meeting),
+            int(payload.require_join_approval), duration_minutes,
+        ),
+    )
     return {
         "id": meeting_id, "title": title, "host_name": host_name, "scheduled_at": scheduled_at, "created_at": created_at,
         "host_key": host_key, "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
@@ -4693,32 +4195,33 @@ async def create_meeting(payload: MeetingCreate, request: Request):
 @app.get("/api/meetings")
 async def list_meetings(request: Request):
     require_main_host(request)
-    with get_db() as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute("SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes FROM meetings ORDER BY COALESCE(scheduled_at, created_at) ASC").fetchall()
-    return [{**dict(r), "require_screen_approval": bool(r["require_screen_approval"]), "record_meeting": bool(r["record_meeting"]), "require_join_approval": bool(r["require_join_approval"]), "duration_minutes": int(r["duration_minutes"] or 0)} for r in rows]
+    return await asyncio.to_thread(_db_list_meetings)
 
 
 @app.get("/api/meetings/{meeting_id}")
 async def get_meeting(meeting_id: str):
     validate_safe_id(meeting_id, "meeting ID")
-    row = get_meeting_row(meeting_id)
+    row = await get_meeting_row(meeting_id)
     if not row:
-        return {"id": meeting_id, "title": f"Room {meeting_id}", "host_name": None, "scheduled_at": None, "require_screen_approval": True, "record_meeting": False, "require_join_approval": False, "duration_minutes": 0}
-    return {"id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"], "require_screen_approval": bool(row["require_screen_approval"]), "record_meeting": bool(row["record_meeting"]), "require_join_approval": bool(row["require_join_approval"]), "duration_minutes": int(row["duration_minutes"] or 0)}
+        return {
+            "id": meeting_id, "title": f"Room {meeting_id}", "host_name": None, "scheduled_at": None,
+            "require_screen_approval": True, "record_meeting": False, "require_join_approval": False, "duration_minutes": 0,
+        }
+    return {
+        "id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"],
+        "require_screen_approval": bool(row["require_screen_approval"]), "record_meeting": bool(row["record_meeting"]),
+        "require_join_approval": bool(row["require_join_approval"]), "duration_minutes": int(row["duration_minutes"] or 0),
+    }
 
 
 @app.delete("/api/meetings/{meeting_id}")
 async def delete_meeting(meeting_id: str, request: Request):
     require_main_host(request)
     validate_safe_id(meeting_id, "meeting ID")
-    with get_db() as conn:
-        if conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount == 0:
-            raise HTTPException(status_code=404, detail="Meeting not found")
+    deleted = await asyncio.to_thread(_db_delete_meeting, meeting_id)
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail="Meeting not found")
     return {"deleted": True}
-
-
-BLOCKED_EXTS = {".exe", ".bat", ".cmd", ".sh", ".msi", ".ps1", ".vbs", ".scr", ".com", ".hta", ".html", ".htm", ".svg"}
 
 
 @app.post("/api/chat-files/{room_id}")
@@ -4744,8 +4247,7 @@ async def upload_chat_file(room_id: str, request: Request):
     if meta.get("chat_bytes", 0) + len(data) > MAX_CHAT_ROOM_BYTES:
         raise HTTPException(status_code=413, detail="Room attachment storage quota exceeded.")
     raw_name = unquote(request.headers.get("x-file-name", "attachment"))
-    orig_name = Path(raw_name).name.replace('"', "").strip() or "attachment"
-    orig_name = orig_name[:120]
+    orig_name = (Path(raw_name).name.replace('"', "").strip() or "attachment")[:120]
     if Path(orig_name).suffix.lower() in BLOCKED_EXTS:
         raise HTTPException(status_code=400, detail="This file type is blocked for security reasons.")
     req_mime = (request.headers.get("x-file-type") or "").split(";")[0].strip().lower()
@@ -4759,7 +4261,7 @@ async def upload_chat_file(room_id: str, request: Request):
     file_id = secrets.token_hex(8)
     file_token = secrets.token_urlsafe(12)
     file_path = CHAT_UPLOADS_DIR / f"{safe_room}_{file_id}_{safe_disk}"
-    file_path.write_bytes(data)
+    await asyncio.to_thread(file_path.write_bytes, data)
 
     meta["chat_bytes"] = meta.get("chat_bytes", 0) + len(data)
     meta.setdefault("chat_files", {})[file_id] = {
@@ -4811,7 +4313,7 @@ async def save_recording(room_id: str, request: Request):
     validate_safe_id(room_id, "room ID")
     check_rate_limit(f"rec:{get_client_ip(request)}", 10, 60.0)
     req_host_key = request.headers.get("x-host-key", "")
-    row = get_meeting_row(room_id)
+    row = await get_meeting_row(room_id)
     expected_secret = (row.get("host_key") if row else None) or room_meta.get(room_id, {}).get("host_secret")
     if not (expected_secret and req_host_key and secrets.compare_digest(req_host_key, expected_secret)):
         raise HTTPException(status_code=403, detail="Strictly only the meeting host can save recordings.")
@@ -4826,15 +4328,17 @@ async def save_recording(room_id: str, request: Request):
     safe_room = "".join(c for c in room_id if c.isalnum() or c in "-_") or "meeting"
     filename = f"meeting-{safe_room}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.webm"
     file_path = RECORDINGS_DIR / filename
-    file_path.write_bytes(data)
+    await asyncio.to_thread(file_path.write_bytes, data)
     return {"saved": True, "filename": filename, "path": str(file_path), "url": f"/recordings/{filename}"}
 
 
 @app.get("/api/recordings")
 async def list_recordings(request: Request):
     require_main_host(request)
-    files = sorted(RECORDINGS_DIR.glob("*.webm"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return [{"filename": f.name, "size_mb": round(f.stat().st_size / (1024 * 1024), 2), "url": f"/recordings/{f.name}"} for f in files]
+    def _scan():
+        files = sorted(RECORDINGS_DIR.glob("*.webm"), key=lambda p: p.stat().st_mtime, reverse=True)
+        return [{"filename": f.name, "size_mb": round(f.stat().st_size / (1024 * 1024), 2), "url": f"/recordings/{f.name}"} for f in files]
+    return await asyncio.to_thread(_scan)
 
 
 def _parse_range_header(range_header: str, file_size: int) -> tuple[int, int]:
@@ -4889,25 +4393,75 @@ async def get_recording_file(filename: str, request: Request, download: int = 0)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type="video/webm")
 
 
-async def _safe_send(ws: WebSocket, text: str):
+# --- Non-blocking WebSocket Queue Fan-Out ---
+
+async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
-        await asyncio.wait_for(ws.send_text(text), timeout=3.0)
+        while True:
+            text = await queue.get()
+            if text is None:
+                break
+            await asyncio.wait_for(ws.send_text(text), timeout=5.0)
     except Exception:
         pass
 
 
-async def broadcast_room(room_id: str, payload: dict, exclude_id: str | None = None):
+def enqueue_ws(conn: dict | None, text: str, critical: bool = True):
+    if not conn:
+        return
+    q: asyncio.Queue = conn["queue"]
+    if q.full():
+        if not critical:
+            return
+        try:
+            q.get_nowait()
+        except asyncio.QueueEmpty:
+            pass
+    try:
+        q.put_nowait(text)
+    except asyncio.QueueFull:
+        pass
+
+
+async def close_conn_gracefully(conn: dict | None, close_ws: bool = True):
+    if not conn:
+        return
+    q: asyncio.Queue = conn["queue"]
+    try:
+        while not q.empty():
+            q.get_nowait()
+    except Exception:
+        pass
+    try:
+        q.put_nowait(None)
+    except Exception:
+        pass
+    task: asyncio.Task = conn["sender_task"]
+    if not task.done():
+        task.cancel()
+    if close_ws:
+        try:
+            await conn["ws"].close()
+        except Exception:
+            pass
+
+
+def broadcast_room(room_id: str, payload: dict, exclude_id: str | None = None, critical: bool = True):
     peers = list(rooms.get(room_id, {}).items())
     if not peers:
         return
-    text = json.dumps(payload)
-    tasks = [_safe_send(info["ws"], text) for uid, info in peers if uid != exclude_id]
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+    text = json.dumps(payload, separators=(",", ":"))
+    for uid, conn in peers:
+        if uid != exclude_id:
+            enqueue_ws(conn, text, critical=critical)
 
 
-async def broadcast_waiting_count(room_id: str):
-    await broadcast_room(room_id, {"type": "waiting_count_update", "waiting_count": len(waiting_rooms.get(room_id, {}))})
+def broadcast_waiting_count(room_id: str):
+    broadcast_room(
+        room_id,
+        {"type": "waiting_count_update", "waiting_count": len(waiting_rooms.get(room_id, {}))},
+        critical=False,
+    )
 
 
 async def run_meeting_timer(room_id: str):
@@ -4926,26 +4480,26 @@ async def run_meeting_timer(room_id: str):
                 warned_1m = False
             if remaining <= 0:
                 end_msg = json.dumps({"type": "meeting_ended", "reason": "Meeting time limit reached. The meeting has ended."})
-                for uid, info in list(rooms.get(room_id, {}).items()):
-                    await _safe_send(info["ws"], end_msg)
+                for uid, conn in list(rooms.get(room_id, {}).items()):
                     try:
-                        await info["ws"].close()
+                        await asyncio.wait_for(conn["ws"].send_text(end_msg), timeout=1.5)
                     except Exception:
                         pass
-                for wid, winfo in list(waiting_rooms.get(room_id, {}).items()):
-                    await _safe_send(winfo["ws"], end_msg)
+                    await close_conn_gracefully(conn, close_ws=True)
+                for wid, wconn in list(waiting_rooms.get(room_id, {}).items()):
                     try:
-                        await winfo["ws"].close()
+                        await asyncio.wait_for(wconn["ws"].send_text(end_msg), timeout=1.5)
                     except Exception:
                         pass
+                    await close_conn_gracefully(wconn, close_ws=True)
                 cleanup_room_resources(room_id)
                 return
             if remaining <= 300 and not warned_5m and meta.get("duration_minutes", 0) > 5:
                 warned_5m = True
-                await broadcast_room(room_id, {"type": "meeting_time_warning", "minutes_left": 5})
+                broadcast_room(room_id, {"type": "meeting_time_warning", "minutes_left": 5})
             elif remaining <= 60 and not warned_1m:
                 warned_1m = True
-                await broadcast_room(room_id, {"type": "meeting_time_warning", "minutes_left": 1})
+                broadcast_room(room_id, {"type": "meeting_time_warning", "minutes_left": 1})
             await asyncio.sleep(1)
     except asyncio.CancelledError:
         pass
@@ -4954,27 +4508,44 @@ async def run_meeting_timer(room_id: str):
 def build_policy_payload(room_id: str) -> dict:
     meta = room_meta[room_id]
     return {
-        "type": "room_policy", "host_id": meta["host_id"], "require_screen_approval": meta["require_screen_approval"],
-        "require_join_approval": meta["require_join_approval"], "room_locked": meta["room_locked"],
-        "active_sharer": meta["active_sharer"], "active_sharer_name": meta["active_sharer_name"],
-        "is_recording": meta["is_recording"], "recording_by": meta["recording_by"],
-        "waiting_count": len(waiting_rooms.get(room_id, {})), "whiteboard_open": meta["whiteboard_open"],
-        "whiteboard_locked": meta["whiteboard_locked"], "duration_minutes": meta.get("duration_minutes", 0),
+        "type": "room_policy",
+        "host_id": meta["host_id"],
+        "require_screen_approval": meta["require_screen_approval"],
+        "require_join_approval": meta["require_join_approval"],
+        "room_locked": meta["room_locked"],
+        "active_sharer": meta["active_sharer"],
+        "active_sharer_name": meta["active_sharer_name"],
+        "is_recording": meta["is_recording"],
+        "recording_by": meta["recording_by"],
+        "waiting_count": len(waiting_rooms.get(room_id, {})),
+        "whiteboard_open": meta["whiteboard_open"],
+        "whiteboard_locked": meta["whiteboard_locked"],
+        "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
     }
 
 
-async def admit_user_to_room(room_id: str, uid: str, ws: WebSocket, name: str, avatar: str, is_host: bool):
+async def admit_user_to_room(
+    room_id: str,
+    uid: str,
+    conn: dict,
+    is_host: bool,
+    broadcast_join: bool = True,
+) -> dict | None:
     meta = room_meta[room_id]
-    existing_users = [{"id": eid, "name": info["name"], "avatar": info["avatar"]} for eid, info in rooms[room_id].items() if eid != uid]
+    name = conn["name"]
+    avatar_v = conn["avatar_v"]
+    existing_users = [
+        {"id": eid, "name": info["name"], "avatar_v": info["avatar_v"]}
+        for eid, info in rooms[room_id].items()
+        if eid != uid
+    ]
     already_in_room = uid in rooms[room_id]
-    if already_in_room and rooms[room_id][uid]["ws"] is not ws:
-        try:
-            await rooms[room_id][uid]["ws"].close()
-        except Exception:
-            pass
-    rooms[room_id][uid] = {"ws": ws, "name": name, "avatar": avatar}
+    if already_in_room and rooms[room_id][uid]["ws"] is not conn["ws"]:
+        await close_conn_gracefully(rooms[room_id][uid], close_ws=True)
+
+    rooms[room_id][uid] = conn
     rejoin_token = secrets.token_urlsafe(16)
     upload_token = secrets.token_urlsafe(16)
     meta["rejoin_tokens"][uid] = rejoin_token
@@ -4982,32 +4553,85 @@ async def admit_user_to_room(room_id: str, uid: str, ws: WebSocket, name: str, a
     lk_token = mint_livekit_token(room_id, uid, name, is_host)
 
     payload = {
-        "type": "all_users", "users": existing_users, "is_host": is_host, "host_id": meta["host_id"],
-        "require_screen_approval": meta["require_screen_approval"], "require_join_approval": meta["require_join_approval"],
-        "room_locked": meta["room_locked"], "auto_record": meta["auto_record"],
-        "is_recording": meta["is_recording"], "recording_by": meta["recording_by"],
-        "active_sharer": meta["active_sharer"], "active_sharer_name": meta["active_sharer_name"],
-        "waiting_count": len(waiting_rooms.get(room_id, {})), "whiteboard_open": meta["whiteboard_open"],
-        "whiteboard_locked": meta["whiteboard_locked"], "whiteboard_strokes": meta["whiteboard_strokes"],
+        "type": "all_users",
+        "users": existing_users,
+        "is_host": is_host,
+        "host_id": meta["host_id"],
+        "require_screen_approval": meta["require_screen_approval"],
+        "require_join_approval": meta["require_join_approval"],
+        "room_locked": meta["room_locked"],
+        "auto_record": meta["auto_record"],
+        "is_recording": meta["is_recording"],
+        "recording_by": meta["recording_by"],
+        "active_sharer": meta["active_sharer"],
+        "active_sharer_name": meta["active_sharer_name"],
+        "waiting_count": len(waiting_rooms.get(room_id, {})),
+        "whiteboard_open": meta["whiteboard_open"],
+        "whiteboard_locked": meta["whiteboard_locked"],
+        "whiteboard_strokes": meta["whiteboard_strokes"],
         "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
-        "rejoin_token": rejoin_token, "upload_token": upload_token,
-        "livekit_url": resolve_livekit_url_for_ws(ws), "livekit_token": lk_token, "max_users": MAX_USERS_PER_ROOM,
+        "rejoin_token": rejoin_token,
+        "upload_token": upload_token,
+        "livekit_url": resolve_livekit_url_for_ws(conn["ws"]),
+        "livekit_token": lk_token,
+        "max_users": MAX_USERS_PER_ROOM,
     }
     if is_host and meta.get("host_secret"):
         payload["host_secret"] = meta["host_secret"]
-    await ws.send_text(json.dumps(payload))
+    enqueue_ws(conn, json.dumps(payload, separators=(",", ":")), critical=True)
 
-    if not already_in_room:
-        await broadcast_room(room_id, {"type": "user_joined", "user": {"id": uid, "name": name, "avatar": avatar}}, exclude_id=uid)
+    user_summary = {"id": uid, "name": name, "avatar_v": avatar_v}
+    if broadcast_join and not already_in_room:
+        broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid)
 
     if is_host:
-        await broadcast_room(room_id, build_policy_payload(room_id), exclude_id=uid)
+        broadcast_room(room_id, build_policy_payload(room_id), exclude_id=uid)
         if waiting_rooms.get(room_id):
-            await ws.send_text(json.dumps({"type": "waiting_list", "users": [{"id": wid, "name": wi["name"], "avatar": wi["avatar"]} for wid, wi in waiting_rooms[room_id].items()]}))
+            enqueue_ws(
+                conn,
+                json.dumps({
+                    "type": "waiting_list",
+                    "users": [
+                        {"id": wid, "name": wi["name"], "avatar_v": wi["avatar_v"]}
+                        for wid, wi in waiting_rooms[room_id].items()
+                    ],
+                }, separators=(",", ":")),
+                critical=True,
+            )
         for req_id, req_name in list(meta.get("pending_screen_requests", {}).items()):
-            await ws.send_text(json.dumps({"type": "screen_share_request", "sender": req_id, "sender_name": req_name}))
+            enqueue_ws(
+                conn,
+                json.dumps({"type": "screen_share_request", "sender": req_id, "sender_name": req_name}, separators=(",", ":")),
+                critical=True,
+            )
+    return user_summary if not already_in_room else None
+
+
+async def admit_all_waiting_users(room_id: str):
+    if not waiting_rooms.get(room_id):
+        return
+    admitted_summaries = []
+    admitted_ids = set()
+    for wid, w_conn in list(waiting_rooms[room_id].items()):
+        waiting_rooms[room_id].pop(wid, None)
+        if len(rooms[room_id]) < MAX_USERS_PER_ROOM:
+            summary = await admit_user_to_room(room_id, wid, w_conn, False, broadcast_join=False)
+            if summary:
+                admitted_summaries.append(summary)
+                admitted_ids.add(wid)
+        else:
+            enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}), critical=True)
+            await asyncio.sleep(0.02)
+            await close_conn_gracefully(w_conn, close_ws=True)
+
+    if admitted_summaries:
+        batch_text = json.dumps({"type": "users_joined_batch", "users": admitted_summaries}, separators=(",", ":"))
+        for uid, peer_conn in list(rooms.get(room_id, {}).items()):
+            if uid not in admitted_ids:
+                enqueue_ws(peer_conn, batch_text, critical=True)
+    broadcast_waiting_count(room_id)
 
 
 @app.websocket("/ws/{room_id}/{client_id}")
@@ -5016,7 +4640,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
         await websocket.close(code=1008)
         return
     await websocket.accept()
-    meeting_row = get_meeting_row(room_id)
+    meeting_row = await get_meeting_row(room_id)
+
     if room_id not in rooms:
         duration_mins = int(meeting_row["duration_minutes"] or 0) if meeting_row else 0
         ends_at = (datetime.now(timezone.utc) + timedelta(minutes=duration_mins)) if duration_mins > 0 else None
@@ -5034,18 +4659,27 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "timer_task": asyncio.create_task(run_meeting_timer(room_id)) if ends_at else None,
             "rejoin_tokens": {},
             "upload_tokens": {},
+            "avatars": {},
             "chat_files": {},
             "chat_bytes": 0,
-            "active_sharer": None, "active_sharer_name": None,
-            "approved_sharers": set(), "pending_screen_requests": {},
-            "is_recording": False, "recording_by": None,
-            "whiteboard_open": False, "whiteboard_locked": False, "whiteboard_strokes": [],
+            "active_sharer": None,
+            "active_sharer_name": None,
+            "approved_sharers": set(),
+            "pending_screen_requests": {},
+            "is_recording": False,
+            "recording_by": None,
+            "whiteboard_open": False,
+            "whiteboard_locked": False,
+            "whiteboard_strokes": [],
             "is_ad_hoc": meeting_row is None,
         }
 
     meta = room_meta[room_id]
     user_name = (name or "Guest").strip()[:60] or "Guest"
-    user_avatar = ""
+    out_queue: asyncio.Queue = asyncio.Queue(maxsize=WS_OUTBOUND_QUEUE_MAX)
+    sender_task = asyncio.create_task(_ws_sender_loop(websocket, out_queue))
+    conn = {"ws": websocket, "name": user_name, "avatar_v": "", "queue": out_queue, "sender_task": sender_task}
+
     is_host = False
     joined_or_waiting = False
     ws_msg_times: list[float] = []
@@ -5057,7 +4691,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 continue
             now_mono = time.monotonic()
             ws_msg_times = [t for t in ws_msg_times if now_mono - t < 2.0]
-            if len(ws_msg_times) >= 90:
+            if len(ws_msg_times) >= 120:
                 await websocket.close(code=1008)
                 break
             ws_msg_times.append(now_mono)
@@ -5072,20 +4706,21 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             target = message.get("target")
 
             if msg_type == "ping":
-                await websocket.send_text('{"type":"pong"}')
+                enqueue_ws(conn, '{"type":"pong"}', critical=False)
                 continue
 
             if msg_type == "join_room" and not joined_or_waiting:
                 joined_or_waiting = True
                 user_name = (str(message.get("name") or name or "Guest")).strip()[:60] or "Guest"
-                user_avatar = sanitize_avatar(message.get("avatar"))
+                conn["name"] = user_name
+                conn["avatar_v"] = decode_and_store_avatar(room_id, client_id, message.get("avatar"))
 
                 if client_id not in rooms[room_id] and len(rooms[room_id]) >= MAX_USERS_PER_ROOM:
                     await websocket.send_text(json.dumps({"type": "room_full", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM} participants)."}))
                     await websocket.close()
                     return
 
-                latest_row = get_meeting_row(room_id)
+                latest_row = await get_meeting_row(room_id)
                 expected_secret = (latest_row.get("host_key") if latest_row else None) or meta.get("host_secret")
                 if expected_secret:
                     is_host = bool(host_key and secrets.compare_digest(host_key, expected_secret))
@@ -5110,63 +4745,68 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     return
 
                 if is_host or not meta["require_join_approval"] or valid_rejoin:
-                    await admit_user_to_room(room_id, client_id, websocket, user_name, user_avatar, is_host)
+                    await admit_user_to_room(room_id, client_id, conn, is_host)
                 else:
                     if len(waiting_rooms[room_id]) >= MAX_WAITING_PER_ROOM:
                         await websocket.send_text(json.dumps({"type": "join_denied", "reason": "Waiting room is currently full."}))
                         await websocket.close()
                         return
-                    waiting_rooms[room_id][client_id] = {"ws": websocket, "name": user_name, "avatar": user_avatar}
-                    await websocket.send_text(json.dumps({"type": "waiting_room", "title": latest_row["title"] if latest_row else f"Room {room_id}", "host_present": bool(meta["host_id"] and meta["host_id"] in rooms[room_id])}))
+                    waiting_rooms[room_id][client_id] = conn
+                    enqueue_ws(
+                        conn,
+                        json.dumps({
+                            "type": "waiting_room",
+                            "title": latest_row["title"] if latest_row else f"Room {room_id}",
+                            "host_present": bool(meta["host_id"] and meta["host_id"] in rooms[room_id]),
+                        }, separators=(",", ":")),
+                        critical=True,
+                    )
                     host_id = meta["host_id"]
                     if host_id and host_id in rooms[room_id]:
-                        await _safe_send(rooms[room_id][host_id]["ws"], json.dumps({"type": "waiting_user_joined", "user": {"id": client_id, "name": user_name, "avatar": user_avatar}}))
-                    await broadcast_waiting_count(room_id)
+                        enqueue_ws(
+                            rooms[room_id][host_id],
+                            json.dumps({
+                                "type": "waiting_user_joined",
+                                "user": {"id": client_id, "name": user_name, "avatar_v": conn["avatar_v"]},
+                            }, separators=(",", ":")),
+                            critical=True,
+                        )
+                    broadcast_waiting_count(room_id)
 
             elif msg_type == "join_decision":
                 if client_id == meta["host_id"] and target in waiting_rooms.get(room_id, {}):
                     approved = bool(message.get("approved"))
-                    w_info = waiting_rooms[room_id].pop(target)
+                    w_conn = waiting_rooms[room_id].pop(target)
                     if approved:
                         if len(rooms[room_id]) >= MAX_USERS_PER_ROOM:
-                            await _safe_send(w_info["ws"], json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}))
-                            await w_info["ws"].close()
+                            enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}), critical=True)
+                            await asyncio.sleep(0.05)
+                            await close_conn_gracefully(w_conn, close_ws=True)
                         else:
-                            await admit_user_to_room(room_id, target, w_info["ws"], w_info["name"], w_info["avatar"], False)
+                            await admit_user_to_room(room_id, target, w_conn, False)
                     else:
-                        await _safe_send(w_info["ws"], json.dumps({"type": "join_denied", "reason": "The meeting owner declined your request to join."}))
-                        await w_info["ws"].close()
-                    await broadcast_waiting_count(room_id)
+                        enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": "The meeting owner declined your request to join."}), critical=True)
+                        await asyncio.sleep(0.05)
+                        await close_conn_gracefully(w_conn, close_ws=True)
+                    broadcast_waiting_count(room_id)
 
             elif msg_type == "admit_all":
-                if client_id == meta["host_id"] and waiting_rooms.get(room_id):
-                    for wid, w_info in list(waiting_rooms[room_id].items()):
-                        waiting_rooms[room_id].pop(wid, None)
-                        if len(rooms[room_id]) < MAX_USERS_PER_ROOM:
-                            await admit_user_to_room(room_id, wid, w_info["ws"], w_info["name"], w_info["avatar"], False)
-                        else:
-                            await _safe_send(w_info["ws"], json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}))
-                            await w_info["ws"].close()
-                    await broadcast_waiting_count(room_id)
+                if client_id == meta["host_id"]:
+                    await admit_all_waiting_users(room_id)
 
             elif msg_type == "set_room_locked":
                 if client_id == meta["host_id"]:
                     meta["room_locked"] = bool(message.get("locked", False))
-                    await broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_room(room_id, build_policy_payload(room_id))
 
             elif msg_type == "set_join_policy":
                 if client_id == meta["host_id"]:
                     new_val = bool(message.get("require_approval", False))
                     meta["require_join_approval"] = new_val
-                    upsert_meeting_policy(room_id, meta)
+                    await upsert_meeting_policy(room_id, meta)
                     if not new_val and waiting_rooms.get(room_id):
-                        for wid, w_info in list(waiting_rooms[room_id].items()):
-                            waiting_rooms[room_id].pop(wid, None)
-                            if len(rooms[room_id]) < MAX_USERS_PER_ROOM:
-                                await admit_user_to_room(room_id, wid, w_info["ws"], w_info["name"], w_info["avatar"], False)
-                            else:
-                                await _safe_send(w_info["ws"], json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}))
-                    await broadcast_room(room_id, build_policy_payload(room_id))
+                        await admit_all_waiting_users(room_id)
+                    broadcast_room(room_id, build_policy_payload(room_id))
 
             elif msg_type == "extend_meeting":
                 if client_id == meta["host_id"] and meta.get("ends_at"):
@@ -5175,25 +4815,25 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     except (TypeError, ValueError):
                         add_mins = 15
                     meta["ends_at"] = meta["ends_at"] + timedelta(minutes=add_mins)
-                    await broadcast_room(room_id, build_policy_payload(room_id))
-                    await broadcast_room(room_id, {"type": "meeting_extended", "minutes": add_mins, "by": user_name})
+                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_room(room_id, {"type": "meeting_extended", "minutes": add_mins, "by": user_name})
 
             elif client_id not in rooms.get(room_id, {}):
                 continue
 
             elif msg_type == "wb_toggle":
                 meta["whiteboard_open"] = bool(message.get("open", False))
-                await broadcast_room(room_id, {"type": "wb_toggle", "open": meta["whiteboard_open"], "by": user_name}, exclude_id=client_id)
+                broadcast_room(room_id, {"type": "wb_toggle", "open": meta["whiteboard_open"], "by": user_name}, exclude_id=client_id)
 
             elif msg_type == "wb_lock":
                 if client_id == meta["host_id"]:
                     meta["whiteboard_locked"] = bool(message.get("locked", False))
-                    await broadcast_room(room_id, {"type": "wb_lock", "locked": meta["whiteboard_locked"]})
+                    broadcast_room(room_id, {"type": "wb_lock", "locked": meta["whiteboard_locked"]})
 
             elif msg_type == "wb_live":
                 if not meta["whiteboard_locked"] or client_id == meta["host_id"]:
                     message["sender"] = client_id
-                    await broadcast_room(room_id, message, exclude_id=client_id)
+                    broadcast_room(room_id, message, exclude_id=client_id, critical=False)
 
             elif msg_type == "wb_commit":
                 if not meta["whiteboard_locked"] or client_id == meta["host_id"]:
@@ -5203,20 +4843,23 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         meta["whiteboard_strokes"].append(stroke)
                         if len(meta["whiteboard_strokes"]) > MAX_WB_STROKES:
                             meta["whiteboard_strokes"] = meta["whiteboard_strokes"][-MAX_WB_STROKES:]
-                        await broadcast_room(room_id, {"type": "wb_commit", "stroke": stroke}, exclude_id=client_id)
+                        broadcast_room(room_id, {"type": "wb_commit", "stroke": stroke}, exclude_id=client_id)
 
             elif msg_type == "wb_undo":
                 stroke_id = message.get("stroke_id")
                 if stroke_id:
                     before = len(meta["whiteboard_strokes"])
-                    meta["whiteboard_strokes"] = [s for s in meta["whiteboard_strokes"] if not (s.get("id") == stroke_id and (s.get("sender") == client_id or client_id == meta["host_id"]))]
+                    meta["whiteboard_strokes"] = [
+                        s for s in meta["whiteboard_strokes"]
+                        if not (s.get("id") == stroke_id and (s.get("sender") == client_id or client_id == meta["host_id"]))
+                    ]
                     if len(meta["whiteboard_strokes"]) != before:
-                        await broadcast_room(room_id, {"type": "wb_undo", "stroke_id": stroke_id}, exclude_id=client_id)
+                        broadcast_room(room_id, {"type": "wb_undo", "stroke_id": stroke_id}, exclude_id=client_id)
 
             elif msg_type == "wb_clear":
                 if not meta["whiteboard_locked"] or client_id == meta["host_id"]:
                     meta["whiteboard_strokes"].clear()
-                    await broadcast_room(room_id, {"type": "wb_clear", "by": user_name}, exclude_id=client_id)
+                    broadcast_room(room_id, {"type": "wb_clear", "by": user_name}, exclude_id=client_id)
 
             elif msg_type == "chat_public":
                 clean_msg = {
@@ -5228,17 +4871,27 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     "attachments": sanitize_attachments(room_id, message.get("attachments")),
                 }
                 if clean_msg["text"] or clean_msg["attachments"]:
-                    await broadcast_room(room_id, clean_msg, exclude_id=client_id)
+                    broadcast_room(room_id, clean_msg, exclude_id=client_id)
 
             elif msg_type == "reaction":
                 emoji = str(message.get("emoji") or "")[:16]
                 if emoji:
-                    await broadcast_room(room_id, {"type": "reaction", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "emoji": emoji}, exclude_id=client_id)
+                    broadcast_room(
+                        room_id,
+                        {"type": "reaction", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "emoji": emoji},
+                        exclude_id=client_id,
+                        critical=False,
+                    )
 
             elif msg_type == "caption":
                 cap_text = str(message.get("text") or "")[:500]
                 if cap_text:
-                    await broadcast_room(room_id, {"type": "caption", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "text": cap_text, "is_final": bool(message.get("is_final"))}, exclude_id=client_id)
+                    broadcast_room(
+                        room_id,
+                        {"type": "caption", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "text": cap_text, "is_final": bool(message.get("is_final"))},
+                        exclude_id=client_id,
+                        critical=False,
+                    )
 
             elif msg_type == "chat_private":
                 if target and target in rooms.get(room_id, {}):
@@ -5252,19 +4905,19 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         "attachments": sanitize_attachments(room_id, message.get("attachments")),
                     }
                     if clean_dm["text"] or clean_dm["attachments"]:
-                        await _safe_send(rooms[room_id][target]["ws"], json.dumps(clean_dm))
+                        enqueue_ws(rooms[room_id][target], json.dumps(clean_dm, separators=(",", ":")), critical=True)
 
             elif msg_type == "recording_started":
                 if client_id == meta["host_id"]:
                     meta["is_recording"] = True
                     meta["recording_by"] = user_name
-                    await broadcast_room(room_id, {"type": "recording_status", "is_recording": True, "by": user_name})
+                    broadcast_room(room_id, {"type": "recording_status", "is_recording": True, "by": user_name})
 
             elif msg_type == "recording_stopped":
                 if client_id == meta["host_id"]:
                     meta["is_recording"] = False
                     meta["recording_by"] = None
-                    await broadcast_room(room_id, {"type": "recording_status", "is_recording": False, "by": user_name})
+                    broadcast_room(room_id, {"type": "recording_status", "is_recording": False, "by": user_name})
 
             elif msg_type == "set_screen_policy":
                 if client_id == meta["host_id"]:
@@ -5273,23 +4926,27 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     if not new_val:
                         meta["approved_sharers"].clear()
                         meta["pending_screen_requests"].clear()
-                    upsert_meeting_policy(room_id, meta)
-                    await broadcast_room(room_id, build_policy_payload(room_id))
+                    await upsert_meeting_policy(room_id, meta)
+                    broadcast_room(room_id, build_policy_payload(room_id))
 
             elif msg_type == "screen_share_request":
                 if meta["active_sharer"] and meta["active_sharer"] != client_id:
-                    await websocket.send_text(json.dumps({"type": "screen_share_denied", "reason": f"{meta['active_sharer_name']} is already sharing their screen."}))
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_denied", "reason": f"{meta['active_sharer_name']} is already sharing their screen."}), critical=True)
                 elif not meta["require_screen_approval"] or client_id == meta["host_id"]:
                     meta["approved_sharers"].add(client_id)
-                    await websocket.send_text(json.dumps({"type": "screen_share_approved"}))
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_approved"}), critical=True)
                 else:
                     meta["pending_screen_requests"][client_id] = user_name
                     host_id = meta["host_id"]
                     if host_id and host_id in rooms.get(room_id, {}):
-                        await _safe_send(rooms[room_id][host_id]["ws"], json.dumps({"type": "screen_share_request", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name}))
+                        enqueue_ws(
+                            rooms[room_id][host_id],
+                            json.dumps({"type": "screen_share_request", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name}),
+                            critical=True,
+                        )
                     elif not host_id:
                         meta["pending_screen_requests"].pop(client_id, None)
-                        await websocket.send_text(json.dumps({"type": "screen_share_denied", "reason": "The meeting host is not in the room yet."}))
+                        enqueue_ws(conn, json.dumps({"type": "screen_share_denied", "reason": "The meeting host is not in the room yet."}), critical=True)
 
             elif msg_type == "screen_share_decision":
                 if client_id == meta["host_id"] and target in rooms.get(room_id, {}):
@@ -5297,31 +4954,32 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     approved = bool(message.get("approved"))
                     if approved:
                         if meta["active_sharer"] and meta["active_sharer"] != target:
-                            await _safe_send(rooms[room_id][target]["ws"], json.dumps({"type": "screen_share_denied", "reason": f"{meta['active_sharer_name']} is currently sharing."}))
+                            enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_denied", "reason": f"{meta['active_sharer_name']} is currently sharing."}), critical=True)
                         else:
                             meta["approved_sharers"].add(target)
-                            await _safe_send(rooms[room_id][target]["ws"], json.dumps({"type": "screen_share_approved"}))
+                            enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_approved"}), critical=True)
                     else:
                         meta["approved_sharers"].discard(target)
-                        await _safe_send(rooms[room_id][target]["ws"], json.dumps({"type": "screen_share_denied", "reason": "The meeting host declined your screen share request."}))
+                        enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_denied", "reason": "The meeting host declined your screen share request."}), critical=True)
 
             elif msg_type == "screen_share_started":
                 if meta["active_sharer"] and meta["active_sharer"] != client_id:
-                    await websocket.send_text(json.dumps({"type": "screen_share_revoked", "reason": f"{meta['active_sharer_name']} is already sharing their screen."}))
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": f"{meta['active_sharer_name']} is already sharing their screen."}), critical=True)
                 elif meta["require_screen_approval"] and client_id != meta["host_id"] and client_id not in meta["approved_sharers"]:
-                    await websocket.send_text(json.dumps({"type": "screen_share_revoked", "reason": "Host approval is required to share your screen."}))
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": "Host approval is required to share your screen."}), critical=True)
                 else:
                     meta["approved_sharers"].discard(client_id)
                     meta["pending_screen_requests"].pop(client_id, None)
                     meta["active_sharer"] = client_id
                     meta["active_sharer_name"] = user_name
-                    await broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_room(room_id, build_policy_payload(room_id))
 
             elif msg_type == "screen_share_stopped":
                 if meta["active_sharer"] == client_id:
                     meta["active_sharer"] = None
                     meta["active_sharer_name"] = None
-                    await broadcast_room(room_id, build_policy_payload(room_id))
+                    await asyncio.sleep(0)
+                    broadcast_room(room_id, build_policy_payload(room_id))
 
             elif msg_type == "host_stop_share":
                 if client_id == meta["host_id"] and meta["active_sharer"]:
@@ -5329,36 +4987,35 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     meta["active_sharer"] = None
                     meta["active_sharer_name"] = None
                     if sharer_id in rooms.get(room_id, {}):
-                        await _safe_send(rooms[room_id][sharer_id]["ws"], json.dumps({"type": "screen_share_revoked", "reason": "The meeting host stopped your screen share."}))
-                    await broadcast_room(room_id, build_policy_payload(room_id))
+                        enqueue_ws(rooms[room_id][sharer_id], json.dumps({"type": "screen_share_revoked", "reason": "The meeting host stopped your screen share."}), critical=True)
+                    broadcast_room(room_id, build_policy_payload(room_id))
 
             elif msg_type == "host_mute_member":
                 if client_id == meta["host_id"] and target and target != client_id and target in rooms.get(room_id, {}):
-                    await _safe_send(rooms[room_id][target]["ws"], json.dumps({"type": "muted_by_host", "by": user_name}))
+                    enqueue_ws(rooms[room_id][target], json.dumps({"type": "muted_by_host", "by": user_name}), critical=True)
 
             elif msg_type == "host_mute_all":
                 if client_id == meta["host_id"]:
-                    mute_msg = json.dumps({"type": "muted_by_host", "by": user_name})
-                    tasks = [
-                        _safe_send(info["ws"], mute_msg)
-                        for uid, info in list(rooms.get(room_id, {}).items())
-                        if uid != client_id
-                    ]
-                    if tasks:
-                        await asyncio.gather(*tasks, return_exceptions=True)
+                    broadcast_room(room_id, {"type": "muted_by_host", "by": user_name}, exclude_id=client_id)
 
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        await close_conn_gracefully(conn, close_ws=False)
+
         if room_id in waiting_rooms and client_id in waiting_rooms[room_id] and waiting_rooms[room_id][client_id]["ws"] is websocket:
             del waiting_rooms[room_id][client_id]
-            host_id = meta["host_id"]
+            meta.get("avatars", {}).pop(client_id, None)
+            host_id = meta.get("host_id")
             if host_id and host_id in rooms.get(room_id, {}):
-                await _safe_send(rooms[room_id][host_id]["ws"], json.dumps({"type": "waiting_user_left", "sender": client_id}))
-            await broadcast_waiting_count(room_id)
+                enqueue_ws(rooms[room_id][host_id], json.dumps({"type": "waiting_user_left", "sender": client_id}), critical=True)
+            broadcast_waiting_count(room_id)
 
         if room_id in rooms and client_id in rooms[room_id] and rooms[room_id][client_id]["ws"] is websocket:
             del rooms[room_id][client_id]
             meta["rejoin_tokens"].pop(client_id, None)
             meta["upload_tokens"].pop(client_id, None)
+            meta.get("avatars", {}).pop(client_id, None)
             meta["approved_sharers"].discard(client_id)
             meta["pending_screen_requests"].pop(client_id, None)
 
@@ -5376,11 +5033,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 meta["host_id"] = None
                 policy_changed = True
 
-            await broadcast_room(room_id, {"type": "user_left", "sender": client_id})
+            broadcast_room(room_id, {"type": "user_left", "sender": client_id})
             if recording_stopped and rooms[room_id]:
-                await broadcast_room(room_id, {"type": "recording_status", "is_recording": False})
+                broadcast_room(room_id, {"type": "recording_status", "is_recording": False})
             if policy_changed and rooms[room_id]:
-                await broadcast_room(room_id, build_policy_payload(room_id))
+                broadcast_room(room_id, build_policy_payload(room_id))
 
         if room_id in rooms and not rooms[room_id] and not waiting_rooms.get(room_id):
             cleanup_room_resources(room_id)
