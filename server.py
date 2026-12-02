@@ -199,7 +199,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .meeting-title { font-weight: 600; font-size: 1rem; word-break: break-word; }
     .meeting-sub { font-size: 0.82rem; color: var(--text-muted); word-break: break-word; }
     .link-box { background: var(--bg-input); border: 1px dashed #8ab4f8; padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.85rem; word-break: break-all; color: var(--link-color); }
-    #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #leave-confirm-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #leave-confirm-modal, #kick-confirm-modal, #kicked-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 1rem; }
     .voice-meter-wrap { width: 100%; height: 10px; background: var(--bg-input); border-radius: 999px; overflow: hidden; border: 1px solid var(--border-strong); }
     .voice-meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #1e8e3e, #8ab4f8, #f59e0b); transition: width 0.06s linear; }
     .player-box { background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 14px; padding: 1rem; width: min(95vw, 960px); display: flex; flex-direction: column; gap: 0.75rem; }
@@ -347,11 +347,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .placeholder.has-avatar-img .ph-text { position: absolute; bottom: 8px; right: 10px; background: rgba(0, 0, 0, 0.42); backdrop-filter: blur(4px); color: rgba(255, 255, 255, 0.86); padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 500; z-index: 2; }
     .label { position: absolute; bottom: 8px; left: 10px; background: rgba(0, 0, 0, 0.42); backdrop-filter: blur(4px); color: #fff; padding: 3px 9px; border-radius: 6px; font-size: 0.8rem; font-weight: 500; z-index: 2; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
     .tile-actions { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; gap: 4px; align-items: center; }
-    .pin-btn, .snap-btn, .tile-mute-btn { background: rgba(32, 33, 36, 0.72); color: #e8eaed; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; opacity: 0; transition: opacity 0.15s, background 0.15s; }
-    .video-tile:hover .pin-btn, .video-tile:hover .snap-btn, .video-tile:hover .tile-mute-btn, .pin-btn.pinned { opacity: 1; }
+    .pin-btn, .snap-btn, .tile-mute-btn, .tile-kick-btn { background: rgba(32, 33, 36, 0.72); color: #e8eaed; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; opacity: 0; transition: opacity 0.15s, background 0.15s; }
+    .video-tile:hover .pin-btn, .video-tile:hover .snap-btn, .video-tile:hover .tile-mute-btn, .video-tile:hover .tile-kick-btn, .pin-btn.pinned { opacity: 1; }
     .pin-btn.pinned { background: #1a73e8; color: #fff; }
     .snap-btn:hover { background: #1e8e3e; color: #fff; }
-    .tile-mute-btn:hover { background: #ea4335; color: #fff; }
+    .tile-mute-btn:hover, .tile-kick-btn:hover { background: #ea4335; color: #fff; }
     .tile-reaction { position: absolute; top: 10px; left: 10px; background: rgba(32, 33, 36, 0.86); color: #fff; border: 1px solid rgba(255, 255, 255, 0.14); padding: 4px 8px; border-radius: 999px; font-size: 1.25rem; z-index: 4; animation: popIn 0.2s ease-out; }
     #caption-bar { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); max-width: min(92%, 760px); background: rgba(32, 33, 36, 0.9); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff; padding: 0.5rem 0.9rem; border-radius: 10px; font-size: 0.95rem; line-height: 1.4; text-align: center; z-index: 20; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
     #caption-speaker { color: #8ab4f8; font-weight: 700; margin-right: 6px; }
@@ -428,6 +428,76 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .chat-icon-btn { padding: 0.48rem 0.55rem; font-size: 1rem; line-height: 1; flex-shrink: 0; border-radius: 999px; }
     .chat-input-row input[type="text"] { flex: 1; min-width: 0; padding: 0.5rem 0.8rem; font-size: 0.9rem; border-radius: 999px; }
 
+    /* Discord-Style Chat View */
+    .discord-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+    .discord-main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+    #chat-panel.discord-mode { width: clamp(430px, 38vw, 580px); background: #313338; border-color: #1e1f22; }
+    #chat-panel.discord-mode.discord-expanded { width: min(72vw, 920px); }
+    #chat-panel.discord-mode .discord-workspace { flex-direction: row; }
+    .discord-top-bar { height: 46px; padding: 0 0.75rem; background: #313338; border-bottom: 1px solid #1f2023; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-shrink: 0; }
+    .discord-top-left { display: flex; align-items: center; gap: 0.4rem; min-width: 0; overflow: hidden; }
+    .discord-hash { font-size: 1.15rem; font-weight: 700; color: #80848e; }
+    .discord-channel-title { font-weight: 700; font-size: 0.94rem; color: #f2f3f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .discord-channel-topic { font-size: 0.76rem; color: #949ba4; border-left: 1px solid #3f4147; padding-left: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .discord-sidebar { width: 178px; background: #2b2d31; border-right: 1px solid #1f2023; display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; }
+    .discord-server-hdr { padding: 0.65rem 0.75rem; font-weight: 700; font-size: 0.86rem; color: #f2f3f5; border-bottom: 1px solid #1f2023; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .discord-sidebar-scroll { flex: 1; overflow-y: auto; padding: 0.5rem 0.4rem; display: flex; flex-direction: column; gap: 2px; }
+    .discord-cat { font-size: 0.68rem; font-weight: 700; color: #949ba4; letter-spacing: 0.04em; padding: 0.3rem 0.4rem; display: flex; justify-content: space-between; align-items: center; }
+    .discord-channel-btn, .discord-dm-btn { width: 100%; justify-content: space-between; background: transparent; color: #949ba4; padding: 0.4rem 0.5rem; border-radius: 6px; font-size: 0.83rem; font-weight: 500; text-align: left; }
+    .discord-channel-btn:hover, .discord-dm-btn:hover { background: #35373c; color: #dbdee1; }
+    .discord-channel-btn.active-ch, .discord-dm-btn.active-ch { background: #404249; color: #ffffff; font-weight: 600; }
+    .discord-ch-sym { color: #80848e; font-weight: 700; margin-right: 3px; }
+    .discord-dm-search { padding: 0.3rem 0.45rem !important; font-size: 0.76rem !important; margin-bottom: 4px; background: #1e1f22 !important; border-color: #1e1f22 !important; color: #dbdee1 !important; border-radius: 5px !important; }
+    .discord-dm-list { display: flex; flex-direction: column; gap: 2px; }
+    .discord-dm-user { display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: 1; }
+    .discord-av-wrap { position: relative; flex-shrink: 0; }
+    .discord-online-dot { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: #23a55a; border: 2px solid #2b2d31; }
+    .discord-dm-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .discord-user-card { background: #232428; padding: 0.45rem 0.55rem; display: flex; align-items: center; gap: 0.5rem; border-top: 1px solid #1f2023; flex-shrink: 0; }
+    .discord-self-meta { min-width: 0; flex: 1; }
+    .discord-self-name { font-size: 0.8rem; font-weight: 700; color: #f2f3f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .discord-self-status { font-size: 0.68rem; color: #949ba4; }
+    #chat-panel.discord-mode .chat-messages { padding: 0.65rem 0; gap: 0; background: #313338; }
+    .discord-welcome { padding: 0.9rem 1rem 0.75rem; margin-bottom: 0.45rem; border-bottom: 1px solid #3f4147; }
+    .discord-welcome-ico { width: 52px; height: 52px; border-radius: 50%; background: #41434a; color: #fff; font-size: 1.75rem; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: 0.55rem; }
+    .discord-welcome h3 { margin: 0 0 0.25rem; font-size: 1.15rem; color: #f2f3f5; }
+    .discord-welcome p { margin: 0; font-size: 0.82rem; color: #949ba4; }
+    .discord-msg { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.45rem 0.95rem 0.25rem; margin-top: 0.4rem; position: relative; transition: background 0.1s; contain: layout style; content-visibility: auto; contain-intrinsic-size: 52px; }
+    .discord-msg:hover { background: rgba(255, 255, 255, 0.03); }
+    .discord-msg.compact-msg { margin-top: 0; padding-top: 0.12rem; padding-bottom: 0.12rem; }
+    .discord-msg-avatar { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; cursor: pointer; border: none; }
+    .discord-gutter-ts { width: 38px; flex-shrink: 0; font-size: 0.65rem; color: #949ba4; text-align: right; padding-top: 3px; opacity: 0; user-select: none; }
+    .discord-msg.compact-msg:hover .discord-gutter-ts { opacity: 1; }
+    .discord-msg-body { flex: 1; min-width: 0; }
+    .discord-msg-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 2px; }
+    .discord-author { font-weight: 600; font-size: 0.92rem; color: #f2f3f5; cursor: pointer; }
+    .discord-author:hover { text-decoration: underline; }
+    .discord-author.is-host { color: #f0b232; }
+    .discord-author.is-self { color: #8ab4f8; }
+    .discord-role-badge { background: #5865f2; color: #fff; font-size: 0.62rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .discord-ts { font-size: 0.7rem; color: #949ba4; }
+    .discord-msg-text { font-size: 0.9rem; line-height: 1.38; color: #dbdee1; word-break: break-word; white-space: pre-wrap; }
+    #chat-panel.discord-mode .chat-input-row { background: #313338; border-top: none; padding: 0.55rem 0.8rem 0.75rem; }
+    #chat-panel.discord-mode .chat-input-row input[type="text"] { background: #383a40; border-color: #383a40; color: #dbdee1; border-radius: 8px; padding: 0.62rem 0.85rem; }
+    #chat-panel.discord-mode #send-chat-btn { background: #5865f2; color: #fff; border-radius: 8px; }
+    #chat-panel.discord-mode .chat-icon-btn { background: #383a40; color: #b5bac1; border-radius: 8px; }
+    :root[data-theme="light"] #chat-panel.discord-mode { background: #ffffff; border-color: #e3e5e8; }
+    :root[data-theme="light"] .discord-top-bar { background: #ffffff; border-bottom-color: #e3e5e8; }
+    :root[data-theme="light"] .discord-channel-title, :root[data-theme="light"] .discord-welcome h3, :root[data-theme="light"] .discord-author, :root[data-theme="light"] .discord-server-hdr, :root[data-theme="light"] .discord-self-name { color: #060607; }
+    :root[data-theme="light"] .discord-sidebar { background: #f2f3f5; border-right-color: #e3e5e8; }
+    :root[data-theme="light"] .discord-server-hdr { border-bottom-color: #e3e5e8; }
+    :root[data-theme="light"] .discord-channel-btn:hover, :root[data-theme="light"] .discord-dm-btn:hover { background: #e3e5e8; color: #060607; }
+    :root[data-theme="light"] .discord-channel-btn.active-ch, :root[data-theme="light"] .discord-dm-btn.active-ch { background: #d4d7dc; color: #060607; }
+    :root[data-theme="light"] .discord-user-card { background: #ebedef; border-top-color: #e3e5e8; }
+    :root[data-theme="light"] .discord-online-dot { border-color: #f2f3f5; }
+    :root[data-theme="light"] .discord-dm-search { background: #e3e5e8 !important; border-color: #d4d7dc !important; color: #060607 !important; }
+    :root[data-theme="light"] #chat-panel.discord-mode .chat-messages, :root[data-theme="light"] #chat-panel.discord-mode .chat-input-row { background: #ffffff; }
+    :root[data-theme="light"] .discord-welcome { border-bottom-color: #e3e5e8; }
+    :root[data-theme="light"] .discord-welcome-ico { background: #e3e5e8; color: #313338; }
+    :root[data-theme="light"] .discord-msg:hover { background: rgba(6, 6, 7, 0.03); }
+    :root[data-theme="light"] .discord-msg-text { color: #2e3338; }
+    :root[data-theme="light"] #chat-panel.discord-mode .chat-input-row input[type="text"], :root[data-theme="light"] #chat-panel.discord-mode .chat-icon-btn { background: #ebedef; border-color: #ebedef; color: #2e3338; }
+
     @media (max-width: 900px) {
       .hide-sm { display: none !important; }
       .mobile-only { display: inline-flex !important; }
@@ -456,7 +526,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #video-grid.mode-sidebar { grid-template-columns: minmax(0, 1fr) 110px; gap: 6px; }
       #video-grid.mode-sidebar .video-tile { grid-column: 2; }
       #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-height: 44dvh; }
-      .pin-btn, .snap-btn, .tile-mute-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
+      .pin-btn, .snap-btn, .tile-mute-btn, .tile-kick-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
       .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
       .video-tile .avatar-circle.large.has-img,
       .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; }
@@ -472,6 +542,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #pagination-bar { bottom: 52px; left: 8px; }
       #caption-bar { bottom: 58px; font-size: 0.84rem; padding: 0.4rem 0.75rem; }
       .side-panel { position: absolute; inset: 0; width: 100%; max-width: 100%; margin: 0; height: 100%; border-radius: 0; z-index: 35; }
+      #chat-panel.discord-mode, #chat-panel.discord-mode.discord-expanded { width: 100%; max-width: 100%; }
+      #chat-panel.discord-mode .discord-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 25; width: 215px; box-shadow: 8px 0 24px rgba(0, 0, 0, 0.55); transform: translateX(-105%); transition: transform 0.18s ease; }
+      #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
     }
   </style>
 </head>
@@ -497,6 +570,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <h2>Start or Join a Meeting</h2>
           <div><label for="instant-join-mode">Room Joining Permission</label><select id="instant-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
           <div><label for="instant-duration">Meeting Duration</label><select id="instant-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
+          <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="instant-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="instant-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <button id="instant-btn" class="active">New Instant Meeting</button>
@@ -509,6 +583,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="sched-time">Date & Time</label><input id="sched-time" type="datetime-local" /></div>
           <div><label for="sched-duration">Meeting Duration</label><select id="sched-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
           <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
+          <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <button id="sched-btn">Create Scheduled Link</button>
@@ -542,6 +617,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="leave-confirm-no" class="secondary" type="button" style="flex:1;">Stay</button>
         <button id="leave-confirm-yes" class="danger" type="button" style="flex:1;">Yes, Leave</button>
       </div>
+    </div>
+  </div>
+
+  <div id="kick-confirm-modal" class="hidden">
+    <div class="join-modal" style="max-width:390px;">
+      <h2>Kick Member?</h2>
+      <p id="kick-confirm-msg">Are you sure you want to kick this member out of the meeting?</p>
+      <div class="row" style="width:100%; justify-content:center;">
+        <button id="kick-confirm-no" class="secondary" type="button" style="flex:1;">Cancel</button>
+        <button id="kick-confirm-yes" class="danger" type="button" style="flex:1;">Yes, Kick Out</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="kicked-modal" class="hidden">
+    <div class="join-modal" style="max-width:400px; border-color:#ea4335;">
+      <div style="font-size:2.4rem;">🚫</div>
+      <h2>Removed from Meeting</h2>
+      <p id="kicked-modal-msg">You have been kicked out of this meeting by the host.</p>
+      <button id="kicked-modal-ok" class="danger" type="button" style="width:100%;">OK</button>
     </div>
   </div>
 
@@ -684,7 +779,51 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
       </div>
       <aside id="participants-panel" class="side-panel hidden"><div class="panel-header"><span id="participants-panel-title">Participants (1)</span><button id="close-participants-btn" class="secondary" style="padding: 0.25rem 0.55rem;">✕</button></div><div style="padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border);"><input id="participant-search" type="text" placeholder="Search participants..." style="padding: 0.45rem 0.65rem;" /></div><div id="participants-list" class="panel-scroll"></div></aside>
-      <aside id="chat-panel" class="side-panel hidden"><div class="chat-tabs-bar"><div class="chat-tabs"><button id="tab-public" class="chat-tab active-tab">Public <span id="badge-public" class="badge hidden">0</span></button><button id="tab-private" class="chat-tab">Personal (DM) <span id="badge-private" class="badge hidden">0</span></button></div><button id="close-chat-btn" class="secondary" style="margin: 0 0.5rem; padding: 0.25rem 0.55rem;">✕</button></div><div id="dm-bar" class="dm-bar hidden"><label for="dm-target" style="margin-bottom: 0;">Send Private Message To:</label><input id="dm-search" type="text" placeholder="Filter person..." style="padding: 0.35rem 0.6rem; font-size: 0.84rem;" /><select id="dm-target"></select></div><div id="public-messages" class="chat-messages"></div><div id="private-messages" class="chat-messages hidden"></div><div id="chat-attach-preview" class="chat-attach-preview hidden"></div><div id="emoji-picker" class="emoji-picker hidden"></div><div class="chat-input-row"><input id="chat-file-input" type="file" multiple class="hidden" /><button id="chat-attach-btn" type="button" class="secondary chat-icon-btn" title="Attach PDF, image, or file">📎</button><button id="chat-emoji-btn" type="button" class="secondary chat-icon-btn" title="Insert emoji">😊</button><input id="chat-input" type="text" placeholder="Message everyone (or Ctrl+V image)..." /><button id="send-chat-btn">Send</button></div></aside>
+      <aside id="chat-panel" class="side-panel hidden">
+        <div id="discord-top-bar" class="discord-top-bar hidden">
+          <div class="discord-top-left">
+            <button id="discord-channels-toggle" class="secondary mobile-only" type="button" style="padding:0.22rem 0.5rem;font-size:0.82rem;" title="Toggle Channels">☰</button>
+            <span id="discord-channel-hash" class="discord-hash">#</span>
+            <span id="discord-channel-title" class="discord-channel-title">general</span>
+            <span id="discord-channel-topic" class="discord-channel-topic hide-sm">Meeting chat</span>
+          </div>
+          <div class="row" style="gap:4px;flex-wrap:nowrap;">
+            <button id="discord-expand-btn" class="secondary hide-sm" type="button" style="padding:0.22rem 0.5rem;font-size:0.8rem;" title="Expand / Shrink Chat">⤢</button>
+            <button id="discord-close-chat-btn" class="secondary" type="button" style="padding:0.22rem 0.55rem;">✕</button>
+          </div>
+        </div>
+        <div class="chat-tabs-bar"><div class="chat-tabs"><button id="tab-public" class="chat-tab active-tab">Public <span id="badge-public" class="badge hidden">0</span></button><button id="tab-private" class="chat-tab">Personal (DM) <span id="badge-private" class="badge hidden">0</span></button></div><button id="close-chat-btn" class="secondary" style="margin: 0 0.5rem; padding: 0.25rem 0.55rem;">✕</button></div>
+        <div class="discord-workspace">
+          <div id="discord-sidebar" class="discord-sidebar hidden">
+            <div class="discord-server-hdr" id="discord-server-name">Meeting</div>
+            <div class="discord-sidebar-scroll">
+              <div class="discord-cat">TEXT CHANNELS</div>
+              <button id="discord-ch-general" type="button" class="discord-channel-btn active-ch">
+                <span><span class="discord-ch-sym">#</span>general</span>
+                <span id="discord-badge-public" class="badge hidden">0</span>
+              </button>
+              <div class="discord-cat" style="margin-top:0.65rem;">DIRECT MESSAGES <span id="discord-badge-private" class="badge hidden">0</span></div>
+              <input id="discord-dm-search" type="text" placeholder="Find user..." class="discord-dm-search" />
+              <div id="discord-dm-list" class="discord-dm-list"></div>
+            </div>
+            <div class="discord-user-card">
+              <div id="discord-self-avatar" class="avatar-circle small">U</div>
+              <div class="discord-self-meta">
+                <div id="discord-self-name" class="discord-self-name">You</div>
+                <div id="discord-self-status" class="discord-self-status">Online</div>
+              </div>
+            </div>
+          </div>
+          <div class="discord-main-col">
+            <div id="dm-bar" class="dm-bar hidden"><label for="dm-target" style="margin-bottom: 0;">Send Private Message To:</label><input id="dm-search" type="text" placeholder="Filter person..." style="padding: 0.35rem 0.6rem; font-size: 0.84rem;" /><select id="dm-target"></select></div>
+            <div id="public-messages" class="chat-messages"></div>
+            <div id="private-messages" class="chat-messages hidden"></div>
+            <div id="chat-attach-preview" class="chat-attach-preview hidden"></div>
+            <div id="emoji-picker" class="emoji-picker hidden"></div>
+            <div class="chat-input-row"><input id="chat-file-input" type="file" multiple class="hidden" /><button id="chat-attach-btn" type="button" class="secondary chat-icon-btn" title="Attach PDF, image, or file">📎</button><button id="chat-emoji-btn" type="button" class="secondary chat-icon-btn" title="Insert emoji">😊</button><input id="chat-input" type="text" placeholder="Message everyone (or Ctrl+V image)..." /><button id="send-chat-btn">Send</button></div>
+          </div>
+        </div>
+      </aside>
     </div>
     <footer id="controls-dock">
       <div class="meet-bar-left">
@@ -736,6 +875,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-lock-room-btn" class="secondary hidden"></button>
         <button id="host-join-policy-btn" class="secondary hidden"></button>
         <button id="host-policy-btn" class="secondary hidden"></button>
+        <button id="host-chat-mode-btn" class="secondary hidden"></button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
@@ -778,6 +918,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const instantBtn = document.getElementById("instant-btn");
     const instantJoinMode = document.getElementById("instant-join-mode");
     const instantDuration = document.getElementById("instant-duration");
+    const instantChatMode = document.getElementById("instant-chat-mode");
     const instantApprovalChk = document.getElementById("instant-approval-chk");
     const instantRecordChk = document.getElementById("instant-record-chk");
     const directRoomCard = document.getElementById("direct-room-card");
@@ -790,6 +931,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const schedTime = document.getElementById("sched-time");
     const schedDuration = document.getElementById("sched-duration");
     const schedJoinMode = document.getElementById("sched-join-mode");
+    const schedChatMode = document.getElementById("sched-chat-mode");
     const schedApprovalChk = document.getElementById("sched-approval-chk");
     const schedRecordChk = document.getElementById("sched-record-chk");
     const schedBtn = document.getElementById("sched-btn");
@@ -816,6 +958,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const leaveConfirmMsg = document.getElementById("leave-confirm-msg");
     const leaveConfirmNo = document.getElementById("leave-confirm-no");
     const leaveConfirmYes = document.getElementById("leave-confirm-yes");
+    const kickConfirmModal = document.getElementById("kick-confirm-modal");
+    const kickConfirmMsg = document.getElementById("kick-confirm-msg");
+    const kickConfirmNo = document.getElementById("kick-confirm-no");
+    const kickConfirmYes = document.getElementById("kick-confirm-yes");
+    const kickedModal = document.getElementById("kicked-modal");
+    const kickedModalMsg = document.getElementById("kicked-modal-msg");
+    const kickedModalOk = document.getElementById("kicked-modal-ok");
     const camFxModal = document.getElementById("cam-fx-modal");
     const fxPreviewVideo = document.getElementById("fx-preview-video");
     const fxPreviewOff = document.getElementById("fx-preview-off");
@@ -853,6 +1002,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostLockRoomBtn = document.getElementById("host-lock-room-btn");
     const hostJoinPolicyBtn = document.getElementById("host-join-policy-btn");
     const hostPolicyBtn = document.getElementById("host-policy-btn");
+    const hostChatModeBtn = document.getElementById("host-chat-mode-btn");
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
     const camFxBtn = document.getElementById("cam-fx-btn");
     const voiceFxBtn = document.getElementById("voice-fx-btn");
@@ -933,7 +1083,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const participantSearch = document.getElementById("participant-search");
     const participantsList = document.getElementById("participants-list");
     const chatPanel = document.getElementById("chat-panel");
+    const chatTabsBar = chatPanel.querySelector(".chat-tabs-bar");
     const closeChatBtn = document.getElementById("close-chat-btn");
+    const discordTopBar = document.getElementById("discord-top-bar");
+    const discordChannelsToggle = document.getElementById("discord-channels-toggle");
+    const discordChannelHash = document.getElementById("discord-channel-hash");
+    const discordChannelTitle = document.getElementById("discord-channel-title");
+    const discordChannelTopic = document.getElementById("discord-channel-topic");
+    const discordExpandBtn = document.getElementById("discord-expand-btn");
+    const discordCloseChatBtn = document.getElementById("discord-close-chat-btn");
+    const discordSidebar = document.getElementById("discord-sidebar");
+    const discordServerName = document.getElementById("discord-server-name");
+    const discordChGeneral = document.getElementById("discord-ch-general");
+    const discordBadgePublic = document.getElementById("discord-badge-public");
+    const discordBadgePrivate = document.getElementById("discord-badge-private");
+    const discordDmSearch = document.getElementById("discord-dm-search");
+    const discordDmList = document.getElementById("discord-dm-list");
+    const discordSelfAvatar = document.getElementById("discord-self-avatar");
+    const discordSelfName = document.getElementById("discord-self-name");
+    const discordSelfStatus = document.getElementById("discord-self-status");
     const tabPublic = document.getElementById("tab-public");
     const tabPrivate = document.getElementById("tab-private");
     const badgePublic = document.getElementById("badge-public");
@@ -1012,6 +1180,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let whisperBuffers = [], whisperSampleCount = 0, whisperVoiceFrames = 0, whisperActiveSpeakerLabel = "Speaker";
 
     let activeChatTab = "public", unreadPublic = 0, unreadPrivate = 0, localAvatar = localStorage.getItem("vc_avatar") || "";
+    let chatViewMode = "standard", pendingKickTarget = null;
     let pendingChatFiles = [], isSendingChat = false;
 
     if (window.innerWidth <= 900) {
@@ -1803,7 +1972,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     videoGrid.addEventListener("animationend", (e) => { if (e.target === videoGrid) videoGrid.classList.remove("swipe-next", "swipe-prev"); });
     let touchStartX = 0, touchStartY = 0, touchStartTime = 0, trackingSwipe = false;
     videoGrid.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1 || e.target.closest(".pin-btn") || e.target.closest(".snap-btn") || e.target.closest(".tile-mute-btn")) { trackingSwipe = false; return; }
+      if (e.touches.length !== 1 || e.target.closest(".pin-btn") || e.target.closest(".snap-btn") || e.target.closest(".tile-mute-btn") || e.target.closest(".tile-kick-btn")) { trackingSwipe = false; return; }
       touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY; touchStartTime = Date.now(); trackingSwipe = true;
     }, { passive: true });
     videoGrid.addEventListener("touchend", (e) => {
@@ -1849,7 +2018,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         snapBtn.onclick = (e) => { e.stopPropagation(); takeTileScreenshot(id, cleanName); };
         const muteTileBtn = document.createElement("button"); muteTileBtn.type = "button"; muteTileBtn.className = "tile-mute-btn hidden"; muteTileBtn.textContent = "🔇"; muteTileBtn.title = `Mute ${cleanName}`;
         muteTileBtn.onclick = (e) => { e.stopPropagation(); hostMuteMember(id, cleanName); };
-        actions.appendChild(pinBtn); actions.appendChild(snapBtn); actions.appendChild(muteTileBtn);
+        const kickTileBtn = document.createElement("button"); kickTileBtn.type = "button"; kickTileBtn.className = "tile-kick-btn hidden"; kickTileBtn.textContent = "🚫"; kickTileBtn.title = `Kick ${cleanName} out`;
+        kickTileBtn.onclick = (e) => { e.stopPropagation(); requestKickMember(id, cleanName); };
+        actions.appendChild(pinBtn); actions.appendChild(snapBtn); actions.appendChild(muteTileBtn); actions.appendChild(kickTileBtn);
         const label = document.createElement("div"); label.className = "label"; label.textContent = labelText;
         tile.appendChild(video); tile.appendChild(placeholder); tile.appendChild(actions); tile.appendChild(label);
         videoGrid.appendChild(tile);
@@ -1985,12 +2156,32 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       sendSignal({ type: "host_mute_member", target: targetId });
       showNoticeBanner(`🔇 Muted ${targetName || "member"}.`, "", 2400);
     }
+    function requestKickMember(targetId, targetName) {
+      if (!isHost || currentHostId !== clientId || !targetId || targetId === clientId) return;
+      pendingKickTarget = { id: targetId, name: targetName || "this member" };
+      kickConfirmMsg.textContent = `Are you sure you want to kick ${pendingKickTarget.name} out of this meeting?`;
+      kickConfirmModal.classList.remove("hidden");
+    }
+    kickConfirmNo.onclick = () => { pendingKickTarget = null; kickConfirmModal.classList.add("hidden"); };
+    kickConfirmModal.onclick = (e) => { if (e.target === kickConfirmModal) kickConfirmNo.click(); };
+    kickConfirmYes.onclick = () => {
+      if (pendingKickTarget && isHost && currentHostId === clientId) {
+        sendSignal({ type: "host_kick_member", target: pendingKickTarget.id });
+        showNoticeBanner(`🚫 Kicked ${pendingKickTarget.name} out of the meeting.`, "denied", 3200);
+      }
+      pendingKickTarget = null;
+      kickConfirmModal.classList.add("hidden");
+    };
+    kickedModalOk.onclick = () => { kickedModal.classList.add("hidden"); };
+    kickedModal.onclick = (e) => { if (e.target === kickedModal) kickedModalOk.click(); };
     function updateTileHostMuteButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       for (const tile of videoGrid.children) {
-        const tid = tile.id.replace("tile-", ""), btn = tile.querySelector(".tile-mute-btn");
-        if (!btn) continue;
-        btn.classList.toggle("hidden", !(strictHost && tid !== "local" && getRemoteMediaStatus(tid).mic));
+        const tid = tile.id.replace("tile-", "");
+        const btn = tile.querySelector(".tile-mute-btn");
+        if (btn) btn.classList.toggle("hidden", !(strictHost && tid !== "local" && getRemoteMediaStatus(tid).mic));
+        const kbtn = tile.querySelector(".tile-kick-btn");
+        if (kbtn) kbtn.classList.toggle("hidden", !(strictHost && tid !== "local"));
       }
     }
     function updateParticipantCounters() {
@@ -2130,9 +2321,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             muteBtn.title = p.mic ? `Mute ${p.name}'s microphone` : `${p.name} is already muted`;
             muteBtn.onclick = () => hostMuteMember(p.id, p.name);
             right.appendChild(muteBtn);
+
+            const kickBtn = document.createElement("button");
+            kickBtn.className = "danger"; kickBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
+            kickBtn.textContent = "🚫 Kick"; kickBtn.title = `Kick ${p.name} out of this meeting`;
+            kickBtn.onclick = () => requestKickMember(p.id, p.name);
+            right.appendChild(kickBtn);
           }
           const dmBtn = document.createElement("button"); dmBtn.className = "secondary"; dmBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;"; dmBtn.textContent = "DM";
-          dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); switchChatTab("private"); dmSearch.value = p.name; refreshDmDropdown(); dmTarget.value = p.id; chatInput.focus(); };
+          dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); dmSearch.value = p.name; refreshDmDropdown(); dmTarget.value = p.id; switchChatTab("private"); chatInput.focus(); };
           right.appendChild(dmBtn);
         }
         row.appendChild(left); row.appendChild(right); frag.appendChild(row);
@@ -2153,7 +2350,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       updateUnreadBadges();
     };
     closeParticipantsBtn.onclick = () => { participantsPanel.classList.add("hidden"); };
-    closeChatBtn.onclick = () => { chatPanel.classList.add("hidden"); emojiPicker.classList.add("hidden"); updateUnreadBadges(); };
+    closeChatBtn.onclick = () => { chatPanel.classList.add("hidden"); chatPanel.classList.remove("channels-open"); emojiPicker.classList.add("hidden"); updateUnreadBadges(); };
+    discordCloseChatBtn.onclick = () => closeChatBtn.click();
+    discordExpandBtn.onclick = () => {
+      const expanded = chatPanel.classList.toggle("discord-expanded");
+      discordExpandBtn.textContent = expanded ? "⤡" : "⤢";
+    };
+    discordChannelsToggle.onclick = (e) => { e.stopPropagation(); chatPanel.classList.toggle("channels-open"); };
+    discordChGeneral.onclick = () => { switchChatTab("public"); chatPanel.classList.remove("channels-open"); };
 
     function openRecordingPlayer(title, url) { playerTitle.textContent = title; playerVideo.src = url; playerModal.classList.remove("hidden"); }
     playerCloseBtn.onclick = () => { playerVideo.pause(); playerVideo.removeAttribute("src"); playerVideo.load(); playerModal.classList.add("hidden"); };
@@ -2536,7 +2740,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         for (const m of meetings) {
           const item = document.createElement("div"); item.className = "meeting-item";
           const link = getMeetingUrl(m.id);
-          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
+          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
           item.querySelector(".copy-m-btn").onclick = (e) => copyText(link, e.target);
           item.querySelector(".join-m-btn").onclick = () => enterMeetingScreen(m.id, m.title);
           item.querySelector(".del-m-btn").onclick = async () => { await fetch(`/api/meetings/${encodeURIComponent(m.id)}`, { method: "DELETE" }); loadMeetings(); };
@@ -2545,7 +2749,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       } catch { meetingList.innerHTML = `<div class="meeting-sub">Failed to load meetings.</div>`; }
     }
     instantBtn.onclick = async () => {
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked }) });
+      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked, chat_view_mode: instantChatMode.value }) });
       if (!res.ok) { alert("Could not create meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
@@ -2562,7 +2766,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     schedBtn.onclick = async () => {
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked }) });
+      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked, chat_view_mode: schedChatMode.value }) });
       if (!res.ok) { alert("Could not schedule meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
@@ -2585,8 +2789,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
       const meeting = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json();
       directRoomCard.classList.remove("hidden"); directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
-      const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes);
-      directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt} • ${jt}` : `Meeting Code: ${roomId} • Duration: ${dt} • ${jt}`;
+      const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes), ct = meeting.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : "";
+      directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt} • ${jt}${ct}` : `Meeting Code: ${roomId} • Duration: ${dt} • ${jt}${ct}`;
       directRoomLink.textContent = getMeetingUrl(roomId);
       directJoinBtn.onclick = () => enterMeetingScreen(roomId, meeting.title);
       directCopyBtn.onclick = (e) => copyText(getMeetingUrl(roomId), e.target);
@@ -2618,27 +2822,128 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         dmTarget.appendChild(frag);
         if (prevSelected && peerNames[prevSelected] && Array.from(dmTarget.options).some(o => o.value === prevSelected)) dmTarget.value = prevSelected;
       }
+      renderDiscordDmSidebar();
       scheduleParticipantsRender();
     }
     if (dmSearch) dmSearch.addEventListener("input", refreshDmDropdown);
+    if (discordDmSearch) discordDmSearch.addEventListener("input", renderDiscordDmSidebar);
+
+    function renderDiscordDmSidebar() {
+      if (chatViewMode !== "discord") return;
+      const query = (discordDmSearch?.value || "").trim().toLowerCase();
+      discordDmList.innerHTML = "";
+      const entries = Object.entries(peerNames);
+      if (entries.length === 0) {
+        discordDmList.innerHTML = `<div style="font-size:0.74rem;color:#949ba4;padding:0.35rem 0.45rem;">No other users yet</div>`;
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      let shown = 0;
+      for (const [id, name] of entries) {
+        if (query && !name.toLowerCase().includes(query)) continue;
+        if (shown++ >= MAX_DM_OPTIONS) break;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `discord-dm-btn${activeChatTab === "private" && dmTarget.value === id ? " active-ch" : ""}`;
+        const wrap = document.createElement("span"); wrap.className = "discord-dm-user";
+        const avWrap = document.createElement("span"); avWrap.className = "discord-av-wrap";
+        const av = document.createElement("div"); av.className = "avatar-circle small"; av.style.cssText = "width:24px;height:24px;font-size:0.65rem;border:none;";
+        renderAvatarCircle(av, getAvatarSrc(id), name);
+        const dot = document.createElement("span"); dot.className = "discord-online-dot";
+        avWrap.appendChild(av); avWrap.appendChild(dot);
+        const nm = document.createElement("span"); nm.className = "discord-dm-name";
+        nm.textContent = id === currentHostId ? `${name} ★` : name;
+        wrap.appendChild(avWrap); wrap.appendChild(nm);
+        btn.appendChild(wrap);
+        btn.onclick = () => {
+          dmTarget.value = id;
+          switchChatTab("private");
+          chatPanel.classList.remove("channels-open");
+          chatInput.focus();
+        };
+        frag.appendChild(btn);
+      }
+      discordDmList.appendChild(frag);
+    }
+
+    function ensureDiscordWelcome(container) {
+      if (chatViewMode !== "discord") { container.querySelector(".discord-welcome")?.remove(); return; }
+      let box = container.querySelector(".discord-welcome");
+      const isPub = container === publicMessages;
+      const targetName = (!isPub && dmTarget.value && peerNames[dmTarget.value]) ? peerNames[dmTarget.value] : "Direct Messages";
+      const html = isPub
+        ? `<div class="discord-welcome-ico">#</div><h3>Welcome to #general!</h3><p>This is the start of the #general channel for ${escapeHtml(currentMeetingTitle || "this meeting")}.</p>`
+        : `<div class="discord-welcome-ico">@</div><h3>${escapeHtml(targetName)}</h3><p>This is the beginning of your private direct message history with ${escapeHtml(targetName)}.</p>`;
+      if (!box) {
+        box = document.createElement("div"); box.className = "discord-welcome";
+        container.prepend(box);
+      }
+      box.innerHTML = html;
+    }
+
+    function updateDiscordHeaderAndInput() {
+      const isDiscord = chatViewMode === "discord";
+      const isPub = activeChatTab === "public";
+      if (!isDiscord) {
+        chatInput.placeholder = isPub ? "Message everyone (or Ctrl+V image)..." : "Private message (or Ctrl+V image)...";
+        return;
+      }
+      discordServerName.textContent = currentMeetingTitle || "Meeting";
+      discordSelfName.textContent = getDisplayName();
+      renderAvatarCircle(discordSelfAvatar, getAvatarSrc("local"), getDisplayName());
+      discordSelfStatus.textContent = micEnabled ? "🎤 Mic On" : (speakerMuted ? "🔇 Deafened" : "🔊 Listening");
+      discordChGeneral.classList.toggle("active-ch", isPub);
+      if (isPub) {
+        discordChannelHash.textContent = "#";
+        discordChannelTitle.textContent = "general";
+        discordChannelTopic.textContent = "Public meeting channel";
+        chatInput.placeholder = "Message #general (or Ctrl+V image)...";
+      } else {
+        const targetName = (dmTarget.value && peerNames[dmTarget.value]) ? peerNames[dmTarget.value] : "Select a user";
+        discordChannelHash.textContent = "@";
+        discordChannelTitle.textContent = targetName;
+        discordChannelTopic.textContent = "Private direct message";
+        chatInput.placeholder = dmTarget.value ? `Message @${targetName}...` : "Select a user from Direct Messages...";
+      }
+      ensureDiscordWelcome(isPub ? publicMessages : privateMessages);
+      renderDiscordDmSidebar();
+    }
+
+    function applyChatViewMode(mode) {
+      chatViewMode = mode === "discord" ? "discord" : "standard";
+      const isDiscord = chatViewMode === "discord";
+      chatPanel.classList.toggle("discord-mode", isDiscord);
+      if (!isDiscord) chatPanel.classList.remove("discord-expanded", "channels-open");
+      discordTopBar.classList.toggle("hidden", !isDiscord);
+      discordSidebar.classList.toggle("hidden", !isDiscord);
+      chatTabsBar.classList.toggle("hidden", isDiscord);
+      dmBar.classList.toggle("hidden", isDiscord || activeChatTab === "public");
+      ensureDiscordWelcome(publicMessages);
+      ensureDiscordWelcome(privateMessages);
+      updateDiscordHeaderAndInput();
+      updateControlButtons();
+    }
 
     function updateUnreadBadges() {
       badgePublic.textContent = unreadPublic; badgePublic.classList.toggle("hidden", unreadPublic === 0);
       badgePrivate.textContent = unreadPrivate; badgePrivate.classList.toggle("hidden", unreadPrivate === 0);
+      if (discordBadgePublic) { discordBadgePublic.textContent = unreadPublic; discordBadgePublic.classList.toggle("hidden", unreadPublic === 0); }
+      if (discordBadgePrivate) { discordBadgePrivate.textContent = unreadPrivate; discordBadgePrivate.classList.toggle("hidden", unreadPrivate === 0); }
       const total = unreadPublic + unreadPrivate; chatTotalBadge.textContent = total; chatTotalBadge.classList.toggle("hidden", total === 0 || !chatPanel.classList.contains("hidden"));
     }
     function switchChatTab(tab) {
       activeChatTab = tab; const isPub = tab === "public";
       tabPublic.classList.toggle("active-tab", isPub); tabPrivate.classList.toggle("active-tab", !isPub);
       publicMessages.classList.toggle("hidden", !isPub); privateMessages.classList.toggle("hidden", isPub);
-      dmBar.classList.toggle("hidden", isPub); chatInput.placeholder = isPub ? "Message everyone (or Ctrl+V image)..." : "Private message (or Ctrl+V image)...";
+      dmBar.classList.toggle("hidden", isPub || chatViewMode === "discord");
       if (isPub) unreadPublic = 0; else { unreadPrivate = 0; refreshDmDropdown(); }
+      updateDiscordHeaderAndInput();
       updateUnreadBadges();
     }
     tabPublic.onclick = () => switchChatTab("public"); tabPrivate.onclick = () => switchChatTab("private");
     toggleChatBtn.onclick = () => {
       const opening = chatPanel.classList.contains("hidden"); chatPanel.classList.toggle("hidden", !opening);
-      if (opening) { participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); if (activeChatTab === "public") unreadPublic = 0; else { unreadPrivate = 0; refreshDmDropdown(); } }
+      if (opening) { participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); if (activeChatTab === "public") unreadPublic = 0; else { unreadPrivate = 0; refreshDmDropdown(); } updateDiscordHeaderAndInput(); }
       else emojiPicker.classList.add("hidden");
       updateUnreadBadges();
     };
@@ -2722,36 +3027,100 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       return await resp.json();
     }
     function isSafeChatUrl(url) { return typeof url === "string" && url.startsWith(`/api/chat-files/${encodeURIComponent(currentRoomId)}/`) && !/[\r\n<>"]/.test(url); }
-    function appendChatMessage({ container, senderName, text = "", attachments = [], isSelf, isDm = false, dmLabel = "", replyToId = null }) {
-      while (container.children.length >= MAX_CHAT_DOM_MSGS) container.firstElementChild?.remove();
+    function buildAttachmentsDom(attachments, hasText) {
+      const safeAtts = Array.isArray(attachments) ? attachments.filter(a => a && isSafeChatUrl(a.url)) : [];
+      if (safeAtts.length === 0) return null;
+      const attWrap = document.createElement("div"); attWrap.className = `msg-attachments${hasText ? "" : " no-text"}`;
+      for (const att of safeAtts) {
+        const viewUrl = att.url, dlUrl = `${viewUrl}${viewUrl.includes("?") ? "&" : "?"}download=1`;
+        const isImg = (att.mime_type || "").startsWith("image/"), isPdf = (att.mime_type || "") === "application/pdf" || (att.filename || "").toLowerCase().endsWith(".pdf");
+        if (isImg) {
+          const imgWrap = document.createElement("div"); imgWrap.className = "msg-img-wrap";
+          const img = document.createElement("img"); img.className = "msg-img-thumb"; img.src = viewUrl; img.alt = att.filename || "Image"; img.loading = "lazy";
+          img.onclick = (e) => { e.stopPropagation(); openImageLightbox(att.filename || "Image", viewUrl, dlUrl); };
+          const sub = document.createElement("div"); sub.className = "row"; sub.style.justifyContent = "space-between";
+          sub.innerHTML = `<span style="font-size:0.72rem;opacity:0.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;">${escapeHtml(att.filename || "image")}</span><a class="btn-link secondary" style="padding:0.2rem 0.45rem;font-size:0.7rem;" href="${escapeHtml(dlUrl)}" download="${escapeHtml(att.filename || "image")}">⬇️</a>`;
+          sub.querySelector("a").onclick = (e) => e.stopPropagation();
+          imgWrap.appendChild(img); imgWrap.appendChild(sub); attWrap.appendChild(imgWrap);
+        } else {
+          const card = document.createElement("div"); card.className = "msg-file-card";
+          card.innerHTML = `<span style="font-size:1.25rem;">${getFileIcon(att.mime_type, att.filename)}</span><div class="msg-file-info"><span class="msg-file-name" title="${escapeHtml(att.filename || "file")}">${escapeHtml(att.filename || "file")}</span><span class="msg-file-size">${formatFileSize(att.size)}</span></div><div class="msg-file-actions">${isPdf ? `<a class="btn-link" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer">👁️ View</a>` : ""}<a class="btn-link secondary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(att.filename || "file")}">⬇️</a></div>`;
+          card.querySelectorAll("a").forEach(a => { a.onclick = (e) => e.stopPropagation(); });
+          attWrap.appendChild(card);
+        }
+      }
+      return attWrap;
+    }
+
+    function appendChatMessage({ container, senderId = null, senderName, text = "", attachments = [], isSelf, isDm = false, dmLabel = "", replyToId = null }) {
+      while (container.children.length >= MAX_CHAT_DOM_MSGS) {
+        const first = container.firstElementChild;
+        if (first?.classList.contains("discord-welcome") && container.children[1]) container.children[1].remove();
+        else first?.remove();
+      }
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const attWrap = buildAttachmentsDom(attachments, Boolean(text));
+
+      if (chatViewMode === "discord") {
+        ensureDiscordWelcome(container);
+        const now = Date.now(), sKey = `${senderId || senderName}|${dmLabel}`;
+        const isCompact = container.dataset.lastSender === sKey && (now - Number(container.dataset.lastTs || 0)) < 300000;
+        container.dataset.lastSender = sKey; container.dataset.lastTs = String(now);
+
+        const row = document.createElement("div");
+        row.className = `discord-msg${isCompact ? " compact-msg" : ""}`;
+        const cleanAuthor = senderName.replace(/\s*\(You\)$/, "");
+        const authorIsHost = isSelf ? Boolean(isHost && currentHostId === clientId) : Boolean(senderId && senderId === currentHostId);
+        const jumpToDm = () => {
+          const targetPeer = senderId || replyToId;
+          if (!isSelf && targetPeer && peerNames[targetPeer]) {
+            dmTarget.value = targetPeer; switchChatTab("private"); chatInput.focus();
+          }
+        };
+
+        if (isCompact) {
+          const gts = document.createElement("div"); gts.className = "discord-gutter-ts"; gts.textContent = timeStr;
+          row.appendChild(gts);
+        } else {
+          const av = document.createElement("div"); av.className = "avatar-circle small discord-msg-avatar";
+          renderAvatarCircle(av, getAvatarSrc(isSelf ? "local" : (senderId || replyToId || "")), cleanAuthor);
+          if (!isSelf && (senderId || replyToId)) av.onclick = jumpToDm;
+          row.appendChild(av);
+        }
+
+        const body = document.createElement("div"); body.className = "discord-msg-body";
+        if (!isCompact) {
+          const hdr = document.createElement("div"); hdr.className = "discord-msg-header";
+          const authEl = document.createElement("span");
+          authEl.className = `discord-author${authorIsHost ? " is-host" : (isSelf ? " is-self" : "")}`;
+          authEl.textContent = cleanAuthor;
+          if (!isSelf && (senderId || replyToId)) authEl.onclick = jumpToDm;
+          hdr.appendChild(authEl);
+          if (authorIsHost) {
+            const rb = document.createElement("span"); rb.className = "discord-role-badge"; rb.textContent = "Host";
+            hdr.appendChild(rb);
+          }
+          if (isDm && dmLabel) {
+            const dt = document.createElement("span"); dt.className = "dm-tag"; dt.textContent = dmLabel;
+            hdr.appendChild(dt);
+          }
+          const tsEl = document.createElement("span"); tsEl.className = "discord-ts"; tsEl.textContent = `Today at ${timeStr}`;
+          hdr.appendChild(tsEl);
+          body.appendChild(hdr);
+        }
+        if (text) { const textEl = document.createElement("div"); textEl.className = "discord-msg-text"; textEl.textContent = text; body.appendChild(textEl); }
+        if (attWrap) body.appendChild(attWrap);
+        row.appendChild(body);
+        container.appendChild(row); container.scrollTop = container.scrollHeight;
+        return;
+      }
+
       const item = document.createElement("div"); item.className = `msg-item${isSelf ? " self" : ""}${isDm ? " dm" : ""}`;
       const metaEl = document.createElement("div"); metaEl.className = "msg-meta";
-      metaEl.innerHTML = `${isDm ? `<span class="dm-tag">${escapeHtml(dmLabel)}</span>` : ""}${escapeHtml(senderName)} • ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+      metaEl.innerHTML = `${isDm ? `<span class="dm-tag">${escapeHtml(dmLabel)}</span>` : ""}${escapeHtml(senderName)} • ${timeStr}`;
       const bubble = document.createElement("div"); bubble.className = "msg-bubble";
       if (text) { const textEl = document.createElement("div"); textEl.textContent = text; bubble.appendChild(textEl); }
-      const safeAtts = Array.isArray(attachments) ? attachments.filter(a => a && isSafeChatUrl(a.url)) : [];
-      if (safeAtts.length > 0) {
-        const attWrap = document.createElement("div"); attWrap.className = `msg-attachments${text ? "" : " no-text"}`;
-        for (const att of safeAtts) {
-          const viewUrl = att.url, dlUrl = `${viewUrl}${viewUrl.includes("?") ? "&" : "?"}download=1`;
-          const isImg = (att.mime_type || "").startsWith("image/"), isPdf = (att.mime_type || "") === "application/pdf" || (att.filename || "").toLowerCase().endsWith(".pdf");
-          if (isImg) {
-            const imgWrap = document.createElement("div"); imgWrap.className = "msg-img-wrap";
-            const img = document.createElement("img"); img.className = "msg-img-thumb"; img.src = viewUrl; img.alt = att.filename || "Image"; img.loading = "lazy";
-            img.onclick = (e) => { e.stopPropagation(); openImageLightbox(att.filename || "Image", viewUrl, dlUrl); };
-            const sub = document.createElement("div"); sub.className = "row"; sub.style.justifyContent = "space-between";
-            sub.innerHTML = `<span style="font-size:0.72rem;opacity:0.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;">${escapeHtml(att.filename || "image")}</span><a class="btn-link secondary" style="padding:0.2rem 0.45rem;font-size:0.7rem;" href="${escapeHtml(dlUrl)}" download="${escapeHtml(att.filename || "image")}">⬇️</a>`;
-            sub.querySelector("a").onclick = (e) => e.stopPropagation();
-            imgWrap.appendChild(img); imgWrap.appendChild(sub); attWrap.appendChild(imgWrap);
-          } else {
-            const card = document.createElement("div"); card.className = "msg-file-card";
-            card.innerHTML = `<span style="font-size:1.25rem;">${getFileIcon(att.mime_type, att.filename)}</span><div class="msg-file-info"><span class="msg-file-name" title="${escapeHtml(att.filename || "file")}">${escapeHtml(att.filename || "file")}</span><span class="msg-file-size">${formatFileSize(att.size)}</span></div><div class="msg-file-actions">${isPdf ? `<a class="btn-link" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer">👁️ View</a>` : ""}<a class="btn-link secondary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(att.filename || "file")}">⬇️</a></div>`;
-            card.querySelectorAll("a").forEach(a => { a.onclick = (e) => e.stopPropagation(); });
-            attWrap.appendChild(card);
-          }
-        }
-        bubble.appendChild(attWrap);
-      }
+      if (attWrap) bubble.appendChild(attWrap);
       if (isDm && !isSelf && replyToId && peerNames[replyToId]) { item.title = "Click to reply privately"; item.onclick = () => { dmSearch.value = peerNames[replyToId]; refreshDmDropdown(); dmTarget.value = replyToId; chatInput.focus(); }; }
       item.appendChild(metaEl); item.appendChild(bubble);
       container.appendChild(item); container.scrollTop = container.scrollHeight;
@@ -2770,11 +3139,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       } else if (msg.type === "caption") { displayCaption(senderName, msg.text); }
       else if (msg.type === "reaction") { showReaction(msg.emoji, senderName, senderId); }
       else if (msg.type === "chat_public") {
-        appendChatMessage({ container: publicMessages, senderName, text: msg.text || "", attachments: msg.attachments || [], isSelf: false });
+        appendChatMessage({ container: publicMessages, senderId, senderName, text: msg.text || "", attachments: msg.attachments || [], isSelf: false });
         if (chatPanel.classList.contains("hidden") || activeChatTab !== "public") { unreadPublic++; updateUnreadBadges(); }
       } else if (msg.type === "chat_private") {
         if (msg.target && msg.target !== clientId) return;
-        appendChatMessage({ container: privateMessages, senderName, text: msg.text || "", attachments: msg.attachments || [], isSelf: false, isDm: true, dmLabel: "Private", replyToId: senderId });
+        appendChatMessage({ container: privateMessages, senderId, senderName, text: msg.text || "", attachments: msg.attachments || [], isSelf: false, isDm: true, dmLabel: "Private", replyToId: senderId });
         if (chatPanel.classList.contains("hidden") || activeChatTab !== "private") { unreadPrivate++; updateUnreadBadges(); }
       }
     }
@@ -2799,11 +3168,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (filesToSend.length > 0) { sendChatBtn.textContent = "Uploading..."; for (const item of filesToSend) uploadedAttachments.push(await uploadChatFile(item.file)); }
         if (activeChatTab === "public") {
           sendRoomData({ type: "chat_public", text, attachments: uploadedAttachments });
-          appendChatMessage({ container: publicMessages, senderName: `${getDisplayName()} (You)`, text, attachments: uploadedAttachments, isSelf: true });
+          appendChatMessage({ container: publicMessages, senderId: clientId, senderName: `${getDisplayName()} (You)`, text, attachments: uploadedAttachments, isSelf: true });
         } else {
           const targetId = dmTarget.value;
           sendRoomData({ type: "chat_private", text, attachments: uploadedAttachments }, targetId);
-          appendChatMessage({ container: privateMessages, senderName: "You", text, attachments: uploadedAttachments, isSelf: true, isDm: true, dmLabel: `To ${peerNames[targetId]}` });
+          appendChatMessage({ container: privateMessages, senderId: clientId, senderName: "You", text, attachments: uploadedAttachments, isSelf: true, isDm: true, dmLabel: `To ${peerNames[targetId]}` });
         }
         chatInput.value = ""; clearPendingAttachments(); emojiPicker.classList.add("hidden");
       } catch (err) {
@@ -3442,7 +3811,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       for (const audioOpt of [{ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, true, false]) {
         try { await lkRoom.localParticipant.setScreenShareEnabled(true, { audio: audioOpt, ...videoOpts }, pubOpts); started = true; break; }
         catch (err) { if (err?.name === "NotAllowedError" || err?.name === "AbortError") return; }
-      }
+        }
       if (!started) return;
       isSharingScreen = true; screenShareApproved = false; screenRequestPending = false; sendSignal({ type: "screen_share_started" });
       const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShare);
@@ -3631,7 +4000,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (keepAwakeEnabled) requestWakeLock();
       if (isHost && currentHostId === clientId && autoRecordOnJoin && !isRecordingLocally) setTimeout(() => { if (hasJoinedRoom && isHost && currentHostId === clientId && !isRecordingLocally) startHostRecording(); }, 400);
     }
-
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
@@ -3654,6 +4022,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (strictHost) { hostJoinPolicyBtn.textContent = requireJoinApproval ? "Entry: Owner Approval" : "Entry: Direct Join"; hostJoinPolicyBtn.classList.toggle("warning", requireJoinApproval); hostJoinPolicyBtn.classList.toggle("active", !requireJoinApproval); }
       hostPolicyBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) { hostPolicyBtn.textContent = requireScreenApproval ? "Screen: Approval Req." : "Screen: Anyone"; hostPolicyBtn.classList.toggle("warning", requireScreenApproval); hostPolicyBtn.classList.toggle("active", !requireScreenApproval); }
+      hostChatModeBtn.classList.toggle("hidden", !strictHost);
+      if (strictHost) { hostChatModeBtn.textContent = chatViewMode === "discord" ? "🎮 Chat: Discord" : "💬 Chat: Standard"; hostChatModeBtn.classList.toggle("active", chatViewMode === "discord"); hostChatModeBtn.classList.toggle("secondary", chatViewMode !== "discord"); }
+      if (chatViewMode === "discord") discordSelfStatus.textContent = micEnabled ? "🎤 Mic On" : (speakerMuted ? "🔇 Deafened" : "🔊 Listening");
       const someoneElseSharing = Boolean(activeSharer && activeSharer !== clientId);
       hostStopShareBtn.classList.toggle("hidden", !(strictHost && someoneElseSharing));
 
@@ -3684,6 +4055,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     modalSpeakerBtn.onclick = async () => { pushMeetingBackGuard(); startBackgroundKeepalive(); ensurePipStreamStarted(); await useSpeakerOnly(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
     cancelWaitingBtn.onclick = () => { performLeaveMeeting(); };
     hostPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_screen_policy", require_approval: !requireScreenApproval }); };
+    hostChatModeBtn.onclick = () => { if (isHost) sendSignal({ type: "set_chat_view_mode", chat_view_mode: chatViewMode === "discord" ? "standard" : "discord" }); };
     hostStopShareBtn.onclick = () => { if (isHost) sendSignal({ type: "host_stop_share" }); controlsDock.classList.remove("more-open"); };
 
     screenBtn.onclick = async () => {
@@ -3707,7 +4079,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
-      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
+      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); kickedModal.classList.add("hidden"); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
+      delete publicMessages.dataset.lastSender; delete privateMessages.dataset.lastSender;
+      applyChatViewMode("standard");
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
       syncMeetingCountdown(null, null);
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
@@ -3749,6 +4123,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (msg.type === "pong") return;
         if (msg.type === "room_full") { isLeavingCall = true; alert(msg.reason || "Room is full."); await performLeaveMeeting(); return; }
         if (msg.type === "waiting_room") { waitingRoomOverlay.classList.remove("hidden"); waitingRoomStatus.textContent = msg.host_present ? "Waiting for the meeting owner to let you in..." : "Waiting for the meeting owner to join and let you in..."; return; }
+        if (msg.type === "kicked_by_host") {
+          isLeavingCall = true;
+          const kickReason = msg.reason || `You have been kicked out of this meeting by the host${msg.by ? ` (${msg.by})` : ""}.`;
+          playChime([[329.63, 0.16], [261.63, 0.28]]);
+          await performLeaveMeeting();
+          kickedModalMsg.textContent = kickReason;
+          kickedModal.classList.remove("hidden");
+          return;
+        }
+        if (msg.type === "member_kicked") {
+          if (msg.target !== clientId) showNoticeBanner(`🚫 ${msg.name || "A member"} was kicked out by ${msg.by || "the host"}.`, "denied", 3500);
+          return;
+        }
         if (msg.type === "join_denied") { isLeavingCall = true; const r = msg.reason || "The meeting owner declined your request to join."; await performLeaveMeeting(); showNoticeBanner(`❌ ${r}`, "denied", 5000); alert(r); return; }
         if (msg.type === "meeting_ended") { isLeavingCall = true; const r = msg.reason || "Meeting time limit reached. The meeting has ended."; await performLeaveMeeting(); showNoticeBanner(`⏰ ${r}`, "denied", 6000); alert(`⏰ ${r}`); return; }
         if (msg.type === "meeting_time_warning") { showTimeWarningBanner(msg.minutes_left || 1); return; }
@@ -3788,12 +4175,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (msg.is_recording && !isReconnect) showNoticeBanner("🔴 Notice: This meeting is currently being recorded by the host.", "denied", 6000);
 
+          applyChatViewMode(msg.chat_view_mode || "standard");
+          if (!isReconnect && chatViewMode === "discord" && window.innerWidth > 900) {
+            chatPanel.classList.remove("hidden"); participantsPanel.classList.add("hidden");
+            unreadPublic = 0; unreadPrivate = 0; updateUnreadBadges();
+          }
+
           peerNames = {}; peerAvatarVers = {}; tileOrder = ["local"];
           for (const user of msg.users) {
             peerNames[user.id] = user.name; peerAvatarVers[user.id] = user.avatar_v || "";
             if (!tileOrder.includes(user.id)) tileOrder.push(user.id);
           }
-          renderVisibleTiles(); scheduleDmRefresh(); updateControlButtons();
+          renderVisibleTiles(); scheduleDmRefresh(); updateControlButtons(); updateDiscordHeaderAndInput();
           if (msg.livekit_url && msg.livekit_token && (!lkRoom || lkRoom.state === "disconnected")) await connectLiveKit(msg.livekit_url, msg.livekit_token);
         } else if (msg.type === "room_policy") {
           const prevSharer = activeSharer;
@@ -3804,6 +4197,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if ("ends_at" in msg) syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           if (typeof msg.whiteboard_open === "boolean") wbOpen = msg.whiteboard_open;
           if (typeof msg.whiteboard_locked === "boolean") wbLocked = msg.whiteboard_locked;
+          if (msg.chat_view_mode && msg.chat_view_mode !== chatViewMode) applyChatViewMode(msg.chat_view_mode);
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (!requireScreenApproval) { screenRequestPending = false; screenShareApproved = false; pendingScreenRequests = {}; }
           updateControlButtons();
@@ -3850,7 +4244,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); wsPingTimer = null;
       clearInterval(realtimeSyncTimer); realtimeSyncTimer = null; clearTimeout(subSyncTimer); subSyncTimer = null; appliedTrackQuality.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); imgLightboxClose.click();
-      camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); fxPreviewVideo.srcObject = null;
+      camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
+      delete publicMessages.dataset.lastSender; delete privateMessages.dataset.lastSender;
+      applyChatViewMode("standard");
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
       syncMeetingCountdown(null, null);
       await exitFloatingPip(); stopPipStream(); stopBackgroundKeepalive(); await releaseWakeLock();
@@ -3937,7 +4333,8 @@ def init_db():
                 require_screen_approval INTEGER NOT NULL DEFAULT 1,
                 record_meeting INTEGER NOT NULL DEFAULT 0,
                 require_join_approval INTEGER NOT NULL DEFAULT 0,
-                duration_minutes INTEGER NOT NULL DEFAULT 0
+                duration_minutes INTEGER NOT NULL DEFAULT 0,
+                chat_view_mode TEXT NOT NULL DEFAULT 'standard'
             )
         """)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
@@ -3951,6 +4348,8 @@ def init_db():
             conn.execute("ALTER TABLE meetings ADD COLUMN require_join_approval INTEGER NOT NULL DEFAULT 0")
         if "duration_minutes" not in cols:
             conn.execute("ALTER TABLE meetings ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 0")
+        if "chat_view_mode" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN chat_view_mode TEXT NOT NULL DEFAULT 'standard'")
 
 
 init_db()
@@ -3966,7 +4365,7 @@ def _db_get_meeting_row(meeting_id: str) -> dict | None:
 def _db_insert_meeting(values: tuple):
     with _connect_db() as conn:
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             values,
         )
 
@@ -3975,7 +4374,7 @@ def _db_list_meetings() -> list[dict]:
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes "
+            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode "
             "FROM meetings ORDER BY COALESCE(scheduled_at, created_at) ASC"
         ).fetchall()
     return [
@@ -3985,6 +4384,7 @@ def _db_list_meetings() -> list[dict]:
             "record_meeting": bool(r["record_meeting"]),
             "require_join_approval": bool(r["require_join_approval"]),
             "duration_minutes": int(r["duration_minutes"] or 0),
+            "chat_view_mode": "discord" if r["chat_view_mode"] == "discord" else "standard",
         }
         for r in rows
     ]
@@ -3995,20 +4395,21 @@ def _db_delete_meeting(meeting_id: str) -> int:
         return conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount
 
 
-def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int):
+def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str):
+    cvm = "discord" if chat_view_mode == "discord" else "standard"
     with _connect_db() as conn:
         existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (room_id,)).fetchone()
         if existing:
             conn.execute(
-                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
-                (int(require_join), int(require_screen), host_secret, room_id),
+                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
+                (int(require_join), int(require_screen), cvm, host_secret, room_id),
             )
         else:
             conn.execute(
-                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     room_id, f"Room {room_id}", "Host", None, datetime.now(timezone.utc).isoformat(),
-                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins),
+                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm,
                 ),
             )
 
@@ -4026,6 +4427,7 @@ async def upsert_meeting_policy(room_id: str, meta: dict):
         meta.get("host_secret"),
         bool(meta["auto_record"]),
         int(meta.get("duration_minutes", 0)),
+        meta.get("chat_view_mode", "standard"),
     )
 
 
@@ -4158,6 +4560,7 @@ class MeetingCreate(BaseModel):
     record_meeting: bool = False
     require_join_approval: bool = False
     duration_minutes: int = 0
+    chat_view_mode: str = "standard"
 
 
 def _find_favicon() -> tuple[Path | None, str]:
@@ -4230,18 +4633,20 @@ async def create_meeting(payload: MeetingCreate, request: Request):
     host_name = (payload.host_name or "Host").strip()[:60] or "Host"
     scheduled_at = payload.scheduled_at[:64] if isinstance(payload.scheduled_at, str) and payload.scheduled_at else None
     duration_minutes = max(0, min(1440, int(payload.duration_minutes or 0)))
+    chat_view_mode = "discord" if payload.chat_view_mode == "discord" else "standard"
     await asyncio.to_thread(
         _db_insert_meeting,
         (
             meeting_id, title, host_name, scheduled_at, created_at, host_key,
             int(payload.require_screen_approval), int(payload.record_meeting),
-            int(payload.require_join_approval), duration_minutes,
+            int(payload.require_join_approval), duration_minutes, chat_view_mode,
         ),
     )
     return {
         "id": meeting_id, "title": title, "host_name": host_name, "scheduled_at": scheduled_at, "created_at": created_at,
         "host_key": host_key, "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
-        "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes, "link": f"/room/{meeting_id}",
+        "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes,
+        "chat_view_mode": chat_view_mode, "link": f"/room/{meeting_id}",
     }
 
 
@@ -4258,12 +4663,14 @@ async def get_meeting(meeting_id: str):
     if not row:
         return {
             "id": meeting_id, "title": f"Room {meeting_id}", "host_name": None, "scheduled_at": None,
-            "require_screen_approval": True, "record_meeting": False, "require_join_approval": False, "duration_minutes": 0,
+            "require_screen_approval": True, "record_meeting": False, "require_join_approval": False,
+            "duration_minutes": 0, "chat_view_mode": "standard",
         }
     return {
         "id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"],
         "require_screen_approval": bool(row["require_screen_approval"]), "record_meeting": bool(row["record_meeting"]),
         "require_join_approval": bool(row["require_join_approval"]), "duration_minutes": int(row["duration_minutes"] or 0),
+        "chat_view_mode": "discord" if row.get("chat_view_mode") == "discord" else "standard",
     }
 
 
@@ -4558,6 +4965,15 @@ async def run_meeting_timer(room_id: str):
         pass
 
 
+async def _remove_from_livekit(room_id: str, identity: str):
+    try:
+        lk_http = LIVEKIT_URL.replace("wss://", "https://", 1).replace("ws://", "http://", 1)
+        async with lk_api.LiveKitAPI(url=lk_http, api_key=LIVEKIT_API_KEY, api_secret=LIVEKIT_API_SECRET) as lkapi:
+            await lkapi.room.remove_participant(lk_api.RoomParticipantIdentity(room=room_id, identity=identity))
+    except Exception:
+        pass
+
+
 def build_policy_payload(room_id: str) -> dict:
     meta = room_meta[room_id]
     return {
@@ -4573,6 +4989,7 @@ def build_policy_payload(room_id: str) -> dict:
         "waiting_count": len(waiting_rooms.get(room_id, {})),
         "whiteboard_open": meta["whiteboard_open"],
         "whiteboard_locked": meta["whiteboard_locked"],
+        "chat_view_mode": meta.get("chat_view_mode", "standard"),
         "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
@@ -4622,6 +5039,7 @@ async def admit_user_to_room(
         "whiteboard_open": meta["whiteboard_open"],
         "whiteboard_locked": meta["whiteboard_locked"],
         "whiteboard_strokes": meta["whiteboard_strokes"],
+        "chat_view_mode": meta.get("chat_view_mode", "standard"),
         "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
@@ -4724,6 +5142,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "whiteboard_open": False,
             "whiteboard_locked": False,
             "whiteboard_strokes": [],
+            "chat_view_mode": "discord" if (meeting_row and meeting_row.get("chat_view_mode") == "discord") else "standard",
+            "kicked_ids": set(),
             "is_ad_hoc": meeting_row is None,
         }
 
@@ -4791,6 +5211,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     and bool(req_rejoin_token)
                     and secrets.compare_digest(req_rejoin_token, meta["rejoin_tokens"].get(client_id, ""))
                 )
+
+                if not is_host and client_id in meta.get("kicked_ids", set()):
+                    await websocket.send_text(json.dumps({"type": "kicked_by_host", "reason": "You were kicked out of this meeting by the host."}))
+                    await websocket.close()
+                    return
 
                 if not is_host and not valid_rejoin and meta["room_locked"]:
                     await websocket.send_text(json.dumps({"type": "join_denied", "reason": "This meeting has been locked by the host."}))
@@ -5050,6 +5475,53 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             elif msg_type == "host_mute_all":
                 if client_id == meta["host_id"]:
                     broadcast_room(room_id, {"type": "muted_by_host", "by": user_name}, exclude_id=client_id)
+
+            elif msg_type == "set_chat_view_mode":
+                if client_id == meta["host_id"]:
+                    meta["chat_view_mode"] = "discord" if message.get("chat_view_mode") == "discord" else "standard"
+                    await upsert_meeting_policy(room_id, meta)
+                    broadcast_room(room_id, build_policy_payload(room_id))
+
+            elif msg_type == "host_kick_member":
+                if client_id == meta["host_id"] and target and target != client_id:
+                    meta.setdefault("kicked_ids", set()).add(target)
+                    kick_payload = json.dumps({
+                        "type": "kicked_by_host",
+                        "by": user_name,
+                        "reason": f"You have been kicked out of this meeting by the host ({user_name}).",
+                    })
+                    if target in waiting_rooms.get(room_id, {}):
+                        w_conn = waiting_rooms[room_id].pop(target)
+                        meta.get("avatars", {}).pop(target, None)
+                        try:
+                            await asyncio.wait_for(w_conn["ws"].send_text(kick_payload), timeout=1.5)
+                        except Exception:
+                            pass
+                        await close_conn_gracefully(w_conn, close_ws=True)
+                        broadcast_waiting_count(room_id)
+                    elif target in rooms.get(room_id, {}):
+                        t_conn = rooms[room_id].pop(target)
+                        t_name = t_conn["name"]
+                        meta["rejoin_tokens"].pop(target, None)
+                        meta["upload_tokens"].pop(target, None)
+                        meta.get("avatars", {}).pop(target, None)
+                        meta["approved_sharers"].discard(target)
+                        meta["pending_screen_requests"].pop(target, None)
+                        policy_changed = False
+                        if meta["active_sharer"] == target:
+                            meta["active_sharer"] = None
+                            meta["active_sharer_name"] = None
+                            policy_changed = True
+                        try:
+                            await asyncio.wait_for(t_conn["ws"].send_text(kick_payload), timeout=1.5)
+                        except Exception:
+                            pass
+                        await close_conn_gracefully(t_conn, close_ws=True)
+                        broadcast_room(room_id, {"type": "user_left", "sender": target})
+                        broadcast_room(room_id, {"type": "member_kicked", "target": target, "name": t_name, "by": user_name})
+                        if policy_changed and rooms.get(room_id):
+                            broadcast_room(room_id, build_policy_payload(room_id))
+                        asyncio.create_task(_remove_from_livekit(room_id, target))
 
     except (WebSocketDisconnect, Exception):
         pass
