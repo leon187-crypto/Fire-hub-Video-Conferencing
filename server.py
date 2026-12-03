@@ -253,6 +253,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #lobby-view { max-width: 960px; width: 100%; margin: 2rem auto; padding: 0 1.25rem; display: grid; gap: 1.5rem; }
     #lobby-home-sections { display: grid; gap: 1.5rem; }
     .lobby-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+    .lobby-header.auth-centered { justify-content: center; text-align: center; }
     .lobby-header h1 { margin: 0; font-size: 1.6rem; }
     .profile-setup { display: flex; align-items: center; gap: 0.85rem; background: var(--bg-drawer); border: 1px solid var(--border); padding: 0.65rem 0.9rem; border-radius: 14px; flex-wrap: wrap; }
     .avatar-circle { width: 52px; height: 52px; border-radius: 50%; background: #1a73e8; color: #fff; font-weight: 700; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; border: 2px solid #8ab4f8; transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
@@ -289,11 +290,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .meeting-sub { font-size: 0.82rem; color: var(--text-muted); word-break: break-word; }
     .link-box { background: var(--bg-input); border: 1px dashed #8ab4f8; padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.85rem; word-break: break-all; color: var(--link-color); }
     .auth-card { max-width: 440px; width: 100%; margin: 1.25rem auto; }
-    .auth-tabs { display: flex; gap: 0.45rem; background: var(--bg-input); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
-    .auth-tab { flex: 1; background: transparent; color: var(--text-muted); border-radius: 7px; padding: 0.5rem; font-size: 0.88rem; }
-    .auth-tab.active-auth-tab { background: #1a73e8; color: #fff; }
     .auth-error { font-size: 0.84rem; color: #fca5a5; background: rgba(234, 67, 53, 0.16); border: 1px solid #ea4335; border-radius: 8px; padding: 0.5rem 0.7rem; }
     :root[data-theme="light"] .auth-error { color: #991b1b; }
+    .auth-info { font-size: 0.84rem; color: #93c5fd; background: rgba(26, 115, 232, 0.16); border: 1px solid #1a73e8; border-radius: 8px; padding: 0.5rem 0.7rem; }
+    :root[data-theme="light"] .auth-info { color: #1e40af; }
+    .auth-divider { display: flex; align-items: center; gap: 0.75rem; color: var(--text-muted); font-size: 0.8rem; margin: 0.2rem 0; }
+    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .oauth-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+    .oauth-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0.65rem 0.35rem; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-strong); border-radius: 10px; font-size: 0.75rem; font-weight: 600; text-align: center; }
+    .oauth-btn:hover:not(:disabled) { background: var(--bg-react-hover); border-color: #8ab4f8; opacity: 1; }
+    .oauth-btn svg { width: 22px; height: 22px; display: block; flex-shrink: 0; }
+    .forgot-email-wrap { text-align: center; margin-top: 0.15rem; }
+    .forgot-email-btn { background: transparent; color: var(--link-color); font-size: 0.85rem; font-weight: 600; padding: 0.25rem 0.5rem; }
+    .forgot-email-btn:hover { text-decoration: underline; }
+    @media (max-width: 400px) { .oauth-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .user-badge-pill { font-size: 0.78rem; background: var(--bg-input); border: 1px solid var(--border-strong); color: var(--link-color); padding: 0.35rem 0.65rem; border-radius: 999px; font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #leave-confirm-modal, #kick-confirm-modal, #kicked-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 1rem; }
     .voice-meter-wrap { width: 100%; height: 10px; background: var(--bg-input); border-radius: 999px; overflow: hidden; border: 1px solid var(--border-strong); }
@@ -649,9 +659,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 </head>
 <body>
   <div id="lobby-view">
-    <div class="lobby-header">
-      <h1 style="display:flex;align-items:center;gap:0.65rem;"><img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" /> Fire-Hub Video Conferencing</h1>
-      <div id="profile-setup-box" class="profile-setup">
+    <div id="lobby-header" class="lobby-header auth-centered">
+      <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;"><img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" /> Fire-Hub Video Conferencing</h1>
+      <div id="profile-setup-box" class="profile-setup hidden">
         <div id="profile-avatar-preview" class="avatar-circle">U</div>
         <div style="flex: 1; min-width: 140px;"><label for="name-input" style="margin-bottom: 2px;">Your Display Name</label><input id="name-input" type="text" placeholder="Enter your name" style="padding: 0.45rem 0.65rem;" /></div>
         <div class="row"><span id="user-email-badge" class="user-badge-pill hidden"></span><input id="avatar-file-input" type="file" accept="image/*" class="hidden" /><button id="upload-avatar-btn" class="secondary" type="button" style="padding: 0.45rem 0.75rem;">🖼️ Photo</button><button id="clear-avatar-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.65rem;" title="Remove Photo">✕</button><select id="lobby-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select><button id="logout-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.75rem;">Logout</button></div>
@@ -659,17 +669,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </div>
 
     <div id="auth-card" class="card auth-card hidden">
-      <h2 id="auth-title">Sign In with Email</h2>
-      <div id="auth-subtitle" class="meeting-sub">Sign in with your email to create or join a meeting.</div>
-      <div class="auth-tabs">
-        <button id="auth-tab-login" type="button" class="auth-tab active-auth-tab">Sign In</button>
-        <button id="auth-tab-register" type="button" class="auth-tab">Create Account</button>
-      </div>
+      <h2 id="auth-title" style="text-align:center;">Sign In</h2>
+      <div id="auth-subtitle" class="meeting-sub" style="text-align:center;">Sign in with your email to create or join a meeting.</div>
       <form id="auth-form" style="display:flex;flex-direction:column;gap:0.75rem;">
-        <div id="auth-name-wrap" class="hidden">
-          <label for="auth-name">Full Name / Display Name</label>
-          <input id="auth-name" type="text" placeholder="e.g. Leon Kennedy" autocomplete="name" />
-        </div>
         <div>
           <label for="auth-email">Email Address</label>
           <input id="auth-email" type="email" placeholder="you@example.com" required autocomplete="email" />
@@ -679,8 +681,31 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <input id="auth-password" type="password" placeholder="Minimum 6 characters" required autocomplete="current-password" />
         </div>
         <div id="auth-error" class="auth-error hidden"></div>
-        <button id="auth-submit-btn" type="submit" class="active" style="padding:0.7rem;">Sign In with Email</button>
+        <div id="auth-info" class="auth-info hidden"></div>
+        <button id="auth-submit-btn" type="submit" class="active" style="padding:0.7rem;">Sign In</button>
       </form>
+      <div class="auth-divider"><span>or sign in with</span></div>
+      <div class="oauth-grid">
+        <button type="button" class="oauth-btn" data-provider="Apple">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+          <span>Apple</span>
+        </button>
+        <button type="button" class="oauth-btn" data-provider="Google">
+          <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.61l3.66 2.84C5.79 6.86 8.64 5 12 5z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.17-2 3.71-4.94 3.71-8.7z"/><path fill="#FBBC05" d="M4.93 14.55A7.01 7.01 0 0 1 4.56 12c0-.89.16-1.75.37-2.55L1.27 6.61A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l3.66-2.84z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.36 0-6.21-2.26-7.07-5.32l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/></svg>
+          <span>Google</span>
+        </button>
+        <button type="button" class="oauth-btn" data-provider="Facebook">
+          <svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          <span>Facebook</span>
+        </button>
+        <button type="button" class="oauth-btn" data-provider="Microsoft">
+          <svg viewBox="0 0 24 24"><rect x="1" y="1" width="10" height="10" fill="#F25022"/><rect x="13" y="1" width="10" height="10" fill="#7FBA00"/><rect x="1" y="13" width="10" height="10" fill="#00A4EF"/><rect x="13" y="13" width="10" height="10" fill="#FFB900"/></svg>
+          <span>Microsoft</span>
+        </button>
+      </div>
+      <div class="forgot-email-wrap">
+        <button id="forgot-email-btn" type="button" class="forgot-email-btn">Forgot email?</button>
+      </div>
     </div>
 
     <div id="direct-room-card" class="card hidden">
@@ -1041,19 +1066,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const profileSetupBox = document.getElementById("profile-setup-box");
     const userEmailBadge = document.getElementById("user-email-badge");
     const logoutBtn = document.getElementById("logout-btn");
+    const lobbyHeader = document.getElementById("lobby-header");
     const authCard = document.getElementById("auth-card");
     const authTitle = document.getElementById("auth-title");
     const authSubtitle = document.getElementById("auth-subtitle");
-    const authTabLogin = document.getElementById("auth-tab-login");
-    const authTabRegister = document.getElementById("auth-tab-register");
     const authForm = document.getElementById("auth-form");
-    const authNameWrap = document.getElementById("auth-name-wrap");
-    const authNameInput = document.getElementById("auth-name");
     const authEmailInput = document.getElementById("auth-email");
     const authPasswordInput = document.getElementById("auth-password");
     const authErrorBox = document.getElementById("auth-error");
+    const authInfoBox = document.getElementById("auth-info");
     const authSubmitBtn = document.getElementById("auth-submit-btn");
-    let currentUser = null, authMode = "login";
+    const forgotEmailBtn = document.getElementById("forgot-email-btn");
+    let currentUser = null;
 
     const roomInput = document.getElementById("room-input");
     const joinBtn = document.getElementById("join-btn");
@@ -2886,29 +2910,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       } catch { meetingList.innerHTML = `<div class="meeting-sub">Failed to load meetings.</div>`; }
     }
-
-    function setAuthMode(mode) {
-      authMode = mode === "register" ? "register" : "login";
-      const isReg = authMode === "register";
-      authTabLogin.classList.toggle("active-auth-tab", !isReg);
-      authTabRegister.classList.toggle("active-auth-tab", isReg);
-      authNameWrap.classList.toggle("hidden", !isReg);
-      authTitle.textContent = isReg ? "Create Email Account" : "Sign In with Email";
-      authSubmitBtn.textContent = isReg ? "Create Account & Continue" : "Sign In with Email";
-      authPasswordInput.autocomplete = isReg ? "new-password" : "current-password";
+    function showAuthNotice(msg, isError = false) {
       authErrorBox.classList.add("hidden");
+      authInfoBox.classList.add("hidden");
+      if (!msg) return;
+      const box = isError ? authErrorBox : authInfoBox;
+      box.textContent = msg;
+      box.classList.remove("hidden");
     }
-    authTabLogin.onclick = () => setAuthMode("login");
-    authTabRegister.onclick = () => setAuthMode("register");
 
     function updateLobbyForAuth(customNotice = "") {
       const loggedIn = Boolean(currentUser && currentUser.email);
+      lobbyHeader.classList.toggle("auth-centered", !loggedIn);
       authCard.classList.toggle("hidden", loggedIn);
       userEmailBadge.classList.toggle("hidden", !loggedIn);
       logoutBtn.classList.toggle("hidden", !loggedIn);
       profileSetupBox.classList.toggle("hidden", !loggedIn);
 
       if (!loggedIn) {
+        showAuthNotice("");
         directRoomCard.classList.add("hidden");
         lobbyHomeSections.classList.add("hidden");
         const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
@@ -2943,27 +2963,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     authForm.onsubmit = async (e) => {
       e.preventDefault();
-      authErrorBox.classList.add("hidden");
+      showAuthNotice("");
       const email = authEmailInput.value.trim();
       const password = authPasswordInput.value;
-      const name = authNameInput.value.trim();
       authSubmitBtn.disabled = true;
       try {
-        const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
-        const body = authMode === "register" ? { email, password, name } : { email, password };
-        const res = await fetch(endpoint, {
+        const res = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ email, password }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          authErrorBox.textContent = data.detail || "Authentication failed.";
-          authErrorBox.classList.remove("hidden");
+          showAuthNotice(data.detail || "Authentication failed.", true);
           return;
         }
         currentUser = { email: data.email, name: data.name };
-        if (data.name && (authMode === "register" || !localStorage.getItem("vc_display_name"))) {
+        if (data.name && !localStorage.getItem("vc_display_name")) {
           nameInput.value = data.name;
           localStorage.setItem("vc_display_name", data.name);
           renderAvatarPreviews();
@@ -2971,11 +2987,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         authPasswordInput.value = "";
         updateLobbyForAuth();
       } catch {
-        authErrorBox.textContent = "Network error. Please try again.";
-        authErrorBox.classList.remove("hidden");
+        showAuthNotice("Network error. Please try again.", true);
       } finally {
         authSubmitBtn.disabled = false;
       }
+    };
+
+    document.querySelectorAll(".oauth-btn[data-provider]").forEach((btn) => {
+      btn.onclick = () => {
+        const provider = btn.dataset.provider;
+        showAuthNotice(`${provider} sign-in is not configured on the server yet.`);
+      };
+    });
+
+    forgotEmailBtn.onclick = () => {
+      showAuthNotice("Please contact your Fire-Hub administrator to recover your registered email.");
     };
 
     logoutBtn.onclick = async () => {
