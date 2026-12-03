@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import mimetypes
 import os
@@ -73,6 +74,94 @@ CSP_POLICY = (
 LIVEKIT_URL = os.getenv("LIVEKIT_URL", "ws://localhost:7880")
 LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "devkey")
 LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "secret")
+
+EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
+SESSION_COOKIE_NAME = "fh_session"
+SESSION_MAX_AGE = 60 * 60 * 24 * 14  # 14 days
+
+
+def _load_session_secret() -> bytes:
+    env_sec = os.getenv("SESSION_SECRET", "").strip()
+    if env_sec:
+        return env_sec.encode("utf-8")
+    sec_file = DB_PATH.parent / ".session_secret"
+    try:
+        if sec_file.exists():
+            data = sec_file.read_text(encoding="utf-8").strip()
+            if len(data) >= 32:
+                return data.encode("utf-8")
+        gen = secrets.token_urlsafe(48)
+        sec_file.write_text(gen, encoding="utf-8")
+        return gen.encode("utf-8")
+    except Exception:
+        return secrets.token_bytes(32)
+
+
+SESSION_SECRET = _load_session_secret()
+
+
+def _hash_password(password: str) -> str:
+    salt = os.urandom(16)
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return f"{salt.hex()}${dk.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    try:
+        salt_hex, hash_hex = stored.split("$", 1)
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(hash_hex)
+        actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+        return secrets.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
+def create_session_token(user_id: str, email: str, name: str) -> str:
+    payload = {
+        "uid": user_id,
+        "email": email,
+        "name": name,
+        "exp": int(time.time()) + SESSION_MAX_AGE,
+    }
+    b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(SESSION_SECRET, b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def verify_session_token(token: str) -> dict | None:
+    if not token or "." not in token:
+        return None
+    try:
+        b64, sig = token.rsplit(".", 1)
+        expected_sig = hmac.new(SESSION_SECRET, b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        padded = b64 + "=" * (-len(b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            return None
+        if not payload.get("uid") or not payload.get("email"):
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def get_request_user(request: Request) -> dict | None:
+    return verify_session_token(request.cookies.get(SESSION_COOKIE_NAME, ""))
+
+
+def require_request_user(request: Request) -> dict:
+    user = get_request_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in with your email first.")
+    return user
+
+
+def _is_https_request(request: Request) -> bool:
+    return request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
+
 
 rooms: dict[str, dict[str, dict]] = {}
 waiting_rooms: dict[str, dict[str, dict]] = {}
@@ -177,7 +266,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .card { background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
     .card h2 { margin: 0; font-size: 1.1rem; color: var(--text-heading); }
     label { font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.3rem; }
-    input[type="text"], input[type="datetime-local"], select, textarea { width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 0.95rem; }
+    input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 0.95rem; }
     textarea { resize: vertical; font-family: inherit; line-height: 1.4; }
     input[type="datetime-local"] { cursor: pointer; }
     input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointer; padding: 6px 10px; border-radius: 6px; background-color: #1a73e8; opacity: 1; transition: opacity 0.15s, transform 0.1s; }
@@ -199,6 +288,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .meeting-title { font-weight: 600; font-size: 1rem; word-break: break-word; }
     .meeting-sub { font-size: 0.82rem; color: var(--text-muted); word-break: break-word; }
     .link-box { background: var(--bg-input); border: 1px dashed #8ab4f8; padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.85rem; word-break: break-all; color: var(--link-color); }
+    .auth-card { max-width: 440px; width: 100%; margin: 1.25rem auto; }
+    .auth-tabs { display: flex; gap: 0.45rem; background: var(--bg-input); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+    .auth-tab { flex: 1; background: transparent; color: var(--text-muted); border-radius: 7px; padding: 0.5rem; font-size: 0.88rem; }
+    .auth-tab.active-auth-tab { background: #1a73e8; color: #fff; }
+    .auth-error { font-size: 0.84rem; color: #fca5a5; background: rgba(234, 67, 53, 0.16); border: 1px solid #ea4335; border-radius: 8px; padding: 0.5rem 0.7rem; }
+    :root[data-theme="light"] .auth-error { color: #991b1b; }
+    .user-badge-pill { font-size: 0.78rem; background: var(--bg-input); border: 1px solid var(--border-strong); color: var(--link-color); padding: 0.35rem 0.65rem; border-radius: 999px; font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #leave-confirm-modal, #kick-confirm-modal, #kicked-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 1rem; }
     .voice-meter-wrap { width: 100%; height: 10px; background: var(--bg-input); border-radius: 999px; overflow: hidden; border: 1px solid var(--border-strong); }
     .voice-meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #1e8e3e, #8ab4f8, #f59e0b); transition: width 0.06s linear; }
@@ -505,7 +601,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .hide-sm { display: none !important; }
       .mobile-only { display: inline-flex !important; }
       #mobile-view-bar { display: flex; }
-      input[type="text"], input[type="datetime-local"], select, textarea { font-size: 16px; }
+      input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
       #lobby-view { margin: 1rem auto; padding: 0 0.85rem; gap: 1rem; }
       .lobby-header h1 { font-size: 1.25rem; }
       .profile-setup { width: 100%; }
@@ -555,12 +651,38 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <div id="lobby-view">
     <div class="lobby-header">
       <h1 style="display:flex;align-items:center;gap:0.65rem;"><img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" /> Fire-Hub Video Conferencing</h1>
-      <div class="profile-setup">
+      <div id="profile-setup-box" class="profile-setup">
         <div id="profile-avatar-preview" class="avatar-circle">U</div>
         <div style="flex: 1; min-width: 140px;"><label for="name-input" style="margin-bottom: 2px;">Your Display Name</label><input id="name-input" type="text" placeholder="Enter your name" style="padding: 0.45rem 0.65rem;" /></div>
-        <div class="row"><input id="avatar-file-input" type="file" accept="image/*" class="hidden" /><button id="upload-avatar-btn" class="secondary" type="button" style="padding: 0.45rem 0.75rem;">🖼️ Photo</button><button id="clear-avatar-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.65rem;" title="Remove Photo">✕</button><select id="lobby-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select></div>
+        <div class="row"><span id="user-email-badge" class="user-badge-pill hidden"></span><input id="avatar-file-input" type="file" accept="image/*" class="hidden" /><button id="upload-avatar-btn" class="secondary" type="button" style="padding: 0.45rem 0.75rem;">🖼️ Photo</button><button id="clear-avatar-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.65rem;" title="Remove Photo">✕</button><select id="lobby-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select><button id="logout-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.75rem;">Logout</button></div>
       </div>
     </div>
+
+    <div id="auth-card" class="card auth-card hidden">
+      <h2 id="auth-title">Sign In with Email</h2>
+      <div id="auth-subtitle" class="meeting-sub">Sign in with your email to create or join a meeting.</div>
+      <div class="auth-tabs">
+        <button id="auth-tab-login" type="button" class="auth-tab active-auth-tab">Sign In</button>
+        <button id="auth-tab-register" type="button" class="auth-tab">Create Account</button>
+      </div>
+      <form id="auth-form" style="display:flex;flex-direction:column;gap:0.75rem;">
+        <div id="auth-name-wrap" class="hidden">
+          <label for="auth-name">Full Name / Display Name</label>
+          <input id="auth-name" type="text" placeholder="e.g. Leon Kennedy" autocomplete="name" />
+        </div>
+        <div>
+          <label for="auth-email">Email Address</label>
+          <input id="auth-email" type="email" placeholder="you@example.com" required autocomplete="email" />
+        </div>
+        <div>
+          <label for="auth-password">Password</label>
+          <input id="auth-password" type="password" placeholder="Minimum 6 characters" required autocomplete="current-password" />
+        </div>
+        <div id="auth-error" class="auth-error hidden"></div>
+        <button id="auth-submit-btn" type="submit" class="active" style="padding:0.7rem;">Sign In with Email</button>
+      </form>
+    </div>
+
     <div id="direct-room-card" class="card hidden">
       <h2 id="direct-room-title">Ready to join meeting</h2>
       <div id="direct-room-time" class="meeting-sub"></div>
@@ -573,7 +695,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <h2>Start or Join a Meeting</h2>
           <div><label for="instant-join-mode">Room Joining Permission</label><select id="instant-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
           <div><label for="instant-duration">Meeting Duration</label><select id="instant-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
-          <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Gaming-Style Chat View</option></select></div>
+          <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="instant-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="instant-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <button id="instant-btn" class="active">New Instant Meeting</button>
@@ -586,7 +708,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="sched-time">Date & Time</label><input id="sched-time" type="datetime-local" /></div>
           <div><label for="sched-duration">Meeting Duration</label><select id="sched-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
           <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
-          <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Gaming-Style Chat View</option></select></div>
+          <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <button id="sched-btn">Create Scheduled Link</button>
@@ -916,6 +1038,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const uploadAvatarBtn = document.getElementById("upload-avatar-btn");
     const clearAvatarBtn = document.getElementById("clear-avatar-btn");
     const lobbyThemeSelect = document.getElementById("lobby-theme-select");
+    const profileSetupBox = document.getElementById("profile-setup-box");
+    const userEmailBadge = document.getElementById("user-email-badge");
+    const logoutBtn = document.getElementById("logout-btn");
+    const authCard = document.getElementById("auth-card");
+    const authTitle = document.getElementById("auth-title");
+    const authSubtitle = document.getElementById("auth-subtitle");
+    const authTabLogin = document.getElementById("auth-tab-login");
+    const authTabRegister = document.getElementById("auth-tab-register");
+    const authForm = document.getElementById("auth-form");
+    const authNameWrap = document.getElementById("auth-name-wrap");
+    const authNameInput = document.getElementById("auth-name");
+    const authEmailInput = document.getElementById("auth-email");
+    const authPasswordInput = document.getElementById("auth-password");
+    const authErrorBox = document.getElementById("auth-error");
+    const authSubmitBtn = document.getElementById("auth-submit-btn");
+    let currentUser = null, authMode = "login";
+
     const roomInput = document.getElementById("room-input");
     const joinBtn = document.getElementById("join-btn");
     const instantBtn = document.getElementById("instant-btn");
@@ -1373,7 +1512,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       updateControlButtons();
       controlsDock.classList.remove("more-open");
     };
-
     function runBackgroundKeepaliveTick() {
       if (!hasJoinedRoom || isLeavingCall) return;
       if (ws?.readyState === WebSocket.OPEN) {
@@ -1799,7 +1937,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     wbCloseBtn.onclick = async () => { if (document.fullscreenElement === whiteboardStage || document.webkitFullscreenElement === whiteboardStage) { try { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } catch {} } wbOpen = false; updateWhiteboardUI(); sendSignal({ type: "wb_toggle", open: false }); };
     wbFullscreenBtn.onclick = async () => { const fsEl = document.fullscreenElement || document.webkitFullscreenElement; try { if (fsEl !== whiteboardStage) { if (whiteboardStage.requestFullscreen) await whiteboardStage.requestFullscreen(); else if (whiteboardStage.webkitRequestFullscreen) await whiteboardStage.webkitRequestFullscreen(); } else { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } } catch {} };
     redrawWhiteboard();
-
     let lastVadTrackId = "";
     function startLocalVoiceMonitor(mediaStreamTrack) {
       if (!mediaStreamTrack) { stopLocalVoiceMonitor(); return; }
@@ -2361,7 +2498,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
     discordChannelsToggle.onclick = (e) => { e.stopPropagation(); chatPanel.classList.toggle("channels-open"); };
     discordChGeneral.onclick = () => { switchChatTab("public"); chatPanel.classList.remove("channels-open"); };
-
     function openRecordingPlayer(title, url) { playerTitle.textContent = title; playerVideo.src = url; playerModal.classList.remove("hidden"); }
     playerCloseBtn.onclick = () => { playerVideo.pause(); playerVideo.removeAttribute("src"); playerVideo.load(); playerModal.classList.add("hidden"); };
     function openImageLightbox(title, url, downloadUrl) {
@@ -2719,7 +2855,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       updateControlButtons();
     }
     ccBtn.onclick = () => { toggleAutoCaptions(); controlsDock.classList.remove("more-open"); };
-
     async function loadRecordings() {
       if (!isMainHostServer) return;
       try {
@@ -2743,7 +2878,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         for (const m of meetings) {
           const item = document.createElement("div"); item.className = "meeting-item";
           const link = getMeetingUrl(m.id);
-          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.chat_view_mode === "discord" ? " • 🎮 Gaming Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
+          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
           item.querySelector(".copy-m-btn").onclick = (e) => copyText(link, e.target);
           item.querySelector(".join-m-btn").onclick = () => enterMeetingScreen(m.id, m.title);
           item.querySelector(".del-m-btn").onclick = async () => { await fetch(`/api/meetings/${encodeURIComponent(m.id)}`, { method: "DELETE" }); loadMeetings(); };
@@ -2751,8 +2886,108 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       } catch { meetingList.innerHTML = `<div class="meeting-sub">Failed to load meetings.</div>`; }
     }
+
+    function setAuthMode(mode) {
+      authMode = mode === "register" ? "register" : "login";
+      const isReg = authMode === "register";
+      authTabLogin.classList.toggle("active-auth-tab", !isReg);
+      authTabRegister.classList.toggle("active-auth-tab", isReg);
+      authNameWrap.classList.toggle("hidden", !isReg);
+      authTitle.textContent = isReg ? "Create Email Account" : "Sign In with Email";
+      authSubmitBtn.textContent = isReg ? "Create Account & Continue" : "Sign In with Email";
+      authPasswordInput.autocomplete = isReg ? "new-password" : "current-password";
+      authErrorBox.classList.add("hidden");
+    }
+    authTabLogin.onclick = () => setAuthMode("login");
+    authTabRegister.onclick = () => setAuthMode("register");
+
+    function updateLobbyForAuth(customNotice = "") {
+      const loggedIn = Boolean(currentUser && currentUser.email);
+      authCard.classList.toggle("hidden", loggedIn);
+      userEmailBadge.classList.toggle("hidden", !loggedIn);
+      logoutBtn.classList.toggle("hidden", !loggedIn);
+      profileSetupBox.classList.toggle("hidden", !loggedIn);
+
+      if (!loggedIn) {
+        directRoomCard.classList.add("hidden");
+        lobbyHomeSections.classList.add("hidden");
+        const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
+        authSubtitle.textContent = customNotice || (isRoomUrl ? "Please sign in with your email to enter this meeting room." : "Sign in with your email to create or join a meeting.");
+        return;
+      }
+
+      userEmailBadge.textContent = `📧 ${currentUser.email}`;
+      if (!localStorage.getItem("vc_display_name") && currentUser.name) {
+        nameInput.value = currentUser.name;
+        localStorage.setItem("vc_display_name", currentUser.name);
+        renderAvatarPreviews();
+      }
+      checkOwnerAccess();
+      checkUrlForRoom();
+    }
+
+    async function checkAuthStatus() {
+      try {
+        const res = await fetch("/api/auth/me");
+        if (res.ok) {
+          const data = await res.json();
+          currentUser = data.authenticated ? { email: data.email, name: data.name } : null;
+        } else {
+          currentUser = null;
+        }
+      } catch {
+        currentUser = null;
+      }
+      updateLobbyForAuth();
+    }
+
+    authForm.onsubmit = async (e) => {
+      e.preventDefault();
+      authErrorBox.classList.add("hidden");
+      const email = authEmailInput.value.trim();
+      const password = authPasswordInput.value;
+      const name = authNameInput.value.trim();
+      authSubmitBtn.disabled = true;
+      try {
+        const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+        const body = authMode === "register" ? { email, password, name } : { email, password };
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          authErrorBox.textContent = data.detail || "Authentication failed.";
+          authErrorBox.classList.remove("hidden");
+          return;
+        }
+        currentUser = { email: data.email, name: data.name };
+        if (data.name && (authMode === "register" || !localStorage.getItem("vc_display_name"))) {
+          nameInput.value = data.name;
+          localStorage.setItem("vc_display_name", data.name);
+          renderAvatarPreviews();
+        }
+        authPasswordInput.value = "";
+        updateLobbyForAuth();
+      } catch {
+        authErrorBox.textContent = "Network error. Please try again.";
+        authErrorBox.classList.remove("hidden");
+      } finally {
+        authSubmitBtn.disabled = false;
+      }
+    };
+
+    logoutBtn.onclick = async () => {
+      try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
+      currentUser = null;
+      updateLobbyForAuth("You have signed out. Sign in with your email to continue.");
+    };
+
     instantBtn.onclick = async () => {
+      if (!currentUser) { updateLobbyForAuth("Please sign in with your email before creating a meeting."); return; }
       const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked, chat_view_mode: instantChatMode.value }) });
+      if (res.status === 401) { currentUser = null; updateLobbyForAuth("Session expired. Please sign in with your email."); return; }
       if (!res.ok) { alert("Could not create meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
@@ -2767,9 +3002,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       return `Hello! I invite you to join my meeting online, this ${formatInviteDateTime(scheduledAt)}.\nMeeting: ${title || "Meeting"}\nDuration: ${formatDurationLabel(durationMinutes)}\nLink: ${url}`;
     }
     schedBtn.onclick = async () => {
+      if (!currentUser) { updateLobbyForAuth("Please sign in with your email before scheduling a meeting."); return; }
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
       const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked, chat_view_mode: schedChatMode.value }) });
+      if (res.status === 401) { currentUser = null; updateLobbyForAuth("Session expired. Please sign in with your email."); return; }
       if (!res.ok) { alert("Could not schedule meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
@@ -2785,6 +3022,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     refreshListBtn.onclick = loadMeetings; refreshRecBtn.onclick = loadRecordings;
 
     async function checkUrlForRoom() {
+      if (!currentUser) {
+        directRoomCard.classList.add("hidden");
+        lobbyHomeSections.classList.add("hidden");
+        return;
+      }
       const match = location.pathname.match(/^\/room\/([^/]+)$/);
       if (!match) { directRoomCard.classList.add("hidden"); lobbyHomeSections.classList.remove("hidden"); return; }
       lobbyHomeSections.classList.add("hidden");
@@ -2792,13 +3034,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
       const meeting = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json();
       directRoomCard.classList.remove("hidden"); directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
-      const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes), ct = meeting.chat_view_mode === "discord" ? " • 🎮 Gaming Chat" : "";
+      const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes), ct = meeting.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : "";
       directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt} • ${jt}${ct}` : `Meeting Code: ${roomId} • Duration: ${dt} • ${jt}${ct}`;
       directRoomLink.textContent = getMeetingUrl(roomId);
       directJoinBtn.onclick = () => enterMeetingScreen(roomId, meeting.title);
       directCopyBtn.onclick = (e) => copyText(getMeetingUrl(roomId), e.target);
     }
     joinBtn.onclick = async () => {
+      if (!currentUser) { updateLobbyForAuth("Please sign in with your email before joining a room."); return; }
       const val = roomInput.value.trim(); if (!val) return alert("Enter a meeting code or room name.");
       const match = val.match(/\/room\/([^/?#]+)/), roomId = decodeURIComponent(match ? match[1] : val);
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) return alert("Meeting code must be 3–64 characters (letters, numbers, -, _, . only).");
@@ -3183,7 +3426,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       } finally { isSendingChat = false; sendChatBtn.disabled = false; sendChatBtn.textContent = "Send"; }
     }
     sendChatBtn.onclick = sendChatMessage; chatInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChatMessage(); } });
-
     function showReaction(emoji, senderName, tileId) {
       if (reactionLayer.children.length < 20) {
         const el = document.createElement("div"); el.className = "floating-reaction"; el.style.left = `${15 + Math.random() * 70}%`;
@@ -3491,7 +3733,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       stopVoiceFxPipeline(); stopRawMicStream();
       if (captionsEnabled) startWhisperCaptions(); syncWhisperAudioTracks(); updateVoiceFxModalUI(); updateControlButtons(); updateMediaSession();
     }
-
     function needsFxPipeline() { return camBgMode !== "none" || camStyle !== "none" || camEffect !== "none" || camMirror; }
     function needsSegmentation() { return camBgMode !== "none"; }
     function saveCamFxPrefs() {
@@ -3814,7 +4055,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       for (const audioOpt of [{ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, true, false]) {
         try { await lkRoom.localParticipant.setScreenShareEnabled(true, { audio: audioOpt, ...videoOpts }, pubOpts); started = true; break; }
         catch (err) { if (err?.name === "NotAllowedError" || err?.name === "AbortError") return; }
-        }
+      }
       if (!started) return;
       isSharingScreen = true; screenShareApproved = false; screenRequestPending = false; sendSignal({ type: "screen_share_started" });
       const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShare);
@@ -3826,7 +4067,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!hasScreenAudio) showNoticeBanner("ℹ️ No screen sound was shared — choose a Browser Tab and check 'Share tab audio' (or 'Share system audio').", "", 5000);
       requestAnimationFrame(() => updateGridCols(lastVisibleTileCount)); updateControlButtons();
     }
-
     function applySpeakerMuteState() { audioContainer.querySelectorAll("audio").forEach((el) => { el.muted = speakerMuted; }); }
     function showUnlockAudioBanner() {
       if (document.getElementById("unlock-audio-banner")) return;
@@ -4003,6 +4243,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (keepAwakeEnabled) requestWakeLock();
       if (isHost && currentHostId === clientId && autoRecordOnJoin && !isRecordingLocally) setTimeout(() => { if (hasJoinedRoom && isHost && currentHostId === clientId && !isRecordingLocally) startHostRecording(); }, 400);
     }
+
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
@@ -4026,7 +4267,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       hostPolicyBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) { hostPolicyBtn.textContent = requireScreenApproval ? "Screen: Approval Req." : "Screen: Anyone"; hostPolicyBtn.classList.toggle("warning", requireScreenApproval); hostPolicyBtn.classList.toggle("active", !requireScreenApproval); }
       hostChatModeBtn.classList.toggle("hidden", !strictHost);
-      if (strictHost) { hostChatModeBtn.textContent = chatViewMode === "discord" ? "🎮 Chat: Gaming" : "💬 Chat: Standard"; hostChatModeBtn.classList.toggle("active", chatViewMode === "discord"); hostChatModeBtn.classList.toggle("secondary", chatViewMode !== "discord"); }
+      if (strictHost) { hostChatModeBtn.textContent = chatViewMode === "discord" ? "🎮 Chat: Discord" : "💬 Chat: Standard"; hostChatModeBtn.classList.toggle("active", chatViewMode === "discord"); hostChatModeBtn.classList.toggle("secondary", chatViewMode !== "discord"); }
       if (chatViewMode === "discord") discordSelfStatus.textContent = micEnabled ? "🎤 Mic On" : (speakerMuted ? "🔇 Deafened" : "🔊 Listening");
       const someoneElseSharing = Boolean(activeSharer && activeSharer !== clientId);
       hostStopShareBtn.classList.toggle("hidden", !(strictHost && someoneElseSharing));
@@ -4079,6 +4320,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function sendSignal(payload) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload)); }
 
     function enterMeetingScreen(roomId, title) {
+      if (!currentUser) { updateLobbyForAuth("Please sign in with your email to enter this meeting."); return; }
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
@@ -4124,6 +4366,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       sock.onmessage = async (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === "pong") return;
+        if (msg.type === "auth_required") {
+          isLeavingCall = true;
+          currentUser = null;
+          await performLeaveMeeting();
+          updateLobbyForAuth(msg.reason || "Please sign in with your email to enter this room.");
+          return;
+        }
         if (msg.type === "room_full") { isLeavingCall = true; alert(msg.reason || "Room is full."); await performLeaveMeeting(); return; }
         if (msg.type === "waiting_room") { waitingRoomOverlay.classList.remove("hidden"); waitingRoomStatus.textContent = msg.host_present ? "Waiting for the meeting owner to let you in..." : "Waiting for the meeting owner to join and let you in..."; return; }
         if (msg.type === "kicked_by_host") {
@@ -4309,8 +4558,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       checkUrlForRoom();
     });
-    checkOwnerAccess();
-    checkUrlForRoom();
+    checkAuthStatus();
   </script>
 </body>
 </html>"""
@@ -4337,7 +4585,8 @@ def init_db():
                 record_meeting INTEGER NOT NULL DEFAULT 0,
                 require_join_approval INTEGER NOT NULL DEFAULT 0,
                 duration_minutes INTEGER NOT NULL DEFAULT 0,
-                chat_view_mode TEXT NOT NULL DEFAULT 'standard'
+                chat_view_mode TEXT NOT NULL DEFAULT 'standard',
+                host_email TEXT
             )
         """)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
@@ -4353,9 +4602,35 @@ def init_db():
             conn.execute("ALTER TABLE meetings ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 0")
         if "chat_view_mode" not in cols:
             conn.execute("ALTER TABLE meetings ADD COLUMN chat_view_mode TEXT NOT NULL DEFAULT 'standard'")
+        if "host_email" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN host_email TEXT")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                email TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
 
 
 init_db()
+
+
+def _db_get_user_by_email(email: str) -> dict | None:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    return dict(row) if row else None
+
+
+def _db_create_user(user_id: str, email: str, name: str, password_hash: str, created_at: str):
+    with _connect_db() as conn:
+        conn.execute(
+            "INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, email, name, password_hash, created_at),
+        )
 
 
 def _db_get_meeting_row(meeting_id: str) -> dict | None:
@@ -4368,7 +4643,7 @@ def _db_get_meeting_row(meeting_id: str) -> dict | None:
 def _db_insert_meeting(values: tuple):
     with _connect_db() as conn:
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             values,
         )
 
@@ -4555,6 +4830,17 @@ def cleanup_room_resources(room_id: str):
                 pass
 
 
+class AuthRegister(BaseModel):
+    email: str
+    password: str
+    name: str = ""
+
+
+class AuthLogin(BaseModel):
+    email: str
+    password: str
+
+
 class MeetingCreate(BaseModel):
     title: str = "Instant Meeting"
     host_name: str = "Host"
@@ -4602,6 +4888,73 @@ async def serve_app(room_id: str | None = None):
     )
 
 
+@app.get("/api/auth/me")
+async def auth_me(request: Request):
+    user = get_request_user(request)
+    if not user:
+        return {"authenticated": False}
+    return {"authenticated": True, "email": user["email"], "name": user["name"]}
+
+
+@app.post("/api/auth/register")
+async def auth_register(payload: AuthRegister, request: Request, response: Response):
+    check_rate_limit(f"auth:{get_client_ip(request)}", 15, 60.0)
+    email = (payload.email or "").strip().lower()
+    if not EMAIL_RE.match(email) or len(email) > 120:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    password = payload.password or ""
+    if len(password) < 6 or len(password) > 128:
+        raise HTTPException(status_code=400, detail="Password must be between 6 and 128 characters.")
+    existing = await asyncio.to_thread(_db_get_user_by_email, email)
+    if existing:
+        raise HTTPException(status_code=409, detail="This email is already registered. Please sign in.")
+    name = (payload.name or email.split("@")[0]).strip()[:60] or "User"
+    user_id = secrets.token_hex(12)
+    pw_hash = _hash_password(password)
+    created_at = datetime.now(timezone.utc).isoformat()
+    await asyncio.to_thread(_db_create_user, user_id, email, name, pw_hash, created_at)
+    token = create_session_token(user_id, email, name)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+        path="/",
+    )
+    return {"authenticated": True, "email": email, "name": name}
+
+
+@app.post("/api/auth/login")
+async def auth_login(payload: AuthLogin, request: Request, response: Response):
+    check_rate_limit(f"auth:{get_client_ip(request)}", 15, 60.0)
+    email = (payload.email or "").strip().lower()
+    password = payload.password or ""
+    if not EMAIL_RE.match(email) or not password:
+        raise HTTPException(status_code=400, detail="Invalid email or password.")
+    user = await asyncio.to_thread(_db_get_user_by_email, email)
+    if not user or not _verify_password(password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Incorrect email or password.")
+    token = create_session_token(user["id"], user["email"], user["name"])
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+        path="/",
+    )
+    return {"authenticated": True, "email": user["email"], "name": user["name"]}
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(response: Response):
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    return {"authenticated": False}
+
+
 @app.get("/api/owner-status")
 async def owner_status(request: Request):
     return {"is_main_host": is_main_host_request(request)}
@@ -4628,12 +4981,13 @@ async def get_user_avatar(room_id: str, client_id: str, request: Request):
 
 @app.post("/api/meetings")
 async def create_meeting(payload: MeetingCreate, request: Request):
+    user = require_request_user(request)
     check_rate_limit(f"create:{get_client_ip(request)}", 20, 60.0)
     meeting_id = generate_meeting_code()
     host_key = secrets.token_urlsafe(16)
     created_at = datetime.now(timezone.utc).isoformat()
     title = (payload.title or "Meeting").strip()[:120] or "Meeting"
-    host_name = (payload.host_name or "Host").strip()[:60] or "Host"
+    host_name = (payload.host_name or user["name"] or "Host").strip()[:60] or "Host"
     scheduled_at = payload.scheduled_at[:64] if isinstance(payload.scheduled_at, str) and payload.scheduled_at else None
     duration_minutes = max(0, min(1440, int(payload.duration_minutes or 0)))
     chat_view_mode = "discord" if payload.chat_view_mode == "discord" else "standard"
@@ -4642,7 +4996,7 @@ async def create_meeting(payload: MeetingCreate, request: Request):
         (
             meeting_id, title, host_name, scheduled_at, created_at, host_key,
             int(payload.require_screen_approval), int(payload.record_meeting),
-            int(payload.require_join_approval), duration_minutes, chat_view_mode,
+            int(payload.require_join_approval), duration_minutes, chat_view_mode, user["email"],
         ),
     )
     return {
@@ -4854,9 +5208,7 @@ async def get_recording_file(filename: str, request: Request, download: int = 0)
         return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type="video/webm")
     headers["Content-Length"] = str(file_size)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type="video/webm")
-
-
-# --- Non-blocking WebSocket Queue Fan-Out ---
+    # --- Non-blocking WebSocket Queue Fan-Out ---
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
@@ -5114,6 +5466,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
         await websocket.close(code=1008)
         return
     await websocket.accept()
+    auth_user = verify_session_token(websocket.cookies.get(SESSION_COOKIE_NAME, ""))
+    if not auth_user:
+        await websocket.send_text(json.dumps({"type": "auth_required", "reason": "Please sign in with your email to enter this meeting."}))
+        await websocket.close(code=1008)
+        return
     meeting_row = await get_meeting_row(room_id)
 
     if room_id not in rooms:
@@ -5147,14 +5504,15 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "whiteboard_strokes": [],
             "chat_view_mode": "discord" if (meeting_row and meeting_row.get("chat_view_mode") == "discord") else "standard",
             "kicked_ids": set(),
+            "kicked_emails": set(),
             "is_ad_hoc": meeting_row is None,
         }
 
     meta = room_meta[room_id]
-    user_name = (name or "Guest").strip()[:60] or "Guest"
+    user_name = (name or auth_user.get("name") or "Guest").strip()[:60] or "Guest"
     out_queue: asyncio.Queue = asyncio.Queue(maxsize=WS_OUTBOUND_QUEUE_MAX)
     sender_task = asyncio.create_task(_ws_sender_loop(websocket, out_queue))
-    conn = {"ws": websocket, "name": user_name, "avatar_v": "", "queue": out_queue, "sender_task": sender_task}
+    conn = {"ws": websocket, "name": user_name, "email": auth_user["email"], "avatar_v": "", "queue": out_queue, "sender_task": sender_task}
 
     is_host = False
     joined_or_waiting = False
@@ -5187,7 +5545,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
             if msg_type == "join_room" and not joined_or_waiting:
                 joined_or_waiting = True
-                user_name = (str(message.get("name") or name or "Guest")).strip()[:60] or "Guest"
+                user_name = (str(message.get("name") or name or auth_user.get("name") or "Guest")).strip()[:60] or "Guest"
                 conn["name"] = user_name
                 conn["avatar_v"] = decode_and_store_avatar(room_id, client_id, message.get("avatar"))
 
@@ -5198,10 +5556,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
                 latest_row = await get_meeting_row(room_id)
                 expected_secret = (latest_row.get("host_key") if latest_row else None) or meta.get("host_secret")
+                host_email_match = bool(latest_row and latest_row.get("host_email") and latest_row["host_email"] == auth_user["email"])
                 if expected_secret:
-                    is_host = bool(host_key and secrets.compare_digest(host_key, expected_secret))
+                    is_host = host_email_match or bool(host_key and secrets.compare_digest(host_key, expected_secret))
                 else:
-                    is_host = meta["host_id"] is None
+                    is_host = host_email_match or (meta["host_id"] is None)
                     if is_host:
                         meta["host_secret"] = secrets.token_urlsafe(16)
 
@@ -5215,7 +5574,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     and secrets.compare_digest(req_rejoin_token, meta["rejoin_tokens"].get(client_id, ""))
                 )
 
-                if not is_host and client_id in meta.get("kicked_ids", set()):
+                if not is_host and (client_id in meta.get("kicked_ids", set()) or auth_user["email"] in meta.get("kicked_emails", set())):
                     await websocket.send_text(json.dumps({"type": "kicked_by_host", "reason": "You were kicked out of this meeting by the host."}))
                     await websocket.close()
                     return
@@ -5495,6 +5854,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     })
                     if target in waiting_rooms.get(room_id, {}):
                         w_conn = waiting_rooms[room_id].pop(target)
+                        if w_conn.get("email"):
+                            meta.setdefault("kicked_emails", set()).add(w_conn["email"])
                         meta.get("avatars", {}).pop(target, None)
                         try:
                             await asyncio.wait_for(w_conn["ws"].send_text(kick_payload), timeout=1.5)
@@ -5504,6 +5865,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         broadcast_waiting_count(room_id)
                     elif target in rooms.get(room_id, {}):
                         t_conn = rooms[room_id].pop(target)
+                        if t_conn.get("email"):
+                            meta.setdefault("kicked_emails", set()).add(t_conn["email"])
                         t_name = t_conn["name"]
                         meta["rejoin_tokens"].pop(target, None)
                         meta["upload_tokens"].pop(target, None)
