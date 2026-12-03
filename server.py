@@ -12,11 +12,13 @@ import string
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.request import Request as UrlRequest, urlopen
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from livekit import api as lk_api
 from pydantic import BaseModel
 
@@ -2919,6 +2921,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       box.classList.remove("hidden");
     }
 
+    let initialAuthError = new URLSearchParams(location.search).get("auth_error") || "";
+    if (initialAuthError) {
+      try { history.replaceState({}, "", location.pathname); } catch {}
+    }
+
     function updateLobbyForAuth(customNotice = "") {
       const loggedIn = Boolean(currentUser && currentUser.email);
       lobbyHeader.classList.toggle("auth-centered", !loggedIn);
@@ -2928,7 +2935,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       profileSetupBox.classList.toggle("hidden", !loggedIn);
 
       if (!loggedIn) {
-        showAuthNotice("");
+        if (initialAuthError) {
+          showAuthNotice(initialAuthError, true);
+          initialAuthError = "";
+        } else {
+          showAuthNotice("");
+        }
         directRoomCard.classList.add("hidden");
         lobbyHomeSections.classList.add("hidden");
         const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
@@ -2994,9 +3006,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
 
     document.querySelectorAll(".oauth-btn[data-provider]").forEach((btn) => {
-      btn.onclick = () => {
-        const provider = btn.dataset.provider;
-        showAuthNotice(`${provider} sign-in is not configured on the server yet.`);
+      btn.onclick = async () => {
+        const provider = btn.dataset.provider.toLowerCase();
+        const nextUrl = location.pathname.startsWith("/room/") ? location.pathname : "/";
+        try {
+          const res = await fetch("/api/auth/providers");
+          if (res.ok) {
+            const enabled = await res.json();
+            if (!enabled[provider]) {
+              showAuthNotice(`${btn.dataset.provider} sign-in is not configured on the server yet.`);
+              return;
+            }
+          }
+        } catch {}
+        window.location.href = `/api/auth/oauth/${encodeURIComponent(provider)}?next=${encodeURIComponent(nextUrl)}`;
       };
     });
 
@@ -4979,6 +5002,189 @@ async def auth_login(payload: AuthLogin, request: Request, response: Response):
 async def auth_logout(response: Response):
     response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
     return {"authenticated": False}
+
+
+OAUTH_STATE_COOKIE = "fh_oauth_state"
+
+
+def _get_oauth_configs() -> dict[str, dict]:
+    return {
+        "google": {
+            "client_id": os.getenv("GOOGLE_CLIENT_ID", "").strip(),
+            "client_secret": os.getenv("GOOGLE_CLIENT_SECRET", "").strip(),
+            "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+            "token_url": "https://oauth2.googleapis.com/token",
+            "userinfo_url": "https://openidconnect.googleapis.com/v1/userinfo",
+            "scope": "openid email profile",
+        },
+        "microsoft": {
+            "client_id": os.getenv("MICROSOFT_CLIENT_ID", "").strip(),
+            "client_secret": os.getenv("MICROSOFT_CLIENT_SECRET", "").strip(),
+            "auth_url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            "token_url": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+            "userinfo_url": "https://graph.microsoft.com/v1.0/me",
+            "scope": "openid email profile User.Read",
+        },
+        "facebook": {
+            "client_id": os.getenv("FACEBOOK_CLIENT_ID", "").strip(),
+            "client_secret": os.getenv("FACEBOOK_CLIENT_SECRET", "").strip(),
+            "auth_url": "https://www.facebook.com/v19.0/dialog/oauth",
+            "token_url": "https://graph.facebook.com/v19.0/oauth/access_token",
+            "userinfo_url": "https://graph.facebook.com/me?fields=id,name,email",
+            "scope": "email,public_profile",
+        },
+    }
+
+
+def _oauth_base_url(request: Request) -> str:
+    env_base = os.getenv("OAUTH_BASE_URL", "").strip().rstrip("/")
+    if env_base:
+        return env_base
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
+
+
+def _oauth_http_json(url: str, data: dict | None = None, headers: dict | None = None) -> dict:
+    hdrs = {"Accept": "application/json", **(headers or {})}
+    body = urlencode(data).encode("utf-8") if data is not None else None
+    if body is not None:
+        hdrs.setdefault("Content-Type", "application/x-www-form-urlencoded")
+    req = UrlRequest(url, data=body, headers=hdrs, method="POST" if body is not None else "GET")
+    try:
+        with urlopen(req, timeout=12) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"OAuth HTTP {e.code}: {err_body[:200]}")
+
+
+@app.get("/api/auth/providers")
+async def auth_providers():
+    cfgs = _get_oauth_configs()
+    return {
+        "google": bool(cfgs["google"]["client_id"] and cfgs["google"]["client_secret"]),
+        "microsoft": bool(cfgs["microsoft"]["client_id"] and cfgs["microsoft"]["client_secret"]),
+        "facebook": bool(cfgs["facebook"]["client_id"] and cfgs["facebook"]["client_secret"]),
+        "apple": False,
+    }
+
+
+@app.get("/api/auth/oauth/{provider}")
+async def oauth_start(provider: str, request: Request, next: str = "/"):
+    check_rate_limit(f"oauth:{get_client_ip(request)}", 20, 60.0)
+    provider = provider.lower()
+    cfg = _get_oauth_configs().get(provider)
+    if not cfg or not cfg["client_id"] or not cfg["client_secret"]:
+        return RedirectResponse(f"/?auth_error={quote(f'{provider.title()} sign-in is not configured on the server.')}")
+
+    safe_next = next if (next.startswith("/") and not next.startswith("//")) else "/"
+    nonce = secrets.token_urlsafe(24)
+    state_payload = json.dumps({"n": nonce, "next": safe_next, "exp": int(time.time()) + 600}, separators=(",", ":"))
+    b64 = base64.urlsafe_b64encode(state_payload.encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(SESSION_SECRET, b64.encode("ascii"), hashlib.sha256).hexdigest()
+    state = f"{b64}.{sig}"
+
+    redirect_uri = f"{_oauth_base_url(request)}/api/auth/oauth/{provider}/callback"
+    params = {
+        "client_id": cfg["client_id"],
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": cfg["scope"],
+        "state": state,
+    }
+    if provider == "google":
+        params["prompt"] = "select_account"
+
+    resp = RedirectResponse(f"{cfg['auth_url']}?{urlencode(params)}")
+    resp.set_cookie(
+        key=OAUTH_STATE_COOKIE,
+        value=nonce,
+        max_age=600,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+        path="/",
+    )
+    return resp
+
+
+@app.get("/api/auth/oauth/{provider}/callback")
+async def oauth_callback(provider: str, request: Request, code: str = "", state: str = "", error: str = ""):
+    check_rate_limit(f"oauth:{get_client_ip(request)}", 20, 60.0)
+    provider = provider.lower()
+    cfg = _get_oauth_configs().get(provider)
+    if error or not code or not cfg or not cfg["client_id"] or not cfg["client_secret"]:
+        return RedirectResponse(f"/?auth_error={quote(error or 'OAuth login cancelled or failed.')}")
+
+    cookie_nonce = request.cookies.get(OAUTH_STATE_COOKIE, "")
+    try:
+        b64, sig = state.rsplit(".", 1)
+        expected_sig = hmac.new(SESSION_SECRET, b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            raise ValueError("Bad signature")
+        padded = b64 + "=" * (-len(b64) % 4)
+        st = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        if int(st.get("exp", 0)) < int(time.time()) or not cookie_nonce or not secrets.compare_digest(st.get("n", ""), cookie_nonce):
+            raise ValueError("Expired or mismatched state")
+        safe_next = st.get("next", "/")
+        if not isinstance(safe_next, str) or not safe_next.startswith("/") or safe_next.startswith("//"):
+            safe_next = "/"
+    except Exception:
+        return RedirectResponse("/?auth_error=Invalid+or+expired+login+session.+Please+try+again.")
+
+    redirect_uri = f"{_oauth_base_url(request)}/api/auth/oauth/{provider}/callback"
+    try:
+        token_data = await asyncio.to_thread(
+            _oauth_http_json,
+            cfg["token_url"],
+            {
+                "client_id": cfg["client_id"],
+                "client_secret": cfg["client_secret"],
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+        )
+        access_token = token_data.get("access_token", "")
+        if not access_token:
+            raise RuntimeError("Missing access token")
+
+        profile = await asyncio.to_thread(
+            _oauth_http_json,
+            cfg["userinfo_url"],
+            None,
+            {"Authorization": f"Bearer {access_token}"},
+        )
+        email = (profile.get("email") or profile.get("mail") or profile.get("userPrincipalName") or "").strip().lower()
+        name = (profile.get("name") or profile.get("displayName") or email.split("@")[0] or "User").strip()[:60]
+        if not EMAIL_RE.match(email):
+            return RedirectResponse("/?auth_error=Your+account+did+not+return+a+valid+email+address.")
+    except Exception:
+        return RedirectResponse(f"/?auth_error={quote(f'{provider.title()} sign-in failed. Check server credentials and redirect URI.')}")
+
+    user = await asyncio.to_thread(_db_get_user_by_email, email)
+    if not user:
+        user_id = secrets.token_hex(12)
+        pw_hash = _hash_password(secrets.token_urlsafe(32))
+        await asyncio.to_thread(_db_create_user, user_id, email, name, pw_hash, datetime.now(timezone.utc).isoformat())
+    else:
+        user_id = user["id"]
+        name = user["name"] or name
+
+    session_token = create_session_token(user_id, email, name)
+    resp = RedirectResponse(safe_next)
+    resp.delete_cookie(key=OAUTH_STATE_COOKIE, path="/")
+    resp.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_token,
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+        path="/",
+    )
+    return resp
 
 
 @app.get("/api/owner-status")
