@@ -6141,6 +6141,17 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     await upsert_meeting_policy(room_id, meta)
                     broadcast_room(room_id, build_policy_payload(room_id))
 
+            elif msg_type == "set_bell_policy":
+                if client_id == meta["host_id"]:
+                    if "enabled" in message:
+                        meta["entry_bell_enabled"] = bool(message.get("enabled"))
+                    if "ringtone" in message:
+                        rt = str(message.get("ringtone") or "classic")
+                        if rt in VALID_BELL_RINGTONES:
+                            meta["entry_bell_ringtone"] = rt
+                    await upsert_meeting_policy(room_id, meta)
+                    broadcast_room(room_id, build_policy_payload(room_id))
+
             elif msg_type == "host_kick_member":
                 if client_id == meta["host_id"] and target and target != client_id:
                     meta.setdefault("kicked_ids", set()).add(target)
