@@ -375,7 +375,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #controls-dock.more-open .secondary-controls { display: flex; animation: popIn 0.14s ease-out; }
     #controls-dock.more-open #mobile-more-btn { background: #8ab4f8; color: #202124; }
     .secondary-controls button, .secondary-controls select { flex: 1 1 45%; font-size: 0.83rem; padding: 0.55rem 0.7rem; border-radius: 10px; }
-    #view-mode-select, #quality-mode-select, #call-theme-select, #lobby-theme-select { width: auto; padding: 0.48rem 0.65rem; font-size: 0.83rem; font-weight: 600; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); cursor: pointer; }
+    #view-mode-select, #quality-mode-select, #call-theme-select, #lobby-theme-select, #bell-ringtone-select { width: auto; padding: 0.48rem 0.65rem; font-size: 0.83rem; font-weight: 600; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); cursor: pointer; }
     .badge { background: #ea4335; color: #fff; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; margin-left: 3px; }
     .badge.amber { background: #e37400; }
 
@@ -711,6 +711,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="instant-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="instant-record-chk" type="checkbox" /> Record this meeting automatically</label>
+          <label class="checkbox-row"><input id="instant-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
+          <div><label for="instant-bell-ringtone">Entry Bell Ringtone</label><select id="instant-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
           <button id="instant-btn" class="active">New Instant Meeting</button>
           <hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.25rem 0;" />
           <div><label for="room-input">Join with Meeting Code or Link</label><div class="row"><input id="room-input" type="text" placeholder="e.g. abc-defg-hij" style="flex: 1;" /><button id="join-btn">Join</button></div></div>
@@ -724,6 +726,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
+          <label class="checkbox-row"><input id="sched-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
+          <div><label for="sched-bell-ringtone">Entry Bell Ringtone</label><select id="sched-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
           <button id="sched-btn">Create Scheduled Link</button>
           <div id="sched-result" class="hidden" style="display:flex;flex-direction:column;gap:0.6rem;">
             <div class="link-box" id="sched-link-box"></div>
@@ -1014,6 +1018,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-join-policy-btn" class="secondary hidden"></button>
         <button id="host-policy-btn" class="secondary hidden"></button>
         <button id="host-chat-mode-btn" class="secondary hidden"></button>
+        <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
+        <button id="host-bell-btn" class="secondary hidden" type="button"></button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
@@ -1070,6 +1076,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const instantChatMode = document.getElementById("instant-chat-mode");
     const instantApprovalChk = document.getElementById("instant-approval-chk");
     const instantRecordChk = document.getElementById("instant-record-chk");
+    const instantBellChk = document.getElementById("instant-bell-chk");
+    const instantBellRingtone = document.getElementById("instant-bell-ringtone");
     const directRoomCard = document.getElementById("direct-room-card");
     const directRoomTitle = document.getElementById("direct-room-title");
     const directRoomTime = document.getElementById("direct-room-time");
@@ -1083,6 +1091,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const schedChatMode = document.getElementById("sched-chat-mode");
     const schedApprovalChk = document.getElementById("sched-approval-chk");
     const schedRecordChk = document.getElementById("sched-record-chk");
+    const schedBellChk = document.getElementById("sched-bell-chk");
+    const schedBellRingtone = document.getElementById("sched-bell-ringtone");
     const schedBtn = document.getElementById("sched-btn");
     const schedResult = document.getElementById("sched-result");
     const schedLinkBox = document.getElementById("sched-link-box");
@@ -1152,6 +1162,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostJoinPolicyBtn = document.getElementById("host-join-policy-btn");
     const hostPolicyBtn = document.getElementById("host-policy-btn");
     const hostChatModeBtn = document.getElementById("host-chat-mode-btn");
+    const hostBellBtn = document.getElementById("host-bell-btn");
+    const bellRingtoneSelect = document.getElementById("bell-ringtone-select");
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
     const camFxBtn = document.getElementById("cam-fx-btn");
     const voiceFxBtn = document.getElementById("voice-fx-btn");
@@ -1293,6 +1305,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let wantMicOnJoin = false, wantCamOnJoin = false, micEnabled = false, camEnabled = false, speakerMuted = false;
     let isSharingScreen = false, hasJoinedRoom = false, isHost = false;
     let requireScreenApproval = true, requireJoinApproval = false, roomLocked = false, autoRecordOnJoin = false, isMeetingRecording = false;
+    let entryBellEnabled = true, entryBellRingtone = localStorage.getItem("vc_bell_ringtone") || "classic";
     let activeSharer = null, activeSharerName = null, screenRequestPending = false, screenShareApproved = false;
 
     let screenZoomScale = 1, screenZoomTx = 0, screenZoomTy = 0;
@@ -2245,7 +2258,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     prevPageBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderVisibleTiles(); } };
     nextPageBtn.onclick = () => { if (currentPage < Math.max(1, Math.ceil(tileOrder.length / getPageSize()))) { currentPage++; renderVisibleTiles(); } };
-    function playChime(notes) {
+    const BELL_RINGTONES = {
+      classic: { wave: "sine", step: 0.11, vol: 0.14, notes: [[523.25, 0.18], [659.25, 0.28]] },
+      doorbell: { wave: "triangle", step: 0.24, vol: 0.15, notes: [[659.25, 0.26], [523.25, 0.55]] },
+      crystal: { wave: "sine", step: 0.08, vol: 0.12, notes: [[523.25, 0.18], [659.25, 0.18], [783.99, 0.2], [1046.5, 0.36]] },
+      piano: { wave: "triangle", step: 0.1, vol: 0.13, notes: [[392.0, 0.22], [493.88, 0.22], [587.33, 0.24], [783.99, 0.4]] },
+      zen: { wave: "sine", step: 0.02, vol: 0.13, notes: [[329.63, 0.9], [659.25, 0.7], [987.77, 0.45]] },
+      retro: { wave: "square", step: 0.08, vol: 0.07, notes: [[987.77, 0.09], [1318.51, 0.26]] }
+    };
+
+    function playChime(notes, waveType = "sine", stepSec = 0.11, peakVol = 0.14) {
       if (speakerMuted) return;
       try {
         const ctx = unlockUiAudio(); if (!ctx) return;
@@ -2253,20 +2275,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const now = ctx.currentTime + 0.005;
           notes.forEach(([freq, dur], idx) => {
             const osc = ctx.createOscillator(), gain = ctx.createGain();
-            osc.type = "sine"; osc.frequency.setValueAtTime(freq, now + idx * 0.11);
-            gain.gain.setValueAtTime(0.001, now + idx * 0.11);
-            gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.11 + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + dur);
+            osc.type = waveType;
+            osc.frequency.setValueAtTime(freq, now + idx * stepSec);
+            gain.gain.setValueAtTime(0.001, now + idx * stepSec);
+            gain.gain.exponentialRampToValueAtTime(peakVol, now + idx * stepSec + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * stepSec + dur);
             osc.connect(gain); gain.connect(ctx.destination);
-            osc.start(now + idx * 0.11); osc.stop(now + idx * 0.11 + dur + 0.02);
+            osc.start(now + idx * stepSec); osc.stop(now + idx * stepSec + dur + 0.02);
           });
         };
         if (ctx.state === "suspended") ctx.resume().then(schedule).catch(() => {});
         else schedule();
       } catch {}
     }
-    function playJoinSound() { playChime([[523.25, 0.16], [659.25, 0.24]]); }
-    function playWaitingKnockSound() { playChime([[440, 0.14], [554.37, 0.14], [659.25, 0.25]]); }
+
+    function playBellTone(ringtoneKey = entryBellRingtone, forcePreview = false) {
+      if (!forcePreview && !entryBellEnabled) return;
+      const preset = BELL_RINGTONES[ringtoneKey] || BELL_RINGTONES.classic;
+      playChime(preset.notes, preset.wave, preset.step, preset.vol);
+    }
+    function playJoinSound() { playBellTone(entryBellRingtone, false); }
+    function playWaitingKnockSound() { playBellTone(entryBellRingtone, false); }
 
     function getMeetingUrl(roomId) { return `${location.origin}/room/${encodeURIComponent(roomId)}`; }
     function escapeHtml(str) { return String(str).replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s])); }
@@ -2982,7 +3011,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     instantBtn.onclick = async () => {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before creating a meeting."); return; }
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked, chat_view_mode: instantChatMode.value }) });
+      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked, chat_view_mode: instantChatMode.value, entry_bell_enabled: instantBellChk.checked, entry_bell_ringtone: instantBellRingtone.value }) });
       if (res.status === 401) { currentUser = null; updateLobbyForAuth("Session expired. Please sign in with your email."); return; }
       if (!res.ok) { alert("Could not create meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
@@ -3001,7 +3030,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before scheduling a meeting."); return; }
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked, chat_view_mode: schedChatMode.value }) });
+      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked, chat_view_mode: schedChatMode.value, entry_bell_enabled: schedBellChk.checked, entry_bell_ringtone: schedBellRingtone.value }) });
       if (res.status === 401) { currentUser = null; updateLobbyForAuth("Session expired. Please sign in with your email."); return; }
       if (!res.ok) { alert("Could not schedule meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
@@ -4264,6 +4293,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (strictHost) { hostPolicyBtn.textContent = requireScreenApproval ? "Screen: Approval Req." : "Screen: Anyone"; hostPolicyBtn.classList.toggle("warning", requireScreenApproval); hostPolicyBtn.classList.toggle("active", !requireScreenApproval); }
       hostChatModeBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) { hostChatModeBtn.textContent = chatViewMode === "discord" ? "🎮 Chat: Discord" : "💬 Chat: Standard"; hostChatModeBtn.classList.toggle("active", chatViewMode === "discord"); hostChatModeBtn.classList.toggle("secondary", chatViewMode !== "discord"); }
+      hostBellBtn.classList.toggle("hidden", !strictHost);
+      if (strictHost) {
+        hostBellBtn.textContent = entryBellEnabled ? "🔔 Entry Bell: On" : "🔕 Entry Bell: Off";
+        hostBellBtn.classList.toggle("active", entryBellEnabled);
+        hostBellBtn.classList.toggle("secondary", !entryBellEnabled);
+      }
+      if (bellRingtoneSelect) {
+        bellRingtoneSelect.value = BELL_RINGTONES[entryBellRingtone] ? entryBellRingtone : "classic";
+        bellRingtoneSelect.disabled = !entryBellEnabled && !strictHost;
+        bellRingtoneSelect.title = entryBellEnabled ? "Select Entry Bell Ringtone" : "Entry Bell is turned off by host";
+      }
       if (chatViewMode === "discord") discordSelfStatus.textContent = micEnabled ? "🎤 Mic On" : (speakerMuted ? "🔇 Deafened" : "🔊 Listening");
       const someoneElseSharing = Boolean(activeSharer && activeSharer !== clientId);
       hostStopShareBtn.classList.toggle("hidden", !(strictHost && someoneElseSharing));
@@ -4296,6 +4336,24 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     cancelWaitingBtn.onclick = () => { performLeaveMeeting(); };
     hostPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_screen_policy", require_approval: !requireScreenApproval }); };
     hostChatModeBtn.onclick = () => { if (isHost) sendSignal({ type: "set_chat_view_mode", chat_view_mode: chatViewMode === "discord" ? "standard" : "discord" }); };
+    hostBellBtn.onclick = () => {
+      if (!isHost || currentHostId !== clientId) return;
+      sendSignal({ type: "set_bell_policy", enabled: !entryBellEnabled });
+    };
+    bellRingtoneSelect.onchange = () => {
+      const chosen = bellRingtoneSelect.value;
+      entryBellRingtone = chosen;
+      try { localStorage.setItem("vc_bell_ringtone", chosen); } catch {}
+      playBellTone(chosen, true);
+      if (isHost && currentHostId === clientId) {
+        sendSignal({ type: "set_bell_policy", ringtone: chosen });
+      } else if (!entryBellEnabled) {
+        showNoticeBanner("🔕 Entry bell is currently turned off by the host.", "", 2500);
+      }
+      controlsDock.classList.remove("more-open");
+    };
+    instantBellRingtone.onchange = () => playBellTone(instantBellRingtone.value, true);
+    schedBellRingtone.onchange = () => playBellTone(schedBellRingtone.value, true);
     hostStopShareBtn.onclick = () => { if (isHost) sendSignal({ type: "host_stop_share" }); controlsDock.classList.remove("more-open"); };
 
     screenBtn.onclick = async () => {
@@ -4423,6 +4481,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (msg.is_recording && !isReconnect) showNoticeBanner("🔴 Notice: This meeting is currently being recorded by the host.", "denied", 6000);
 
+          entryBellEnabled = msg.entry_bell_enabled !== false;
+          if (msg.entry_bell_ringtone && BELL_RINGTONES[msg.entry_bell_ringtone]) entryBellRingtone = msg.entry_bell_ringtone;
           applyChatViewMode(msg.chat_view_mode || "standard");
           if (!isReconnect && chatViewMode === "discord" && window.innerWidth > 900) {
             chatPanel.classList.remove("hidden"); participantsPanel.classList.add("hidden");
@@ -4446,6 +4506,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (typeof msg.whiteboard_open === "boolean") wbOpen = msg.whiteboard_open;
           if (typeof msg.whiteboard_locked === "boolean") wbLocked = msg.whiteboard_locked;
           if (msg.chat_view_mode && msg.chat_view_mode !== chatViewMode) applyChatViewMode(msg.chat_view_mode);
+          if (typeof msg.entry_bell_enabled === "boolean") entryBellEnabled = msg.entry_bell_enabled;
+          if (msg.entry_bell_ringtone && BELL_RINGTONES[msg.entry_bell_ringtone]) entryBellRingtone = msg.entry_bell_ringtone;
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (!requireScreenApproval) { screenRequestPending = false; screenShareApproved = false; pendingScreenRequests = {}; }
           updateControlButtons();
@@ -4512,7 +4574,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1; currentVisibleTileIds = new Set(["local"]);
       wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; isSharingScreen = false; hasJoinedRoom = false;
-      isHost = false; autoRecordOnJoin = false; isMeetingRecording = false; requireJoinApproval = false; activeSharer = null; activeSharerName = null; screenRequestPending = false; screenShareApproved = false;
+      isHost = false; autoRecordOnJoin = false; isMeetingRecording = false; requireJoinApproval = false; entryBellEnabled = true; activeSharer = null; activeSharerName = null; screenRequestPending = false; screenShareApproved = false;
       audioContainer.innerHTML = ""; await hideScreenStage(); whiteboardStage.classList.add("hidden"); videoGrid.innerHTML = ""; reactionLayer.innerHTML = ""; bannerContainer.innerHTML = ""; publicMessages.innerHTML = ""; privateMessages.innerHTML = ""; participantSearch.value = "";
       if (dmSearch) dmSearch.value = "";
       controlsDock.classList.remove("more-open"); participantsPanel.classList.add("hidden"); chatPanel.classList.add("hidden");
@@ -4567,6 +4629,9 @@ def _connect_db() -> sqlite3.Connection:
     return conn
 
 
+VALID_BELL_RINGTONES = {"classic", "doorbell", "crystal", "piano", "zen", "retro"}
+
+
 def init_db():
     with _connect_db() as conn:
         conn.execute("""
@@ -4582,7 +4647,9 @@ def init_db():
                 require_join_approval INTEGER NOT NULL DEFAULT 0,
                 duration_minutes INTEGER NOT NULL DEFAULT 0,
                 chat_view_mode TEXT NOT NULL DEFAULT 'standard',
-                host_email TEXT
+                host_email TEXT,
+                entry_bell_enabled INTEGER NOT NULL DEFAULT 1,
+                entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic'
             )
         """)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
@@ -4600,6 +4667,10 @@ def init_db():
             conn.execute("ALTER TABLE meetings ADD COLUMN chat_view_mode TEXT NOT NULL DEFAULT 'standard'")
         if "host_email" not in cols:
             conn.execute("ALTER TABLE meetings ADD COLUMN host_email TEXT")
+        if "entry_bell_enabled" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN entry_bell_enabled INTEGER NOT NULL DEFAULT 1")
+        if "entry_bell_ringtone" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic'")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY,
@@ -4639,7 +4710,7 @@ def _db_get_meeting_row(meeting_id: str) -> dict | None:
 def _db_insert_meeting(values: tuple):
     with _connect_db() as conn:
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             values,
         )
 
@@ -4648,7 +4719,7 @@ def _db_list_meetings() -> list[dict]:
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode "
+            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone "
             "FROM meetings ORDER BY COALESCE(scheduled_at, created_at) ASC"
         ).fetchall()
     return [
@@ -4659,6 +4730,8 @@ def _db_list_meetings() -> list[dict]:
             "require_join_approval": bool(r["require_join_approval"]),
             "duration_minutes": int(r["duration_minutes"] or 0),
             "chat_view_mode": "discord" if r["chat_view_mode"] == "discord" else "standard",
+            "entry_bell_enabled": bool(r["entry_bell_enabled"]) if r["entry_bell_enabled"] is not None else True,
+            "entry_bell_ringtone": r["entry_bell_ringtone"] if r["entry_bell_ringtone"] in VALID_BELL_RINGTONES else "classic",
         }
         for r in rows
     ]
@@ -4669,21 +4742,22 @@ def _db_delete_meeting(meeting_id: str) -> int:
         return conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount
 
 
-def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str):
+def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str):
     cvm = "discord" if chat_view_mode == "discord" else "standard"
+    bell_rt = entry_bell_ringtone if entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
     with _connect_db() as conn:
         existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (room_id,)).fetchone()
         if existing:
             conn.execute(
-                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
-                (int(require_join), int(require_screen), cvm, host_secret, room_id),
+                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, entry_bell_enabled = ?, entry_bell_ringtone = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
+                (int(require_join), int(require_screen), cvm, int(entry_bell_enabled), bell_rt, host_secret, room_id),
             )
         else:
             conn.execute(
-                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     room_id, f"Room {room_id}", "Host", None, datetime.now(timezone.utc).isoformat(),
-                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm,
+                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, int(entry_bell_enabled), bell_rt,
                 ),
             )
 
@@ -4702,6 +4776,8 @@ async def upsert_meeting_policy(room_id: str, meta: dict):
         bool(meta["auto_record"]),
         int(meta.get("duration_minutes", 0)),
         meta.get("chat_view_mode", "standard"),
+        bool(meta.get("entry_bell_enabled", True)),
+        meta.get("entry_bell_ringtone", "classic"),
     )
 
 
@@ -4846,6 +4922,8 @@ class MeetingCreate(BaseModel):
     require_join_approval: bool = False
     duration_minutes: int = 0
     chat_view_mode: str = "standard"
+    entry_bell_enabled: bool = True
+    entry_bell_ringtone: str = "classic"
 
 
 def _find_favicon() -> tuple[Path | None, str]:
@@ -5188,19 +5266,23 @@ async def create_meeting(payload: MeetingCreate, request: Request):
     scheduled_at = payload.scheduled_at[:64] if isinstance(payload.scheduled_at, str) and payload.scheduled_at else None
     duration_minutes = max(0, min(1440, int(payload.duration_minutes or 0)))
     chat_view_mode = "discord" if payload.chat_view_mode == "discord" else "standard"
+    entry_bell_enabled = bool(payload.entry_bell_enabled)
+    entry_bell_ringtone = payload.entry_bell_ringtone if payload.entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
     await asyncio.to_thread(
         _db_insert_meeting,
         (
             meeting_id, title, host_name, scheduled_at, created_at, host_key,
             int(payload.require_screen_approval), int(payload.record_meeting),
             int(payload.require_join_approval), duration_minutes, chat_view_mode, user["email"],
+            int(entry_bell_enabled), entry_bell_ringtone,
         ),
     )
     return {
         "id": meeting_id, "title": title, "host_name": host_name, "scheduled_at": scheduled_at, "created_at": created_at,
         "host_key": host_key, "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
         "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes,
-        "chat_view_mode": chat_view_mode, "link": f"/room/{meeting_id}",
+        "chat_view_mode": chat_view_mode, "entry_bell_enabled": entry_bell_enabled,
+        "entry_bell_ringtone": entry_bell_ringtone, "link": f"/room/{meeting_id}",
     }
 
 
@@ -5219,12 +5301,15 @@ async def get_meeting(meeting_id: str):
             "id": meeting_id, "title": f"Room {meeting_id}", "host_name": None, "scheduled_at": None,
             "require_screen_approval": True, "record_meeting": False, "require_join_approval": False,
             "duration_minutes": 0, "chat_view_mode": "standard",
+            "entry_bell_enabled": True, "entry_bell_ringtone": "classic",
         }
     return {
         "id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"],
         "require_screen_approval": bool(row["require_screen_approval"]), "record_meeting": bool(row["record_meeting"]),
         "require_join_approval": bool(row["require_join_approval"]), "duration_minutes": int(row["duration_minutes"] or 0),
         "chat_view_mode": "discord" if row.get("chat_view_mode") == "discord" else "standard",
+        "entry_bell_enabled": bool(row.get("entry_bell_enabled", 1)),
+        "entry_bell_ringtone": row["entry_bell_ringtone"] if row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES else "classic",
     }
 
 
@@ -5542,6 +5627,8 @@ def build_policy_payload(room_id: str) -> dict:
         "whiteboard_open": meta["whiteboard_open"],
         "whiteboard_locked": meta["whiteboard_locked"],
         "chat_view_mode": meta.get("chat_view_mode", "standard"),
+        "entry_bell_enabled": meta.get("entry_bell_enabled", True),
+        "entry_bell_ringtone": meta.get("entry_bell_ringtone", "classic"),
         "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
@@ -5700,6 +5787,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "whiteboard_locked": False,
             "whiteboard_strokes": [],
             "chat_view_mode": "discord" if (meeting_row and meeting_row.get("chat_view_mode") == "discord") else "standard",
+            "entry_bell_enabled": bool(meeting_row["entry_bell_enabled"]) if (meeting_row and meeting_row.get("entry_bell_enabled") is not None) else True,
+            "entry_bell_ringtone": meeting_row["entry_bell_ringtone"] if (meeting_row and meeting_row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES) else "classic",
             "kicked_ids": set(),
             "kicked_emails": set(),
             "is_ad_hoc": meeting_row is None,
@@ -6035,9 +6124,20 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 if client_id == meta["host_id"]:
                     broadcast_room(room_id, {"type": "muted_by_host", "by": user_name}, exclude_id=client_id)
 
-            elif msg_type == "set_chat_view_mode":
+           elif msg_type == "set_chat_view_mode":
                 if client_id == meta["host_id"]:
                     meta["chat_view_mode"] = "discord" if message.get("chat_view_mode") == "discord" else "standard"
+                    await upsert_meeting_policy(room_id, meta)
+                    broadcast_room(room_id, build_policy_payload(room_id))
+
+            elif msg_type == "set_bell_policy":
+                if client_id == meta["host_id"]:
+                    if "enabled" in message:
+                        meta["entry_bell_enabled"] = bool(message.get("enabled"))
+                    if "ringtone" in message:
+                        rt = str(message.get("ringtone") or "classic")
+                        if rt in VALID_BELL_RINGTONES:
+                            meta["entry_bell_ringtone"] = rt
                     await upsert_meeting_policy(room_id, meta)
                     broadcast_room(room_id, build_policy_payload(room_id))
 
