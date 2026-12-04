@@ -3468,7 +3468,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (err.name === "NotReadableError" || err.name === "TrackStartError") showNoticeBanner(`⚠️ ${typeLabel} is already in use by another app.`, "denied", 5000);
       else showNoticeBanner(`❌ Could not enable ${typeLabel}: ${err.message}`, "denied", 5000);
     }
-
     const VOICE_PRESET_INFO = {
       none: { label: "Normal (Natural Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass (HD)", defaultPitch: -4.0 },
       anime: { label: "Cute / High (HD)", defaultPitch: 3.5 }, helium: { label: "Chipmunk (HD)", defaultPitch: 6.5 },
@@ -4201,8 +4200,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (track.kind === LivekitClient.Track.Kind.Audio) {
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
-        } else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
-        else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
+        } else if (publication.source === LivekitClient.Track.Kind.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        else if (publication.source === LivekitClient.Track.Kind.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackPublished, () => { scheduleSubscriptionSync(); scheduleParticipantsRender(); });
@@ -5679,6 +5678,8 @@ async def admit_user_to_room(
         "whiteboard_locked": meta["whiteboard_locked"],
         "whiteboard_strokes": meta["whiteboard_strokes"],
         "chat_view_mode": meta.get("chat_view_mode", "standard"),
+        "entry_bell_enabled": meta.get("entry_bell_enabled", True),
+        "entry_bell_ringtone": meta.get("entry_bell_ringtone", "classic"),
         "duration_minutes": meta.get("duration_minutes", 0),
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
@@ -6124,7 +6125,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 if client_id == meta["host_id"]:
                     broadcast_room(room_id, {"type": "muted_by_host", "by": user_name}, exclude_id=client_id)
 
-           elif msg_type == "set_chat_view_mode":
+            elif msg_type == "set_chat_view_mode":
                 if client_id == meta["host_id"]:
                     meta["chat_view_mode"] = "discord" if message.get("chat_view_mode") == "discord" else "standard"
                     await upsert_meeting_policy(room_id, meta)
@@ -6140,6 +6141,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                             meta["entry_bell_ringtone"] = rt
                     await upsert_meeting_policy(room_id, meta)
                     broadcast_room(room_id, build_policy_payload(room_id))
+
             elif msg_type == "host_kick_member":
                 if client_id == meta["host_id"] and target and target != client_id:
                     meta.setdefault("kicked_ids", set()).add(target)
@@ -6228,3 +6230,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
         if room_id in rooms and not rooms[room_id] and not waiting_rooms.get(room_id):
             cleanup_room_resources(room_id)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
