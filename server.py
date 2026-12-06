@@ -3219,7 +3219,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
 
       userEmailBadge.textContent = `📧 ${currentUser.email}`;
-      if (!localStorage.getItem("vc_display_name") && currentUser.name) {
+      const prevEmail = localStorage.getItem("vc_last_email") || "";
+      if (prevEmail !== currentUser.email) {
+        localStorage.removeItem("vc_display_name");
+        localStorage.removeItem("vc_avatar");
+        localStorage.setItem("vc_last_email", currentUser.email);
+        localAvatar = "";
+        const freshName = (currentUser.name || currentUser.email.split("@")[0] || ("User-" + clientId.slice(0, 4))).trim();
+        nameInput.value = freshName;
+        localStorage.setItem("vc_display_name", freshName);
+        renderAvatarPreviews();
+      } else if (!localStorage.getItem("vc_display_name") && currentUser.name) {
         nameInput.value = currentUser.name;
         localStorage.setItem("vc_display_name", currentUser.name);
         renderAvatarPreviews();
@@ -3264,6 +3274,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     logoutBtn.onclick = async () => {
       try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
       currentUser = null;
+      localStorage.removeItem("vc_display_name");
+      localStorage.removeItem("vc_avatar");
+      localStorage.removeItem("vc_last_email");
+      localAvatar = "";
+      nameInput.value = "";
+      renderAvatarPreviews();
       updateLobbyForAuth("You have signed out. Sign in with your email to continue.");
     };
 
