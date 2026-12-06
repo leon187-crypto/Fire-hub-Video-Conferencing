@@ -254,85 +254,58 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .mobile-only { display: none !important; }
     #lobby-view { max-width: 960px; width: 100%; margin: 2rem auto; padding: 0 1.25rem; display: grid; gap: 1.5rem; }
     #lobby-view > *:not(#lobby-bg) { position: relative; z-index: 1; }
-#lobby-bg {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 38% 52%, rgba(0, 240, 255, 0.22) 0%, rgba(0, 180, 216, 0.08) 28%, transparent 56%),
-    radial-gradient(circle at 82% 20%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
-    linear-gradient(125deg, #060a0e 0%, #0a1117 52%, #070b0f 100%);
-}
-#lobby-bg svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-#lobby-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 48%, rgba(3, 6, 9, 0.65) 100%);
-}
-#lobby-view .lobby-header h1 {
-  color: #f1f5f9;
-  text-shadow: 0 2px 18px rgba(0, 229, 255, 0.25);
-}
-:root:not([data-theme="light"]) #lobby-view .card,
-:root:not([data-theme="light"]) #lobby-view .profile-setup {
-  background: rgba(12, 18, 24, 0.78);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(0, 238, 255, 0.16);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-:root:not([data-theme="light"]) #lobby-view .auth-card {
-  border-color: rgba(0, 238, 255, 0.25);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 38px rgba(0, 229, 255, 0.08);
-}
-:root[data-theme="light"] #lobby-view .card,
-:root[data-theme="light"] #lobby-view .profile-setup {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-color: rgba(6, 182, 212, 0.35);
-}
-:root:not([data-theme="light"]) #lobby-view input[type="text"],
-:root:not([data-theme="light"]) #lobby-view input[type="email"],
-:root:not([data-theme="light"]) #lobby-view input[type="password"],
-:root:not([data-theme="light"]) #lobby-view input[type="datetime-local"],
-:root:not([data-theme="light"]) #lobby-view select,
-:root:not([data-theme="light"]) #lobby-view textarea,
-:root:not([data-theme="light"]) #lobby-view .meeting-item,
-:root:not([data-theme="light"]) #lobby-view .oauth-pill-btn {
-  background: rgba(16, 24, 33, 0.8);
-  border-color: rgba(148, 163, 184, 0.22);
-}
-:root:not([data-theme="light"]) #lobby-view .oauth-pill-btn:hover:not(:disabled) {
-  background: rgba(0, 229, 255, 0.1);
-  border-color: rgba(0, 229, 255, 0.48);
-}
-#lobby-view input:focus,
-#lobby-view select:focus,
-#lobby-view textarea:focus {
-  outline: none;
-  border-color: #00e5ff;
-  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.22);
-}
-#lobby-view button:not(.secondary):not(.danger):not(.active):not(.oauth-pill-btn) {
-  background: linear-gradient(135deg, #00f0ff 0%, #06b6d4 100%);
-  color: #04131a;
-  box-shadow: 0 6px 20px rgba(0, 229, 255, 0.28);
-}
-#lobby-view .link-box {
-  border-color: #00e5ff;
-  color: #67e8f9;
-}
-:root[data-theme="light"] #lobby-view .link-box {
-  color: #0e7490;
-}
+    #lobby-bg {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+      background:
+        radial-gradient(circle at 38% 52%, rgba(0, 240, 255, 0.22) 0%, rgba(0, 180, 216, 0.08) 28%, transparent 56%),
+        radial-gradient(circle at 82% 20%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
+        linear-gradient(125deg, #060a0e 0%, #0a1117 52%, #070b0f 100%);
+    }
+    #lobby-bg svg { width: 100%; height: 100%; display: block; }
+    #lobby-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 48%, rgba(3, 6, 9, 0.65) 100%); }
+    #lobby-view .lobby-header h1 { color: #f1f5f9; text-shadow: 0 2px 18px rgba(0, 229, 255, 0.25); }
+    :root:not([data-theme="light"]) #lobby-view .card,
+    :root:not([data-theme="light"]) #lobby-view .profile-setup {
+      background: rgba(12, 18, 24, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 238, 255, 0.16);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+    :root[data-theme="light"] #lobby-view .card,
+    :root[data-theme="light"] #lobby-view .profile-setup {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-color: rgba(6, 182, 212, 0.35);
+    }
+    :root:not([data-theme="light"]) #lobby-view input[type="text"],
+    :root:not([data-theme="light"]) #lobby-view input[type="email"],
+    :root:not([data-theme="light"]) #lobby-view input[type="password"],
+    :root:not([data-theme="light"]) #lobby-view input[type="datetime-local"],
+    :root:not([data-theme="light"]) #lobby-view select,
+    :root:not([data-theme="light"]) #lobby-view textarea,
+    :root:not([data-theme="light"]) #lobby-view .meeting-item,
+    :root:not([data-theme="light"]) #lobby-view .oauth-pill-btn {
+      background: rgba(16, 24, 33, 0.8);
+      border-color: rgba(148, 163, 184, 0.22);
+    }
+    :root:not([data-theme="light"]) #lobby-view .oauth-pill-btn:hover:not(:disabled) {
+      background: rgba(0, 229, 255, 0.1);
+      border-color: rgba(0, 229, 255, 0.48);
+    }
+    #lobby-view input:focus, #lobby-view select:focus, #lobby-view textarea:focus {
+      outline: none;
+      border-color: #00e5ff;
+      box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.22);
+    }
+    #lobby-view button:not(.secondary):not(.danger):not(.active):not(.oauth-pill-btn) {
+      background: linear-gradient(135deg, #00f0ff 0%, #06b6d4 100%);
+      color: #04131a;
+      box-shadow: 0 6px 20px rgba(0, 229, 255, 0.28);
+    }
+    #lobby-view .link-box { border-color: #00e5ff; color: #67e8f9; }
+    :root[data-theme="light"] #lobby-view .link-box { color: #0e7490; }
     #lobby-home-sections { display: grid; gap: 1.5rem; }
     .lobby-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
     .lobby-header.auth-centered { justify-content: center; text-align: center; }
@@ -737,138 +710,109 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #chat-panel.discord-mode .discord-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 25; width: 215px; box-shadow: 8px 0 24px rgba(0, 0, 0, 0.55); transform: translateX(-105%); transition: transform 0.18s ease; }
       #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
     }
+
+    /* Split-Screen Login View (Fire-Hub) */
+    #lobby-view.is-auth-view {
+      max-width: none;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr;
+      align-items: stretch;
+      gap: 0;
+    }
+    #lobby-view.is-auth-view #lobby-header.auth-centered {
+      grid-column: 1;
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem;
+    }
+    #lobby-header.auth-centered h1 { gap: 1rem !important; }
+    #lobby-header.auth-centered h1 img {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px !important;
+      box-shadow: 0 0 28px rgba(0, 240, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6);
+    }
+    #lobby-header.auth-centered .brand-main {
+      font-size: clamp(2rem, 3.6vw, 3.25rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #e6fbff;
+      text-shadow: 0 0 26px rgba(0, 240, 255, 0.42), 0 6px 20px rgba(0, 0, 0, 0.75);
+    }
+    #lobby-header.auth-centered .brand-sub { display: none; }
+    #lobby-view.is-auth-view #auth-card {
+      grid-column: 2;
+      grid-row: 1;
+      max-width: none;
+      width: 100%;
+      margin: 0;
+      padding: 2.5rem 2rem;
+      border-radius: 0;
+      border: none;
+      border-left: 1px solid rgba(0, 238, 255, 0.14);
+      background: linear-gradient(135deg, rgba(7, 12, 16, 0.76) 0%, rgba(10, 15, 20, 0.94) 55%, rgba(8, 12, 16, 0.97) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      box-shadow: -24px 0 60px rgba(0, 0, 0, 0.55);
+    }
+    .auth-heading-wrap { width: 100%; max-width: 390px; text-align: center; margin-bottom: 0.9rem; }
+    .auth-heading-wrap h2 { margin: 0 0 0.35rem; font-size: 1.85rem; font-weight: 700; color: #f8fafc; }
+    .auth-lead { font-size: 0.92rem; color: #94a3b8; }
+    .auth-inner-box {
+      width: 100%;
+      max-width: 390px;
+      background: rgba(17, 25, 34, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 16px;
+      padding: 1.5rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    #lobby-view.is-auth-view .oauth-pill-btn {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f1f5f9;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    #lobby-view.is-auth-view .oauth-pill-btn:hover:not(:disabled) {
+      background: rgba(0, 240, 255, 0.09);
+      border-color: rgba(0, 240, 255, 0.55);
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.18);
+    }
+    @media (max-width: 900px) {
+      #lobby-view.is-auth-view {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+        padding: 1.5rem 1rem 2rem;
+        gap: 1.25rem;
+      }
+      #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; padding: 0.75rem 0 0.25rem; }
+      #lobby-header.auth-centered h1 img { width: 46px; height: 46px; }
+      #lobby-view.is-auth-view #auth-card {
+        grid-column: 1; grid-row: 2;
+        background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+        border-left: none; box-shadow: none; padding: 0; justify-content: flex-start;
+      }
+    }
   </style>
 </head>
 <body>
   <div id="lobby-view">
-  /* Split-Screen Login View (SyncFlow-style for Fire-Hub) */
-#lobby-view.is-auth-view {
-  max-width: none;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  min-height: 100vh;
-  min-height: 100dvh;
-  grid-template-columns: 1fr 1fr;
-  align-items: stretch;
-  gap: 0;
-}
-#lobby-view.is-auth-view #lobby-header.auth-centered {
-  grid-column: 1;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2.5rem;
-}
-#lobby-header.auth-centered h1 {
-  gap: 1rem !important;
-}
-#lobby-header.auth-centered h1 img {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px !important;
-  box-shadow: 0 0 28px rgba(0, 240, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6);
-}
-#lobby-header.auth-centered .brand-main {
-  font-size: clamp(2rem, 3.6vw, 3.25rem);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #e6fbff;
-  text-shadow: 0 0 26px rgba(0, 240, 255, 0.42), 0 6px 20px rgba(0, 0, 0, 0.75);
-}
-#lobby-header.auth-centered .brand-sub {
-  display: none;
-}
-
-#lobby-view.is-auth-view #auth-card {
-  grid-column: 2;
-  grid-row: 1;
-  max-width: none;
-  width: 100%;
-  margin: 0;
-  padding: 2.5rem 2rem;
-  border-radius: 0;
-  border: none;
-  border-left: 1px solid rgba(0, 238, 255, 0.14);
-  background: linear-gradient(135deg, rgba(7, 12, 16, 0.76) 0%, rgba(10, 15, 20, 0.94) 55%, rgba(8, 12, 16, 0.97) 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.55);
-}
-.auth-heading-wrap {
-  width: 100%;
-  max-width: 390px;
-  text-align: center;
-  margin-bottom: 0.9rem;
-}
-.auth-heading-wrap h2 {
-  margin: 0 0 0.35rem;
-  font-size: 1.85rem;
-  font-weight: 700;
-  color: #f8fafc;
-}
-.auth-lead {
-  font-size: 0.92rem;
-  color: #94a3b8;
-}
-.auth-inner-box {
-  width: 100%;
-  max-width: 390px;
-  background: rgba(17, 25, 34, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 16px;
-  padding: 1.5rem 1.35rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-#lobby-view.is-auth-view .oauth-pill-btn {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #f1f5f9;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-}
-#lobby-view.is-auth-view .oauth-pill-btn:hover:not(:disabled) {
-  background: rgba(0, 240, 255, 0.09);
-  border-color: rgba(0, 240, 255, 0.55);
-  box-shadow: 0 0 18px rgba(0, 240, 255, 0.18);
-}
-
-@media (max-width: 900px) {
-  #lobby-view.is-auth-view {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-    padding: 1.5rem 1rem 2rem;
-    gap: 1.25rem;
-  }
-  #lobby-view.is-auth-view #lobby-header.auth-centered {
-    grid-column: 1;
-    grid-row: 1;
-    padding: 0.75rem 0 0.25rem;
-  }
-  #lobby-header.auth-centered h1 img {
-    width: 46px;
-    height: 46px;
-  }
-  #lobby-view.is-auth-view #auth-card {
-    grid-column: 1;
-    grid-row: 2;
-    background: transparent;
-    backdrop-filter: none;
-    border-left: none;
-    box-shadow: none;
-    padding: 0;
-    justify-content: flex-start;
-  }
-}
     <div id="lobby-bg" aria-hidden="true">
       <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -923,53 +867,37 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <line x1="0" y1="0" x2="0" y2="20" stroke="#06090c" stroke-width="8" stroke-opacity="0.7"/>
           </pattern>
         </defs>
-
-        <!-- Base & ambient cyan glow -->
         <rect width="1920" height="1080" fill="url(#bgBase)"/>
         <rect width="1920" height="1080" fill="url(#cyanAura)"/>
-
-        <!-- Left glowing cyan geometric layers -->
         <g filter="url(#neonGlow)">
           <polygon points="180,0 560,0 240,420 0,250" fill="url(#cyanBeam)" opacity="0.65"/>
           <polygon points="290,460 510,230 510,1080 260,1080" fill="url(#cyanBeamVert)" opacity="0.9"/>
           <polygon points="720,660 950,510 950,860" fill="url(#cyanBeam)" opacity="0.95"/>
           <polygon points="500,820 820,560 940,1080 480,1080" fill="#00e5ff" opacity="0.22"/>
         </g>
-
-        <!-- Overlapping angled dark metallic planes -->
         <g filter="url(#softShadow)">
           <polygon points="0,0 280,0 0,340" fill="url(#darkFacetB)"/>
           <polygon points="0,310 340,0 480,0 0,560" fill="url(#darkFacetA)" opacity="0.96"/>
           <polygon points="0,310 340,0 410,0 0,470" fill="url(#darkRibs)" opacity="0.65"/>
-
-          <!-- Center-left dark diagonal tower -->
           <polygon points="480,0 760,0 920,380 510,690 420,280" fill="url(#darkFacetC)"/>
           <polygon points="480,0 760,0 920,380" fill="none" stroke="#22d3ee" stroke-opacity="0.28" stroke-width="2"/>
-
-          <!-- Upper-mid dark bevel -->
           <polygon points="730,0 1040,0 890,540 610,360" fill="url(#darkFacetB)"/>
           <line x1="730" y1="0" x2="890" y2="540" stroke="#00f2ff" stroke-opacity="0.22" stroke-width="2"/>
-
-          <!-- Lower-left overlapping dark prism -->
           <polygon points="0,560 330,440 310,1080 0,1080" fill="url(#darkFacetA)"/>
           <polygon points="460,510 740,340 895,525 690,670 460,820" fill="url(#darkFacetC)"/>
         </g>
-
-        <!-- Crisp front cyan accent shards & hatched line clusters -->
         <polygon points="745,650 935,525 935,840" fill="url(#cyanBeam)" opacity="0.92"/>
         <polygon points="745,650 935,525 890,710" fill="#a5f3fc" opacity="0.35"/>
-
         <polygon points="0,780 300,1080 0,1080" fill="url(#diagHatch)"/>
         <polygon points="480,1080 790,770 960,1080" fill="url(#diagHatch)" opacity="0.85"/>
         <polygon points="560,1080 940,700 940,1080" fill="url(#darkFacetA)" opacity="0.9"/>
-
-        <!-- Subtle rim lines -->
         <line x1="315" y1="455" x2="315" y2="1080" stroke="#67e8f9" stroke-opacity="0.4" stroke-width="1.5"/>
         <line x1="935" y1="0" x2="935" y2="1080" stroke="#00e5ff" stroke-opacity="0.12" stroke-width="1.5"/>
         <line x1="1580" y1="0" x2="1920" y2="340" stroke="#00e5ff" stroke-opacity="0.06" stroke-width="2"/>
         <line x1="1650" y1="0" x2="1920" y2="270" stroke="#00e5ff" stroke-opacity="0.05" stroke-width="1.5"/>
       </svg>
     </div>
+
     <div id="lobby-header" class="lobby-header auth-centered">
       <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;">
         <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
@@ -1011,32 +939,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <span>Continue with Discord</span>
         </button>
       </div>
-    </div>
-
-    <div id="auth-card" class="card auth-card hidden">
-      <h2 id="auth-title" style="text-align:center;font-size:1.35rem;">Welcome to Fire-Hub</h2>
-      <div id="auth-subtitle" class="meeting-sub hidden" style="text-align:center;"></div>
-      <div id="auth-error" class="auth-error hidden"></div>
-      <div id="auth-info" class="auth-info hidden"></div>
-      <div class="oauth-stack">
-        <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Google">
-          <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.61l3.66 2.84C5.79 6.86 8.64 5 12 5z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.17-2 3.71-4.94 3.71-8.7z"/><path fill="#FBBC05" d="M4.93 14.55A7.01 7.01 0 0 1 4.56 12c0-.89.16-1.75.37-2.55L1.27 6.61A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l3.66-2.84z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.36 0-6.21-2.26-7.07-5.32l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/></svg>
-          <span>Continue with Google</span>
-        </button>
-        <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Facebook">
-          <svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-          <span>Continue with Facebook</span>
-        </button>
-        <button type="button" class="oauth-btn oauth-pill-btn" data-provider="GitHub">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
-          <span>Continue with GitHub</span>
-        </button>
-      </div>
-      <div class="auth-divider"><span>or</span></div>
-      <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Discord">
-        <svg viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
-        <span>Continue with Discord</span>
-      </button>
     </div>
 
     <div id="direct-room-card" class="card hidden">
@@ -3418,7 +3320,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
       history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
     };
-
     function refreshDmDropdown() {
       const prevSelected = dmTarget.value, query = (dmSearch?.value || "").trim().toLowerCase();
       dmTarget.innerHTML = "";
@@ -4383,7 +4284,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       fxPreviewVideo.srcObject = null; stopFxPipeline(); stopRawCamStream();
       setTilePlaceholder("local", false, "Camera Disabled"); updateFxModalUI(); updateControlButtons();
     }
-
     function updateRemoteScreenAudioLabel(participant, presenterName) {
       if (!participant || screenStage.classList.contains("hidden")) return;
       const audioPub = participant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio);
@@ -4544,8 +4444,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (track.kind === LivekitClient.Track.Kind.Audio) {
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
-        } else if (publication.source === LivekitClient.Track.Kind.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
-        else if (publication.source === LivekitClient.Track.Kind.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
+        } else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackPublished, () => { scheduleSubscriptionSync(); scheduleParticipantsRender(); });
@@ -5833,7 +5733,9 @@ async def get_recording_file(filename: str, request: Request, download: int = 0)
         return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type="video/webm")
     headers["Content-Length"] = str(file_size)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type="video/webm")
-    # --- Non-blocking WebSocket Queue Fan-Out ---
+
+
+# --- Non-blocking WebSocket Queue Fan-Out ---
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
