@@ -253,6 +253,86 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .hidden, .page-hidden { display: none !important; }
     .mobile-only { display: none !important; }
     #lobby-view { max-width: 960px; width: 100%; margin: 2rem auto; padding: 0 1.25rem; display: grid; gap: 1.5rem; }
+    #lobby-view > *:not(#lobby-bg) { position: relative; z-index: 1; }
+#lobby-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 38% 52%, rgba(0, 240, 255, 0.22) 0%, rgba(0, 180, 216, 0.08) 28%, transparent 56%),
+    radial-gradient(circle at 82% 20%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
+    linear-gradient(125deg, #060a0e 0%, #0a1117 52%, #070b0f 100%);
+}
+#lobby-bg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#lobby-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(3, 6, 9, 0.65) 100%);
+}
+#lobby-view .lobby-header h1 {
+  color: #f1f5f9;
+  text-shadow: 0 2px 18px rgba(0, 229, 255, 0.25);
+}
+:root:not([data-theme="light"]) #lobby-view .card,
+:root:not([data-theme="light"]) #lobby-view .profile-setup {
+  background: rgba(12, 18, 24, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(0, 238, 255, 0.16);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+:root:not([data-theme="light"]) #lobby-view .auth-card {
+  border-color: rgba(0, 238, 255, 0.25);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 38px rgba(0, 229, 255, 0.08);
+}
+:root[data-theme="light"] #lobby-view .card,
+:root[data-theme="light"] #lobby-view .profile-setup {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-color: rgba(6, 182, 212, 0.35);
+}
+:root:not([data-theme="light"]) #lobby-view input[type="text"],
+:root:not([data-theme="light"]) #lobby-view input[type="email"],
+:root:not([data-theme="light"]) #lobby-view input[type="password"],
+:root:not([data-theme="light"]) #lobby-view input[type="datetime-local"],
+:root:not([data-theme="light"]) #lobby-view select,
+:root:not([data-theme="light"]) #lobby-view textarea,
+:root:not([data-theme="light"]) #lobby-view .meeting-item,
+:root:not([data-theme="light"]) #lobby-view .oauth-pill-btn {
+  background: rgba(16, 24, 33, 0.8);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+:root:not([data-theme="light"]) #lobby-view .oauth-pill-btn:hover:not(:disabled) {
+  background: rgba(0, 229, 255, 0.1);
+  border-color: rgba(0, 229, 255, 0.48);
+}
+#lobby-view input:focus,
+#lobby-view select:focus,
+#lobby-view textarea:focus {
+  outline: none;
+  border-color: #00e5ff;
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.22);
+}
+#lobby-view button:not(.secondary):not(.danger):not(.active):not(.oauth-pill-btn) {
+  background: linear-gradient(135deg, #00f0ff 0%, #06b6d4 100%);
+  color: #04131a;
+  box-shadow: 0 6px 20px rgba(0, 229, 255, 0.28);
+}
+#lobby-view .link-box {
+  border-color: #00e5ff;
+  color: #67e8f9;
+}
+:root[data-theme="light"] #lobby-view .link-box {
+  color: #0e7490;
+}
     #lobby-home-sections { display: grid; gap: 1.5rem; }
     .lobby-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
     .lobby-header.auth-centered { justify-content: center; text-align: center; }
@@ -661,6 +741,107 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 </head>
 <body>
   <div id="lobby-view">
+    <div id="lobby-bg" aria-hidden="true">
+      <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bgBase" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#090e13"/>
+            <stop offset="48%" stop-color="#0d171e"/>
+            <stop offset="100%" stop-color="#070b0e"/>
+          </linearGradient>
+          <radialGradient id="cyanAura" cx="38%" cy="52%" r="42%">
+            <stop offset="0%" stop-color="#00f2ff" stop-opacity="0.34"/>
+            <stop offset="45%" stop-color="#00b4d8" stop-opacity="0.12"/>
+            <stop offset="100%" stop-color="#070b0e" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="cyanBeam" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#67ffff"/>
+            <stop offset="45%" stop-color="#00e5ff"/>
+            <stop offset="100%" stop-color="#0284c7"/>
+          </linearGradient>
+          <linearGradient id="cyanBeamVert" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#0891b2" stop-opacity="0.2"/>
+            <stop offset="45%" stop-color="#00f2ff" stop-opacity="0.95"/>
+            <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.35"/>
+          </linearGradient>
+          <linearGradient id="darkFacetA" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#1b262f"/>
+            <stop offset="55%" stop-color="#10181f"/>
+            <stop offset="100%" stop-color="#0a0f14"/>
+          </linearGradient>
+          <linearGradient id="darkFacetB" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#22303c"/>
+            <stop offset="50%" stop-color="#141d25"/>
+            <stop offset="100%" stop-color="#0b1015"/>
+          </linearGradient>
+          <linearGradient id="darkFacetC" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#0b1116"/>
+            <stop offset="100%" stop-color="#1d2b36"/>
+          </linearGradient>
+          <filter id="neonGlow" x="-35%" y="-35%" width="170%" height="170%">
+            <feGaussianBlur stdDeviation="24" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+          <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="10" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.72"/>
+          </filter>
+          <pattern id="diagHatch" width="22" height="22" patternTransform="rotate(-48)" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="0" x2="0" y2="22" stroke="#00e5ff" stroke-width="4" stroke-opacity="0.38"/>
+          </pattern>
+          <pattern id="darkRibs" width="20" height="20" patternTransform="rotate(42)" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="0" x2="0" y2="20" stroke="#06090c" stroke-width="8" stroke-opacity="0.7"/>
+          </pattern>
+        </defs>
+
+        <!-- Base & ambient cyan glow -->
+        <rect width="1920" height="1080" fill="url(#bgBase)"/>
+        <rect width="1920" height="1080" fill="url(#cyanAura)"/>
+
+        <!-- Left glowing cyan geometric layers -->
+        <g filter="url(#neonGlow)">
+          <polygon points="180,0 560,0 240,420 0,250" fill="url(#cyanBeam)" opacity="0.65"/>
+          <polygon points="290,460 510,230 510,1080 260,1080" fill="url(#cyanBeamVert)" opacity="0.9"/>
+          <polygon points="720,660 950,510 950,860" fill="url(#cyanBeam)" opacity="0.95"/>
+          <polygon points="500,820 820,560 940,1080 480,1080" fill="#00e5ff" opacity="0.22"/>
+        </g>
+
+        <!-- Overlapping angled dark metallic planes -->
+        <g filter="url(#softShadow)">
+          <polygon points="0,0 280,0 0,340" fill="url(#darkFacetB)"/>
+          <polygon points="0,310 340,0 480,0 0,560" fill="url(#darkFacetA)" opacity="0.96"/>
+          <polygon points="0,310 340,0 410,0 0,470" fill="url(#darkRibs)" opacity="0.65"/>
+
+          <!-- Center-left dark diagonal tower -->
+          <polygon points="480,0 760,0 920,380 510,690 420,280" fill="url(#darkFacetC)"/>
+          <polygon points="480,0 760,0 920,380" fill="none" stroke="#22d3ee" stroke-opacity="0.28" stroke-width="2"/>
+
+          <!-- Upper-mid dark bevel -->
+          <polygon points="730,0 1040,0 890,540 610,360" fill="url(#darkFacetB)"/>
+          <line x1="730" y1="0" x2="890" y2="540" stroke="#00f2ff" stroke-opacity="0.22" stroke-width="2"/>
+
+          <!-- Lower-left overlapping dark prism -->
+          <polygon points="0,560 330,440 310,1080 0,1080" fill="url(#darkFacetA)"/>
+          <polygon points="460,510 740,340 895,525 690,670 460,820" fill="url(#darkFacetC)"/>
+        </g>
+
+        <!-- Crisp front cyan accent shards & hatched line clusters -->
+        <polygon points="745,650 935,525 935,840" fill="url(#cyanBeam)" opacity="0.92"/>
+        <polygon points="745,650 935,525 890,710" fill="#a5f3fc" opacity="0.35"/>
+
+        <polygon points="0,780 300,1080 0,1080" fill="url(#diagHatch)"/>
+        <polygon points="480,1080 790,770 960,1080" fill="url(#diagHatch)" opacity="0.85"/>
+        <polygon points="560,1080 940,700 940,1080" fill="url(#darkFacetA)" opacity="0.9"/>
+
+        <!-- Subtle rim lines -->
+        <line x1="315" y1="455" x2="315" y2="1080" stroke="#67e8f9" stroke-opacity="0.4" stroke-width="1.5"/>
+        <line x1="935" y1="0" x2="935" y2="1080" stroke="#00e5ff" stroke-opacity="0.12" stroke-width="1.5"/>
+        <line x1="1580" y1="0" x2="1920" y2="340" stroke="#00e5ff" stroke-opacity="0.06" stroke-width="2"/>
+        <line x1="1650" y1="0" x2="1920" y2="270" stroke="#00e5ff" stroke-opacity="0.05" stroke-width="1.5"/>
+      </svg>
+    </div>
     <div id="lobby-header" class="lobby-header auth-centered">
       <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;"><img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" /> Fire-Hub Video Conferencing</h1>
       <div id="profile-setup-box" class="profile-setup hidden">
