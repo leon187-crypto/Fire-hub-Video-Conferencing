@@ -768,32 +768,44 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       gap: 0.45rem;
       box-shadow: -24px 0 60px rgba(0, 0, 0, 0.55);
     }
-    .auth-heading-wrap { width: 100%; max-width: 390px; text-align: center; margin-bottom: 0.9rem; }
-    .auth-heading-wrap h2 { margin: 0 0 0.35rem; font-size: 1.85rem; font-weight: 700; color: #f8fafc; }
-    .auth-lead { font-size: 0.92rem; color: #94a3b8; }
-    .auth-inner-box {
-      width: 100%;
-      max-width: 390px;
-      background: rgba(17, 25, 34, 0.68);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 16px;
-      padding: 1.5rem 1.35rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    }
-    #lobby-view.is-auth-view .oauth-pill-btn {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #f1f5f9;
-      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-    }
-    #lobby-view.is-auth-view .oauth-pill-btn:hover:not(:disabled) {
-      background: rgba(0, 240, 255, 0.09);
-      border-color: rgba(0, 240, 255, 0.55);
-      box-shadow: 0 0 18px rgba(0, 240, 255, 0.18);
-    }
+    .auth-heading-wrap { width: 100%; max-width: 460px; text-align: center; margin-bottom: 1.1rem; }
+ .auth-heading-wrap h2 { margin: 0 0 0.4rem; font-size: 2.15rem; font-weight: 700; color: #f8fafc; }
+ .auth-lead { font-size: 1rem; color: #94a3b8; }
+ .auth-inner-box {
+   width: 100%;
+   max-width: 460px;
+   background: rgba(17, 25, 34, 0.68);
+   border: 1px solid rgba(255, 255, 255, 0.09);
+   border-radius: 20px;
+   padding: 2rem 1.75rem;
+   display: flex;
+   flex-direction: column;
+   gap: 0.95rem;
+   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+ }
+ #lobby-view.is-auth-view .oauth-stack {
+   gap: 0.85rem;
+ }
+ #lobby-view.is-auth-view .oauth-pill-btn {
+   padding: 1.05rem 1.25rem;
+   font-size: 1.05rem;
+   border-radius: 12px;
+   gap: 12px;
+   background: rgba(255, 255, 255, 0.03);
+   border: 1px solid rgba(255, 255, 255, 0.14);
+   color: #f1f5f9;
+   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.12s;
+ }
+ #lobby-view.is-auth-view .oauth-pill-btn svg {
+   width: 24px;
+   height: 24px;
+ }
+ #lobby-view.is-auth-view .oauth-pill-btn:hover:not(:disabled) {
+   background: rgba(0, 240, 255, 0.09);
+   border-color: rgba(0, 240, 255, 0.55);
+   box-shadow: 0 0 18px rgba(0, 240, 255, 0.18);
+   transform: translateY(-1px);
+ }
     @media (max-width: 900px) {
       #lobby-view.is-auth-view {
         grid-template-columns: 1fr;
