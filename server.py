@@ -686,6 +686,57 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     :root[data-theme="light"] .discord-msg-text { color: #2e3338; }
     :root[data-theme="light"] #chat-panel.discord-mode .chat-input-row input[type="text"], :root[data-theme="light"] #chat-panel.discord-mode .chat-icon-btn { background: #ebedef; border-color: #ebedef; color: #2e3338; }
 
+    @media (max-width: 900px) {
+      .hide-sm { display: none !important; }
+      .mobile-only { display: inline-flex !important; }
+      #mobile-view-bar { display: flex; }
+      input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
+      #lobby-view { margin: 0; padding: 0 0 2.5rem; gap: 1rem; }
+      #hero-home, #lobby-home-sections { padding: 0 0.85rem; }
+      #direct-room-card { width: calc(100% - 1.7rem); }
+      .lobby-header h1 { font-size: 1.25rem; }
+      .profile-setup { width: 100%; }
+      #call-view { padding-top: 42px; }
+      #controls-dock { display: flex; justify-content: center; align-items: center; padding: 0.45rem 0.55rem calc(0.5rem + env(safe-area-inset-bottom)); gap: 0.35rem; }
+      .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 42px; padding: 0 92px 0 10px; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: flex-start; gap: 0.4rem; }
+      .meet-bar-right { position: fixed; top: 2px; right: 6px; z-index: 33; gap: 0.15rem; }
+      .meet-right-btn { width: 38px; height: 38px; font-size: 1rem; }
+      .call-title-inline { max-width: 38vw; font-size: 0.86rem; }
+      .primary-controls { flex: 1; justify-content: center; gap: 0.4rem; }
+      .meet-btn { height: 40px; min-width: 40px; padding: 0 0.7rem; font-size: 0.82rem; }
+      .meet-btn.icon-only { width: 40px; padding: 0; font-size: 1.02rem; }
+      #leave-btn.meet-hangup { width: 52px; height: 40px; }
+      .secondary-controls { bottom: 64px; width: calc(100vw - 16px); }
+      .secondary-controls button, .secondary-controls select { flex: 1 1 44%; font-size: 0.82rem; }
+      #video-grid { padding: 8px 8px 56px; }
+      #video-grid.mode-grid { gap: 8px; align-content: start; }
+      #video-grid.mode-compact { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 5px; }
+      #video-grid.mode-speaker { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+      #video-grid.mode-speaker .video-tile.featured-tile { max-height: 36dvh; }
+      #video-grid.mode-sidebar { grid-template-columns: minmax(0, 1fr) 110px; gap: 6px; }
+      #video-grid.mode-sidebar .video-tile { grid-column: 2; }
+      #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-height: 44dvh; }
+      .pin-btn, .snap-btn, .tile-mute-btn, .tile-kick-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
+      .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
+      .video-tile .avatar-circle.large.has-img,
+      .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; }
+      .placeholder.has-avatar-img .ph-text { font-size: 0.68rem; padding: 2px 6px; bottom: 5px; right: 6px; }
+      .placeholder { font-size: 0.74rem; gap: 0.4rem; }
+      .label { font-size: 0.72rem; padding: 2px 6px; bottom: 5px; left: 6px; }
+      #screen-stage { max-height: 43dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
+      #screen-stage video { max-height: 34dvh; }
+      #whiteboard-stage { max-height: 54dvh; margin: 6px 8px 0; padding: 0.45rem 0.55rem; }
+      .wb-canvas-wrap { max-height: 36dvh; }
+      #reaction-bar { bottom: 6px; padding: 4px 8px; gap: 2px; max-width: 96vw; overflow-x: auto; }
+      .react-btn { width: 34px; height: 34px; font-size: 1.15rem; }
+      #pagination-bar { bottom: 52px; left: 8px; }
+      #caption-bar { bottom: 58px; font-size: 0.84rem; padding: 0.4rem 0.75rem; }
+      .side-panel { position: absolute; inset: 0; width: 100%; max-width: 100%; margin: 0; height: 100%; border-radius: 0; z-index: 35; }
+      #chat-panel.discord-mode, #chat-panel.discord-mode.discord-expanded { width: 100%; max-width: 100%; }
+      #chat-panel.discord-mode .discord-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 25; width: 215px; box-shadow: 8px 0 24px rgba(0, 0, 0, 0.55); transform: translateX(-105%); transition: transform 0.18s ease; }
+      #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
+    }
+
     /* Top Fixed Glass Navigation Bar (Always Shows When Scrolling) */
     #site-nav.site-nav {
       position: fixed;
@@ -744,7 +795,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     .nav-cta { padding: 0.48rem 1rem !important; border-radius: 999px !important; font-size: 0.86rem !important; font-weight: 700 !important; }
 
-    /* Split-Screen Hero + Login View (Fire-Hub) */
+    /* Split-Screen Hero + Photo Showcase + Login View (Fire-Hub) */
     #lobby-view.is-auth-view { max-width: none; width: 100%; margin: 0; padding: 60px 0 3rem; gap: 0; }
     #lobby-view.is-auth-view #hero-home {
       max-width: none;
@@ -754,7 +805,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       min-height: calc(100vh - 60px);
       min-height: calc(100dvh - 60px);
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1.35fr) minmax(420px, 0.9fr);
       grid-template-rows: 1fr;
       align-items: stretch;
     }
@@ -766,8 +817,83 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       align-items: flex-start;
       justify-content: center;
       text-align: left;
-      padding: 3rem clamp(1.5rem, 5vw, 4.5rem);
+      padding: 2.5rem clamp(1.5rem, 3.8vw, 4rem);
       gap: 1.15rem;
+    }
+    .hero-split {
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(260px, 0.95fr);
+      align-items: center;
+      gap: 1.75rem;
+    }
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1rem;
+      min-width: 0;
+    }
+    .hero-visual { width: 100%; min-width: 0; }
+    .hero-visual-card {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(0, 238, 255, 0.34);
+      background: #0b131b;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 38px rgba(0, 229, 255, 0.16);
+      aspect-ratio: 4 / 3;
+      transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+    .hero-visual-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(0, 240, 255, 0.62);
+      box-shadow: 0 28px 68px rgba(0, 0, 0, 0.72), 0 0 48px rgba(0, 229, 255, 0.24);
+    }
+    .hero-visual-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 82% center;
+      display: block;
+    }
+    .hero-visual-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(7, 13, 19, 0.58) 0%, transparent 28%),
+        linear-gradient(180deg, transparent 52%, rgba(6, 11, 16, 0.88) 100%);
+    }
+    .hero-visual-caption {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 12px;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      color: #f1f5f9;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+    }
+    .hero-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(6, 182, 212, 0.24);
+      border: 1px solid rgba(0, 240, 255, 0.48);
+      color: #a5f3fc;
+      font-size: 0.72rem;
+      font-weight: 700;
+      backdrop-filter: blur(6px);
+      white-space: nowrap;
     }
     .hero-badge {
       display: inline-flex;
@@ -790,7 +916,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       box-shadow: 0 0 28px rgba(0, 240, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6);
     }
     #lobby-header.auth-centered .brand-main {
-      font-size: clamp(2rem, 3.6vw, 3.2rem);
+      font-size: clamp(2rem, 3.2vw, 3rem);
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -800,16 +926,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #lobby-header.auth-centered .brand-sub { display: none; }
     .hero-headline {
       margin: 0;
-      font-size: clamp(1.45rem, 2.3vw, 2.05rem);
+      font-size: clamp(1.35rem, 2.05vw, 1.9rem);
       font-weight: 700;
       line-height: 1.25;
       color: #f8fafc;
       max-width: 520px;
       text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
     }
-    .hero-desc { margin: 0; font-size: 0.98rem; line-height: 1.6; color: #cbd5e1; max-width: 510px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; }
-    .hero-actions button { padding: 0.75rem 1.35rem; border-radius: 10px; font-size: 0.95rem; }
+    .hero-desc { margin: 0; font-size: 0.95rem; line-height: 1.6; color: #cbd5e1; max-width: 500px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.3rem; }
+    .hero-actions button { padding: 0.72rem 1.25rem; border-radius: 10px; font-size: 0.92rem; }
     #lobby-view.is-auth-view #auth-card {
       grid-column: 2;
       grid-row: 1;
@@ -889,6 +1015,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .faq-q { width: 100%; justify-content: space-between; text-align: left; background: transparent !important; color: var(--text-heading) !important; box-shadow: none !important; padding: 0.35rem 0; font-size: 0.92rem; }
     .faq-a { font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; padding: 0.45rem 0 0.25rem; }
 
+    @media (max-width: 1200px) {
+      #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr 1fr; }
+      .hero-split { grid-template-columns: 1fr; gap: 1.25rem; }
+      .hero-visual-card { aspect-ratio: 16 / 9; max-width: 440px; }
+    }
+
     @media (max-width: 900px) {
       .site-nav-inner { padding: 0.5rem 0.75rem; gap: 0.35rem; flex-wrap: nowrap; }
       .nav-brand span { display: none; }
@@ -898,6 +1030,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #lobby-view.is-auth-view { padding: 54px 0 2.5rem; }
       #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; padding: 1.25rem 0.9rem 1rem; gap: 1.25rem; }
       #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; align-items: center; text-align: center; padding: 0.5rem 0; }
+      .hero-copy { align-items: center; text-align: center; }
+      .hero-actions { justify-content: center; }
+      .hero-visual-card { aspect-ratio: 16 / 9; max-width: 420px; margin: 0 auto; }
       #lobby-header.auth-centered h1 { justify-content: center !important; }
       #lobby-header.auth-centered h1 img { width: 46px; height: 46px; }
       #lobby-view.is-auth-view #auth-card {
@@ -1017,14 +1152,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
           <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
         </h1>
-        <div class="hero-only" style="display:flex;flex-direction:column;gap:0.9rem;">
-          <span class="hero-badge">⚡ Up to 500 Participants • 1080p HD</span>
-          <h2 class="hero-headline">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
-          <p class="hero-desc">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
-          <div class="hero-actions">
-            <button type="button" id="hero-start-btn">🚀 Get Started</button>
-            <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
-            <button type="button" id="hero-about-btn" class="secondary">ℹ️ About</button>
+        <div class="hero-split hero-only">
+          <div class="hero-copy">
+            <span class="hero-badge">⚡ Up to 500 Participants • 1080p HD</span>
+            <h2 class="hero-headline">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
+            <p class="hero-desc">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
+            <div class="hero-actions">
+              <button type="button" id="hero-start-btn">🚀 Get Started</button>
+              <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
+              <button type="button" id="hero-about-btn" class="secondary">ℹ️ About</button>
+            </div>
+          </div>
+          <div class="hero-visual">
+            <div class="hero-visual-card">
+              <img id="hero-meeting-img" src="/hero-image" alt="Fire-Hub Video Conferencing Team" onerror="const sp=this.closest('.hero-split'); this.closest('.hero-visual')?.classList.add('hidden'); if(sp) sp.style.gridTemplateColumns='1fr';" />
+              <div class="hero-visual-caption">
+                <span class="hero-live-pill">● Live 1080p HD</span>
+                <span>Screen Share &amp; AI FX</span>
+              </div>
+            </div>
           </div>
         </div>
         <div id="profile-setup-box" class="profile-setup hidden">
@@ -5645,6 +5791,25 @@ def _find_favicon() -> tuple[Path | None, str]:
     return None, "image/png"
 
 
+def _find_hero_image() -> tuple[Path | None, str]:
+    for name, mime in (
+        ("hero-meeting.jpg", "image/jpeg"),
+        ("hero-meeting.jpeg", "image/jpeg"),
+        ("hero-meeting.png", "image/png"),
+        ("hero-meeting.webp", "image/webp"),
+        ("hero.jpg", "image/jpeg"),
+        ("hero.jpeg", "image/jpeg"),
+        ("hero.png", "image/png"),
+        ("hero.webp", "image/webp"),
+        ("meeting.jpg", "image/jpeg"),
+        ("meeting.png", "image/png"),
+    ):
+        p = BASE_DIR / name
+        if p.exists():
+            return p, mime
+    return None, "image/jpeg"
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 @app.get("/favicon.png", include_in_schema=False)
 async def favicon():
@@ -5652,6 +5817,14 @@ async def favicon():
     if path:
         return FileResponse(path, media_type=mime, headers={"Cache-Control": "public, max-age=3600"})
     raise HTTPException(status_code=404, detail="Favicon not found")
+
+
+@app.get("/hero-image", include_in_schema=False)
+async def hero_image():
+    path, mime = _find_hero_image()
+    if path:
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "public, max-age=3600"})
+    raise HTTPException(status_code=404, detail="Hero image not found")
 
 
 @app.get("/")
