@@ -250,16 +250,38 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     * { box-sizing: border-box; font-family: "Google Sans", Roboto, system-ui, -apple-system, sans-serif; }
     html { scroll-behavior: smooth; }
     html, body, #call-view { overscroll-behavior-y: contain; }
-    body { margin: 0; background: var(--bg-page); color: var(--text-main); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+    body { margin: 0; background: var(--bg-page); color: var(--text-main); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: clip; }
     .hidden, .page-hidden { display: none !important; }
     .mobile-only { display: none !important; }
     #lobby-view { width: 100%; margin: 0; padding: 0 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
     #lobby-view > *:not(#lobby-bg) { position: relative; z-index: 1; }
-    #hero-home, #lobby-home-sections, #direct-room-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 78px; }
-    #direct-room-card { width: calc(100% - 2.5rem); max-width: 920px; padding: 1.25rem; }
-    #lobby-header:not(.auth-centered) .hero-only { display: none !important; }
+    #hero-home, #lobby-home-sections, #direct-room-card { max-width: 1080px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 78px; }
+    #direct-room-card { width: calc(100% - 2.5rem); max-width: 1040px; padding: 1.25rem; }
+    #lobby-view:not(.is-auth-view) #hero-home { padding-top: 2rem; padding-bottom: 0.5rem; }
+    #lobby-view:not(.is-auth-view) #lobby-header { flex-direction: column; align-items: flex-start; gap: 1rem; }
+    #lobby-view:not(.is-auth-view) #profile-setup-box { width: 100%; margin-top: 0.35rem; }
+
+    /* Smooth scroll-reveal animations */
+    .reveal-section {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+    .reveal-section.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal-section { opacity: 1; transform: none; transition: none; }
+    }
+
     #lobby-bg {
       position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+      transform: translateZ(0);
+      will-change: transform;
+      contain: strict;
       background:
         radial-gradient(circle at 38% 52%, rgba(0, 240, 255, 0.22) 0%, rgba(0, 180, 216, 0.08) 28%, transparent 56%),
         radial-gradient(circle at 82% 20%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
@@ -727,6 +749,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border-bottom: 1px solid rgba(0, 238, 255, 0.14);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+    .site-nav.is-scrolled {
+      background: rgba(7, 11, 16, 0.92);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     }
     .site-nav-inner {
       max-width: 1180px;
@@ -759,6 +786,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       font-size: 0.9rem;
       font-weight: 600;
       border: 1px solid transparent;
+      transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
     }
     .nav-link:hover, .nav-link.nav-active {
       color: #00f0ff !important;
@@ -805,32 +833,32 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       font-weight: 700;
       letter-spacing: 0.03em;
     }
-    #lobby-header.auth-centered h1 { gap: 0.9rem !important; justify-content: flex-start !important; }
+    #lobby-header h1 { gap: 0.9rem !important; justify-content: flex-start !important; }
     #lobby-header.auth-centered h1 img {
       width: 60px;
       height: 60px;
       border-radius: 16px !important;
       box-shadow: 0 0 28px rgba(0, 240, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6);
     }
-    #lobby-header.auth-centered .brand-main {
-      font-size: clamp(2rem, 3.6vw, 3.2rem);
+    #lobby-header .brand-main {
+      font-size: clamp(1.85rem, 3.4vw, 3rem);
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #e6fbff;
       text-shadow: 0 0 26px rgba(0, 240, 255, 0.42), 0 6px 20px rgba(0, 0, 0, 0.75);
     }
-    #lobby-header.auth-centered .brand-sub { display: none; }
+    #lobby-header .brand-sub { display: none; }
     .hero-headline {
       margin: 0;
       font-size: clamp(1.45rem, 2.3vw, 2.05rem);
       font-weight: 700;
       line-height: 1.25;
       color: #f8fafc;
-      max-width: 520px;
+      max-width: 620px;
       text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
     }
-    .hero-desc { margin: 0; font-size: 0.98rem; line-height: 1.6; color: #cbd5e1; max-width: 510px; }
+    .hero-desc { margin: 0; font-size: 0.98rem; line-height: 1.6; color: #cbd5e1; max-width: 600px; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; }
     .hero-actions button { padding: 0.75rem 1.35rem; border-radius: 10px; font-size: 0.95rem; }
     #lobby-view.is-auth-view #auth-card {
@@ -902,7 +930,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .stat-card { text-align: center; align-items: center; padding: 1.35rem 1rem !important; }
     .stat-num { font-size: 1.75rem; font-weight: 800; color: #00f0ff; }
     .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.1rem; }
-    .feature-card { cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
+    .feature-card { cursor: pointer; transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
     .feature-card:hover { transform: translateY(-3px); border-color: rgba(0, 240, 255, 0.5) !important; box-shadow: 0 14px 36px rgba(0, 240, 255, 0.12) !important; }
     .feature-icon { font-size: 1.65rem; line-height: 1; }
     .feature-cta { font-size: 0.84rem; font-weight: 700; color: #22d3ee; margin-top: auto; }
@@ -924,6 +952,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
         border-left: none; box-shadow: none; padding: 0; justify-content: flex-start;
       }
+      #lobby-view:not(.is-auth-view) #lobby-header { align-items: center; text-align: center; }
+      #lobby-view:not(.is-auth-view) #lobby-header h1 { justify-content: center !important; }
+      #lobby-view:not(.is-auth-view) .hero-only { align-items: center !important; }
+      #lobby-view:not(.is-auth-view) .hero-actions { justify-content: center; }
     }
   </style>
 </head>
@@ -1085,13 +1117,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <div id="direct-room-card" class="card hidden">
+    <div id="direct-room-card" class="card hidden reveal-section">
       <h2 id="direct-room-title">Ready to join meeting</h2>
       <div id="direct-room-time" class="meeting-sub"></div>
       <div id="direct-room-link" class="link-box"></div>
       <div class="row"><button id="direct-join-btn">Join Meeting Now</button><button id="direct-copy-btn" class="secondary">Copy Link</button></div>
     </div>
-    <div id="lobby-home-sections">
+    <div id="lobby-home-sections" class="reveal-section">
       <div class="cards">
         <div class="card">
           <h2>Start or Join a Meeting</h2>
@@ -1136,7 +1168,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div id="saved-recordings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Saved Recordings (recordings/)</h2><button id="refresh-rec-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="recording-list" class="meeting-list"><div class="meeting-sub">Loading recordings...</div></div></div>
     </div>
 
-    <section id="about-section" class="info-section">
+    <section id="about-section" class="info-section reveal-section">
       <div class="section-hdr">
         <div class="section-kicker">About Fire-Hub</div>
         <h2>Modern Conferencing Without the Friction</h2>
@@ -1150,7 +1182,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <section id="features-section" class="info-section">
+    <section id="features-section" class="info-section reveal-section">
       <div class="section-hdr">
         <div class="section-kicker">Features</div>
         <h2>Click Any Feature to Jump Straight to It</h2>
@@ -1196,7 +1228,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <section id="support-section" class="info-section">
+    <section id="support-section" class="info-section reveal-section">
       <div class="section-hdr">
         <div class="section-kicker">Support</div>
         <h2>Help &amp; Quick Troubleshooting</h2>
@@ -1365,7 +1397,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </div>
   </div>
-
   <div id="call-view" class="hidden">
     <div id="banner-container"></div>
     <video id="pip-video" autoplay playsinline muted style="position:fixed;width:16px;height:16px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;"></video>
@@ -5126,11 +5157,114 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       setTimeout(() => el.classList.remove("pulse-cyan"), 1600);
     }
 
+    /* Smooth Scroll Engine + Scroll-Spy + Scroll-Reveal */
+    const siteNavEl = document.getElementById("site-nav");
+    let smoothScrollTargetY = window.scrollY || 0;
+    let smoothScrollCurrentY = window.scrollY || 0;
+    let smoothScrollRafId = null;
+    let smoothScrollLastTs = 0;
+    let isWheelAnimating = false;
+
+    function isInsideScrollableChild(el) {
+      let cur = el;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (cur.matches?.("textarea, select, input[type='range'], #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal")) return true;
+        const st = getComputedStyle(cur);
+        if ((st.overflowY === "auto" || st.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight + 2) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
+    function stopSmoothWheelLoop() {
+      isWheelAnimating = false;
+      if (smoothScrollRafId) { cancelAnimationFrame(smoothScrollRafId); smoothScrollRafId = null; }
+      document.documentElement.style.scrollBehavior = "";
+    }
+
+    function stepSmoothWheelScroll(ts) {
+      if (!isWheelAnimating || lobbyView.classList.contains("hidden")) {
+        stopSmoothWheelLoop();
+        return;
+      }
+      const dt = smoothScrollLastTs ? Math.min(48, ts - smoothScrollLastTs) : 16.667;
+      smoothScrollLastTs = ts;
+      const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      smoothScrollTargetY = Math.max(0, Math.min(maxY, smoothScrollTargetY));
+      const factor = 1 - Math.pow(1 - 0.14, dt / 16.667);
+      const diff = smoothScrollTargetY - smoothScrollCurrentY;
+      if (Math.abs(diff) < 0.45) {
+        smoothScrollCurrentY = smoothScrollTargetY;
+        window.scrollTo(0, Math.round(smoothScrollCurrentY));
+        stopSmoothWheelLoop();
+        return;
+      }
+      smoothScrollCurrentY += diff * factor;
+      window.scrollTo(0, smoothScrollCurrentY);
+      smoothScrollRafId = requestAnimationFrame(stepSmoothWheelScroll);
+    }
+
+    const reducedMotionMq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    window.addEventListener("wheel", (e) => {
+      if (reducedMotionMq?.matches || lobbyView.classList.contains("hidden") || e.ctrlKey || e.metaKey || e.deltaY === 0) return;
+      if (isInsideScrollableChild(e.target)) return;
+      e.preventDefault();
+      const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 34;
+      else if (e.deltaMode === 2) dy *= window.innerHeight * 0.85;
+      if (!isWheelAnimating) {
+        smoothScrollCurrentY = window.scrollY;
+        smoothScrollTargetY = window.scrollY;
+        isWheelAnimating = true;
+        smoothScrollLastTs = 0;
+        document.documentElement.style.scrollBehavior = "auto";
+        smoothScrollRafId = requestAnimationFrame(stepSmoothWheelScroll);
+      }
+      smoothScrollTargetY = Math.max(0, Math.min(maxY, smoothScrollTargetY + dy));
+    }, { passive: false });
+
+    function updateNavAndScrollSpy() {
+      if (lobbyView.classList.contains("hidden")) return;
+      const y = window.scrollY || 0;
+      if (!isWheelAnimating) { smoothScrollCurrentY = y; smoothScrollTargetY = y; }
+      siteNavEl?.classList.toggle("is-scrolled", y > 18);
+      const probeY = y + 140;
+      const sections = [
+        { key: "home", el: document.getElementById("hero-home") },
+        { key: "about", el: document.getElementById("about-section") },
+        { key: "features", el: document.getElementById("features-section") },
+        { key: "support", el: document.getElementById("support-section") }
+      ];
+      let activeKey = "home";
+      for (const s of sections) {
+        if (s.el && !s.el.classList.contains("hidden") && probeY >= s.el.offsetTop) activeKey = s.key;
+      }
+      if ((window.innerHeight + y) >= document.documentElement.scrollHeight - 24) activeKey = "support";
+      document.querySelectorAll("#site-nav .nav-link[data-nav]").forEach(b => b.classList.toggle("nav-active", b.dataset.nav === activeKey));
+    }
+    window.addEventListener("scroll", updateNavAndScrollSpy, { passive: true });
+    updateNavAndScrollSpy();
+
+    if ("IntersectionObserver" in window && !reducedMotionMq?.matches) {
+      const revealObs = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            revealObs.unobserve(entry.target);
+          }
+        }
+      }, { threshold: 0.08, rootMargin: "0px 0px -30px 0px" });
+      document.querySelectorAll(".reveal-section").forEach(el => revealObs.observe(el));
+    } else {
+      document.querySelectorAll(".reveal-section").forEach(el => el.classList.add("is-visible"));
+    }
+
     function navigateLobbySection(target) {
+      stopSmoothWheelLoop();
       document.querySelectorAll("#site-nav .nav-link").forEach(b => b.classList.toggle("nav-active", b.dataset.nav === target));
       if (target === "home") {
-        const el = currentUser ? document.getElementById("lobby-home-sections") : document.getElementById("hero-home");
-        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
         document.getElementById(`${target}-section`)?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
@@ -5142,6 +5276,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     });
 
     function goToAppFunction(fnName) {
+      stopSmoothWheelLoop();
       if (!currentUser) {
         navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
