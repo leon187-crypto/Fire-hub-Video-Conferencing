@@ -615,7 +615,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .chat-input-row { padding: 0.65rem; border-top: 1px solid var(--border); display: flex; gap: 0.35rem; align-items: center; background: var(--bg-input); }
     .chat-icon-btn { padding: 0.48rem 0.55rem; font-size: 1rem; line-height: 1; flex-shrink: 0; border-radius: 999px; }
     .chat-input-row input[type="text"] { flex: 1; min-width: 0; padding: 0.5rem 0.8rem; font-size: 0.9rem; border-radius: 999px; }
-
     /* Discord-Style Chat View */
     .discord-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
     .discord-main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
@@ -1048,6 +1047,101 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         border-left: none; box-shadow: none; padding: 0; justify-content: flex-start;
       }
     }
+
+    /* Minimalist Single-Line Footer */
+    #lobby-view,
+    #lobby-view.is-auth-view {
+      flex: 1;
+      padding-bottom: 0;
+    }
+    @media (max-width: 900px) {
+      #lobby-view,
+      #lobby-view.is-auth-view {
+        padding-bottom: 0;
+      }
+    }
+    #site-footer {
+      margin-top: auto;
+      width: 100%;
+      padding: 1.35rem 1.25rem;
+      background: rgba(7, 11, 16, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.4rem 1.5rem;
+      text-align: center;
+      font-size: 0.84rem;
+      color: #9aa0a6;
+    }
+    :root[data-theme="light"] #site-footer {
+      background: #ffffff;
+      border-top: 1px solid #dadce0;
+      color: #5f6368;
+    }
+    .footer-copy-group {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.35rem;
+    }
+    #lobby-view #site-footer .footer-policy-btn {
+      background: transparent !important;
+      box-shadow: none !important;
+      border: none;
+      padding: 0;
+      margin: 0;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    #lobby-view #site-footer .footer-policy-btn:hover {
+      color: #22d3ee;
+      text-decoration: underline;
+    }
+    :root[data-theme="light"] #lobby-view #site-footer .footer-policy-btn {
+      color: #3c4043;
+    }
+    :root[data-theme="light"] #lobby-view #site-footer .footer-policy-btn:hover {
+      color: #1a73e8;
+    }
+    #lobby-view #site-footer #footer-lang-select {
+      width: auto;
+      padding: 0.15rem 0.25rem;
+      border: none;
+      background: transparent !important;
+      box-shadow: none !important;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: #22d3ee;
+      cursor: pointer;
+    }
+    :root[data-theme="light"] #lobby-view #site-footer #footer-lang-select {
+      color: #0e72ed;
+    }
+    #lobby-view #site-footer #footer-lang-select option {
+      background: #101821;
+      color: #e8eaed;
+    }
+    :root[data-theme="light"] #lobby-view #site-footer #footer-lang-select option {
+      background: #ffffff;
+      color: #202124;
+    }
+    #legal-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      z-index: 65;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
   </style>
 </head>
 <body>
@@ -1365,10 +1459,34 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
       </div>
     </section>
+
+    <footer id="site-footer">
+      <div class="footer-copy-group">
+        <span>© <span id="footer-year">2026</span> Fire-Hub Communications. All rights reserved.</span>
+        <button id="footer-privacy-btn" type="button" class="footer-policy-btn">Privacy &amp; Legal Policies</button>
+      </div>
+      <select id="footer-lang-select" aria-label="Language">
+        <option value="en" selected>English</option>
+        <option value="fil">Filipino</option>
+        <option value="es">Español</option>
+        <option value="ja">日本語</option>
+      </select>
+    </footer>
   </div>
 
   <div id="player-modal" class="hidden"><div class="player-box"><div class="player-header"><strong id="player-title">Recording</strong><button id="player-close-btn" class="danger" style="padding: 0.35rem 0.75rem;">✕ Close</button></div><video id="player-video" controls autoplay playsinline></video></div></div>
   <div id="img-lightbox" class="hidden"><div class="player-box"><div class="player-header"><strong id="img-lightbox-title">Image Preview</strong><div class="row"><a id="img-lightbox-download" class="btn-link" href="#" download>⬇️ Download</a><button id="img-lightbox-close" class="danger" type="button" style="padding: 0.35rem 0.75rem;">✕ Close</button></div></div><img id="img-lightbox-img" alt="Preview" /></div></div>
+  <div id="legal-modal" class="hidden">
+    <div class="join-modal" style="max-width:480px; text-align:left; align-items:stretch;">
+      <div class="player-header">
+        <strong>Privacy &amp; Legal Policies</strong>
+        <button id="legal-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button>
+      </div>
+      <p style="font-size:0.86rem; line-height:1.55;">
+        Fire-Hub uses OAuth session cookies strictly for authentication and LiveKit WebRTC for real-time audio, video, and screen sharing. Uploaded chat files and host recordings are stored only for active rooms and authorized hosts.
+      </p>
+    </div>
+  </div>
 
   <div id="leave-confirm-modal" class="hidden">
     <div class="join-modal" style="max-width:380px;">
@@ -4647,7 +4765,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.querySelectorAll("#fx-effect-grid .fx-chip[data-effect]").forEach(btn => { btn.onclick = () => { camEffect = btn.dataset.effect; saveCamFxPrefs(); syncLiveCameraOutput(); }; });
     fxMirrorChk.onchange = () => { camMirror = fxMirrorChk.checked; saveCamFxPrefs(); syncLiveCameraOutput(); };
     fxResetBtn.onclick = () => { camBgMode = "none"; camStyle = "none"; camEffect = "none"; camMirror = false; saveCamFxPrefs(); syncLiveCameraOutput(); };
-
     async function enableCamera() {
       if (!(await checkDeviceExists("videoinput"))) { showNoticeBanner("❌ No camera found on this device.", "denied", 5000); return false; }
       try {
@@ -5472,6 +5589,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       catch { fb.textContent = "✅ Report prepared — please paste/send it to the host admin."; }
       fb.classList.remove("hidden");
     });
+
+    document.getElementById("footer-year").textContent = String(new Date().getFullYear());
+    const legalModal = document.getElementById("legal-modal");
+    document.getElementById("footer-privacy-btn")?.addEventListener("click", () => legalModal.classList.remove("hidden"));
+    document.getElementById("legal-close-btn")?.addEventListener("click", () => legalModal.classList.add("hidden"));
+    legalModal?.addEventListener("click", (e) => { if (e.target === legalModal) legalModal.classList.add("hidden"); });
 
     checkAuthStatus();
   </script>
