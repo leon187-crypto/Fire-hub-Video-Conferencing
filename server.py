@@ -820,18 +820,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       padding: 2.5rem clamp(1.5rem, 3.8vw, 4rem);
       gap: 1.15rem;
     }
+    #lobby-header:not(.auth-centered) .hero-split { display: block; }
     .hero-split {
       width: 100%;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(260px, 0.95fr);
+      grid-template-columns: minmax(0, 1.02fr) minmax(290px, 0.98fr);
       align-items: center;
-      gap: 1.75rem;
+      gap: 2rem;
     }
     .hero-copy {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 1rem;
+      gap: 0.95rem;
       min-width: 0;
     }
     .hero-visual { width: 100%; min-width: 0; }
@@ -842,7 +843,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       border: 1px solid rgba(0, 238, 255, 0.34);
       background: #0b131b;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 38px rgba(0, 229, 255, 0.16);
-      aspect-ratio: 4 / 3;
+      aspect-ratio: 16 / 10;
       transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
     }
     .hero-visual-card:hover {
@@ -854,7 +855,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: 82% center;
+      object-position: 95% center;
       display: block;
     }
     .hero-visual-card::after {
@@ -863,8 +864,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       inset: 0;
       pointer-events: none;
       background:
-        linear-gradient(90deg, rgba(7, 13, 19, 0.58) 0%, transparent 28%),
-        linear-gradient(180deg, transparent 52%, rgba(6, 11, 16, 0.88) 100%);
+        linear-gradient(90deg, rgba(8, 14, 20, 0.72) 0%, rgba(8, 14, 20, 0.22) 16%, transparent 34%),
+        linear-gradient(180deg, transparent 55%, rgba(6, 11, 16, 0.88) 100%);
     }
     .hero-visual-caption {
       position: absolute;
@@ -1148,22 +1149,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     <section id="hero-home">
       <div id="lobby-header" class="lobby-header auth-centered">
-        <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;">
-          <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
-          <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
-        </h1>
-        <div class="hero-split hero-only">
+        <div class="hero-split">
           <div class="hero-copy">
-            <span class="hero-badge">⚡ Up to 500 Participants • 1080p HD</span>
-            <h2 class="hero-headline">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
-            <p class="hero-desc">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
-            <div class="hero-actions">
+            <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;">
+              <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
+              <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
+            </h1>
+            <span class="hero-badge hero-only">⚡ Up to 500 Participants • 1080p HD</span>
+            <h2 class="hero-headline hero-only">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
+            <p class="hero-desc hero-only">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
+            <div class="hero-actions hero-only">
               <button type="button" id="hero-start-btn">🚀 Get Started</button>
               <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
               <button type="button" id="hero-about-btn" class="secondary">ℹ️ About</button>
             </div>
           </div>
-          <div class="hero-visual">
+          <div class="hero-visual hero-only">
             <div class="hero-visual-card">
               <img id="hero-meeting-img" src="/hero-image" alt="Fire-Hub Video Conferencing Team" onerror="const sp=this.closest('.hero-split'); this.closest('.hero-visual')?.classList.add('hidden'); if(sp) sp.style.gridTemplateColumns='1fr';" />
               <div class="hero-visual-caption">
