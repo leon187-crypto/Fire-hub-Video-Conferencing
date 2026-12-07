@@ -248,16 +248,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       --wait-box-bg: #fef3c7; --wait-box-text: #92400e;
     }
     * { box-sizing: border-box; font-family: "Google Sans", Roboto, system-ui, -apple-system, sans-serif; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: auto; }
     html, body, #call-view { overscroll-behavior-y: contain; }
     body { margin: 0; background: var(--bg-page); color: var(--text-main); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
     .hidden, .page-hidden { display: none !important; }
     .mobile-only { display: none !important; }
-    #lobby-view { width: 100%; margin: 0; padding: 0 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
+    #lobby-view { width: 100%; margin: 0; padding: 72px 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
     #lobby-view > *:not(#lobby-bg) { position: relative; z-index: 1; }
-    #hero-home, #lobby-home-sections, #direct-room-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 78px; }
+    #hero-home, #lobby-home-sections, #direct-room-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 84px; }
     #direct-room-card { width: calc(100% - 2.5rem); max-width: 920px; padding: 1.25rem; }
-    #lobby-header:not(.auth-centered) .hero-only { display: none !important; }
+    #lobby-header:not(.auth-centered) { flex-direction: column; align-items: stretch; gap: 1.1rem; padding-top: 0.75rem; }
+    #lobby-header:not(.auth-centered) .hero-only { align-items: flex-start; text-align: left; }
+    #lobby-header:not(.auth-centered) .hero-headline { max-width: 720px; font-size: clamp(1.35rem, 2.2vw, 1.85rem); }
+    #lobby-header:not(.auth-centered) .hero-desc { max-width: 680px; }
     #lobby-bg {
       position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
       background:
@@ -717,16 +720,39 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
     }
 
-    /* Top Glass Navigation Bar */
+    }
+
+    /* Top Glass Navigation Bar (Always Fixed While Scrolling) */
     .site-nav {
-      position: sticky;
+      position: fixed;
       top: 0;
-      z-index: 45;
+      left: 0;
+      right: 0;
+      z-index: 50;
       width: 100%;
-      background: rgba(7, 11, 16, 0.78);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
+      background: rgba(7, 11, 16, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
       border-bottom: 1px solid rgba(0, 238, 255, 0.14);
+      transition: background 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    .site-nav.scrolled {
+      background: rgba(6, 10, 14, 0.92);
+      border-bottom-color: rgba(0, 238, 255, 0.28);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .reveal-on-scroll {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+    .reveal-on-scroll.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .reveal-on-scroll { opacity: 1; transform: none; transition: none; }
     }
     .site-nav-inner {
       max-width: 1180px;
@@ -768,7 +794,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .nav-cta { padding: 0.48rem 1rem !important; border-radius: 999px !important; font-size: 0.86rem !important; font-weight: 700 !important; }
 
     /* Split-Screen Hero + Login View (Fire-Hub) */
-    #lobby-view.is-auth-view { max-width: none; width: 100%; margin: 0; padding: 0 0 3rem; gap: 0; }
+    #lobby-view.is-auth-view { max-width: none; width: 100%; margin: 0; padding: 64px 0 3rem; gap: 0; }
     #lobby-view.is-auth-view #hero-home {
       max-width: none;
       width: 100%;
@@ -5126,13 +5152,133 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       setTimeout(() => el.classList.remove("pulse-cyan"), 1600);
     }
 
+    /* --- Smooth Inertia Wheel Scroll & Eased Section Navigation --- */
+    let smoothTargetY = window.scrollY || 0;
+    let smoothCurrentY = window.scrollY || 0;
+    let smoothRafId = null;
+    let smoothAnimating = false;
+
+    function getMaxScrollY() {
+      return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    }
+    function stopSmoothScroll() {
+      if (smoothRafId) { cancelAnimationFrame(smoothRafId); smoothRafId = null; }
+      smoothAnimating = false;
+    }
+    function runSmoothWheelLoop() {
+      smoothAnimating = true;
+      const diff = smoothTargetY - smoothCurrentY;
+      if (Math.abs(diff) < 0.45) {
+        smoothCurrentY = smoothTargetY;
+        window.scrollTo(0, smoothCurrentY);
+        stopSmoothScroll();
+        return;
+      }
+      smoothCurrentY += diff * 0.11;
+      window.scrollTo(0, smoothCurrentY);
+      smoothRafId = requestAnimationFrame(runSmoothWheelLoop);
+    }
+    function smoothScrollToY(destY, durationMs = 720) {
+      stopSmoothScroll();
+      const startY = window.scrollY || 0;
+      const targetY = Math.max(0, Math.min(getMaxScrollY(), destY));
+      const delta = targetY - startY;
+      if (Math.abs(delta) < 2) return;
+      const startTime = performance.now();
+      smoothAnimating = true;
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const nextY = startY + delta * eased;
+        smoothCurrentY = nextY;
+        smoothTargetY = nextY;
+        window.scrollTo(0, nextY);
+        if (t < 1) {
+          smoothRafId = requestAnimationFrame(step);
+        } else {
+          smoothCurrentY = targetY;
+          smoothTargetY = targetY;
+          stopSmoothScroll();
+        }
+      }
+      smoothRafId = requestAnimationFrame(step);
+    }
+    function smoothScrollToEl(el, block = "start") {
+      if (!el) return;
+      const navH = (document.getElementById("site-nav")?.offsetHeight || 64) + 14;
+      const rect = el.getBoundingClientRect();
+      let dest = (window.scrollY || 0) + rect.top - navH;
+      if (block === "center") {
+        dest = (window.scrollY || 0) + rect.top - Math.max(navH, (window.innerHeight - rect.height) / 2);
+      }
+      smoothScrollToY(dest, 760);
+    }
+
+    window.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || lobbyView.classList.contains("hidden")) return;
+      if (e.target.closest("textarea, select, #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal")) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      e.preventDefault();
+      if (!smoothAnimating) {
+        smoothCurrentY = window.scrollY || 0;
+        smoothTargetY = smoothCurrentY;
+      }
+      let delta = e.deltaY;
+      if (e.deltaMode === 1) delta *= 32;
+      else if (e.deltaMode === 2) delta *= window.innerHeight;
+      smoothTargetY = Math.max(0, Math.min(getMaxScrollY(), smoothTargetY + delta * 1.05));
+      if (!smoothRafId) smoothRafId = requestAnimationFrame(runSmoothWheelLoop);
+    }, { passive: false });
+
+    window.addEventListener("touchstart", stopSmoothScroll, { passive: true });
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) stopSmoothScroll();
+    }, { passive: true });
+
+    function updateNavScrollSpy() {
+      const navEl = document.getElementById("site-nav");
+      if (navEl) navEl.classList.toggle("scrolled", (window.scrollY || 0) > 16);
+      if (lobbyView.classList.contains("hidden")) return;
+      const checkLine = (window.scrollY || 0) + 180;
+      let activeKey = "home";
+      for (const key of ["about", "features", "support"]) {
+        const sec = document.getElementById(`${key}-section`);
+        if (sec && checkLine >= sec.offsetTop) activeKey = key;
+      }
+      document.querySelectorAll("#site-nav .nav-link[data-nav]").forEach((b) => {
+        b.classList.toggle("nav-active", b.dataset.nav === activeKey);
+      });
+    }
+    window.addEventListener("scroll", () => {
+      if (!smoothAnimating) {
+        smoothCurrentY = window.scrollY || 0;
+        smoothTargetY = smoothCurrentY;
+      }
+      updateNavScrollSpy();
+    }, { passive: true });
+
+    const revealEls = document.querySelectorAll("#lobby-home-sections .card, #about-section .section-hdr, #about-section .card, #features-section .section-hdr, #features-section .card, #support-section .section-hdr, #support-section .card");
+    revealEls.forEach((el) => el.classList.add("reveal-on-scroll"));
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.1, rootMargin: "0px 0px -30px 0px" });
+      revealEls.forEach((el) => io.observe(el));
+    } else {
+      revealEls.forEach((el) => el.classList.add("is-visible"));
+    }
+
     function navigateLobbySection(target) {
       document.querySelectorAll("#site-nav .nav-link").forEach(b => b.classList.toggle("nav-active", b.dataset.nav === target));
       if (target === "home") {
-        const el = currentUser ? document.getElementById("lobby-home-sections") : document.getElementById("hero-home");
-        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+        smoothScrollToY(0, 720);
       } else {
-        document.getElementById(`${target}-section`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        smoothScrollToEl(document.getElementById(`${target}-section`), "start");
       }
     }
 
@@ -5143,9 +5289,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function goToAppFunction(fnName) {
       if (!currentUser) {
-        navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
-        box?.scrollIntoView({ behavior: "smooth", block: "center" });
+        smoothScrollToEl(box, "center");
         pulseElement(box);
         const labels = {
           instant: "Instant Meetings", schedule: "Meeting Scheduler", join: "Join by Code",
@@ -5155,15 +5300,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return;
       }
       if (fnName === "schedule") {
-        schedTitle.scrollIntoView({ behavior: "smooth", block: "center" });
+        smoothScrollToEl(schedBtn.closest(".card"), "center");
         pulseElement(schedBtn.closest(".card"));
-        setTimeout(() => schedTitle.focus(), 350);
+        setTimeout(() => schedTitle.focus(), 500);
       } else if (fnName === "join") {
-        roomInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        smoothScrollToEl(roomInput.closest(".card"), "center");
         pulseElement(roomInput.closest(".card"));
-        setTimeout(() => roomInput.focus(), 350);
+        setTimeout(() => roomInput.focus(), 500);
       } else {
-        instantBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+        smoothScrollToEl(instantBtn.closest(".card"), "center");
         pulseElement(instantBtn.closest(".card"));
       }
     }
@@ -5184,16 +5329,35 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     });
 
     document.getElementById("support-send-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("support-send-btn");
       const topic = document.getElementById("support-topic")?.value || "General";
-      const msg = (document.getElementById("support-msg")?.value || "").trim();
+      const emailInput = document.getElementById("support-email");
+      const email = (emailInput?.value || currentUser?.email || "").trim();
+      const msgEl = document.getElementById("support-msg");
+      const msg = (msgEl?.value || "").trim();
       const fb = document.getElementById("support-feedback");
-      if (!msg) { fb.textContent = "Please write a short message first."; fb.classList.remove("hidden"); return; }
-      const report = `Fire-Hub Support [${topic}]\nUser: ${currentUser?.email || "Not signed in"}\nBrowser: ${navigator.userAgent}\nMessage: ${msg}`;
-      try { await navigator.clipboard.writeText(report); fb.textContent = "✅ Support details copied to your clipboard!"; }
-      catch { fb.textContent = "✅ Report prepared — please paste/send it to the host admin."; }
-      fb.classList.remove("hidden");
+      if (msg.length < 3) { fb.textContent = "Please write a short message first."; fb.classList.remove("hidden"); return; }
+      btn.disabled = true; btn.textContent = "Sending...";
+      try {
+        const res = await fetch("/api/support", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic, email, message: msg })
+        });
+        if (!res.ok) throw new Error("Failed to send");
+        msgEl.value = "";
+        fb.textContent = "✅ Support message sent! We will get back to you soon.";
+        fb.classList.remove("hidden");
+        if (typeof isAdminUser !== "undefined" && isAdminUser) loadSupportTickets();
+      } catch {
+        fb.textContent = "⚠️ Could not send message right now. Please try again.";
+        fb.classList.remove("hidden");
+      } finally {
+        btn.disabled = false; btn.textContent = "📨 Send to Support";
+      }
     });
 
+    updateNavScrollSpy();
     checkAuthStatus();
   </script>
 </body>
