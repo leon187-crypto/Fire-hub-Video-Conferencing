@@ -253,7 +253,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     body { margin: 0; background: var(--bg-page); color: var(--text-main); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: clip; }
     .hidden, .page-hidden { display: none !important; }
     .mobile-only { display: none !important; }
-    #lobby-view { width: 100%; margin: 0; padding: 0 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
+    #lobby-view { width: 100%; margin: 0; padding: 66px 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
     #lobby-view > *:not(#lobby-bg):not(#site-nav) { position: relative; z-index: 1; }
     #hero-home, #lobby-home-sections, #direct-room-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 78px; }
     #direct-room-card { width: calc(100% - 2.5rem); max-width: 920px; padding: 1.25rem; }
@@ -686,71 +686,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     :root[data-theme="light"] .discord-msg-text { color: #2e3338; }
     :root[data-theme="light"] #chat-panel.discord-mode .chat-input-row input[type="text"], :root[data-theme="light"] #chat-panel.discord-mode .chat-icon-btn { background: #ebedef; border-color: #ebedef; color: #2e3338; }
 
-    @media (max-width: 900px) {
-      .hide-sm { display: none !important; }
-      .mobile-only { display: inline-flex !important; }
-      #mobile-view-bar { display: flex; }
-      input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
-      #lobby-view { margin: 0; padding: 0 0 2.5rem; gap: 1rem; }
-      #hero-home, #lobby-home-sections { padding: 0 0.85rem; }
-      #direct-room-card { width: calc(100% - 1.7rem); }
-      .lobby-header h1 { font-size: 1.25rem; }
-      .profile-setup { width: 100%; }
-      #call-view { padding-top: 42px; }
-      #controls-dock { display: flex; justify-content: center; align-items: center; padding: 0.45rem 0.55rem calc(0.5rem + env(safe-area-inset-bottom)); gap: 0.35rem; }
-      .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 42px; padding: 0 92px 0 10px; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: flex-start; gap: 0.4rem; }
-      .meet-bar-right { position: fixed; top: 2px; right: 6px; z-index: 33; gap: 0.15rem; }
-      .meet-right-btn { width: 38px; height: 38px; font-size: 1rem; }
-      .call-title-inline { max-width: 38vw; font-size: 0.86rem; }
-      .primary-controls { flex: 1; justify-content: center; gap: 0.4rem; }
-      .meet-btn { height: 40px; min-width: 40px; padding: 0 0.7rem; font-size: 0.82rem; }
-      .meet-btn.icon-only { width: 40px; padding: 0; font-size: 1.02rem; }
-      #leave-btn.meet-hangup { width: 52px; height: 40px; }
-      .secondary-controls { bottom: 64px; width: calc(100vw - 16px); }
-      .secondary-controls button, .secondary-controls select { flex: 1 1 44%; font-size: 0.82rem; }
-      #video-grid { padding: 8px 8px 56px; }
-      #video-grid.mode-grid { gap: 8px; align-content: start; }
-      #video-grid.mode-compact { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 5px; }
-      #video-grid.mode-speaker { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
-      #video-grid.mode-speaker .video-tile.featured-tile { max-height: 36dvh; }
-      #video-grid.mode-sidebar { grid-template-columns: minmax(0, 1fr) 110px; gap: 6px; }
-      #video-grid.mode-sidebar .video-tile { grid-column: 2; }
-      #video-grid.mode-sidebar .video-tile.featured-tile { grid-column: 1; grid-row: 1 / span 24; position: sticky; top: 0; max-height: 44dvh; }
-      .pin-btn, .snap-btn, .tile-mute-btn, .tile-kick-btn { opacity: 0.85; padding: 2px 6px; font-size: 0.7rem; }
-      .avatar-circle.large { width: 48px; height: 48px; font-size: 1rem; }
-      .video-tile .avatar-circle.large.has-img,
-      .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; }
-      .placeholder.has-avatar-img .ph-text { font-size: 0.68rem; padding: 2px 6px; bottom: 5px; right: 6px; }
-      .placeholder { font-size: 0.74rem; gap: 0.4rem; }
-      .label { font-size: 0.72rem; padding: 2px 6px; bottom: 5px; left: 6px; }
-      #screen-stage { max-height: 43dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
-      #screen-stage video { max-height: 34dvh; }
-      #whiteboard-stage { max-height: 54dvh; margin: 6px 8px 0; padding: 0.45rem 0.55rem; }
-      .wb-canvas-wrap { max-height: 36dvh; }
-      #reaction-bar { bottom: 6px; padding: 4px 8px; gap: 2px; max-width: 96vw; overflow-x: auto; }
-      .react-btn { width: 34px; height: 34px; font-size: 1.15rem; }
-      #pagination-bar { bottom: 52px; left: 8px; }
-      #caption-bar { bottom: 58px; font-size: 0.84rem; padding: 0.4rem 0.75rem; }
-      .side-panel { position: absolute; inset: 0; width: 100%; max-width: 100%; margin: 0; height: 100%; border-radius: 0; z-index: 35; }
-      #chat-panel.discord-mode, #chat-panel.discord-mode.discord-expanded { width: 100%; max-width: 100%; }
-      #chat-panel.discord-mode .discord-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 25; width: 215px; box-shadow: 8px 0 24px rgba(0, 0, 0, 0.55); transform: translateX(-105%); transition: transform 0.18s ease; }
-      #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
-    }
-
-    /* Top Glass Navigation Bar (Always Sticky When Scrolling) */
+    /* Top Fixed Glass Navigation Bar (Always Shows When Scrolling) */
     #site-nav.site-nav {
-      position: sticky;
+      position: fixed;
       top: 0;
+      left: 0;
+      right: 0;
       z-index: 45;
       width: 100%;
-      background: rgba(7, 11, 16, 0.8);
+      background: rgba(7, 11, 16, 0.82);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border-bottom: 1px solid rgba(0, 238, 255, 0.14);
       transition: background 0.25s ease, box-shadow 0.25s ease;
     }
     #site-nav.site-nav.is-scrolled {
-      background: rgba(7, 11, 16, 0.94);
+      background: rgba(7, 11, 16, 0.95);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48);
     }
     .site-nav-inner {
@@ -794,7 +745,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .nav-cta { padding: 0.48rem 1rem !important; border-radius: 999px !important; font-size: 0.86rem !important; font-weight: 700 !important; }
 
     /* Split-Screen Hero + Login View (Fire-Hub) */
-    #lobby-view.is-auth-view { max-width: none; width: 100%; margin: 0; padding: 0 0 3rem; gap: 0; }
+    #lobby-view.is-auth-view { max-width: none; width: 100%; margin: 0; padding: 60px 0 3rem; gap: 0; }
     #lobby-view.is-auth-view #hero-home {
       max-width: none;
       width: 100%;
@@ -939,8 +890,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .faq-a { font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; padding: 0.45rem 0 0.25rem; }
 
     @media (max-width: 900px) {
-      .site-nav-inner { padding: 0.55rem 0.85rem; gap: 0.5rem; }
-      .nav-link { padding: 0.35rem 0.6rem; font-size: 0.82rem; }
+      .site-nav-inner { padding: 0.5rem 0.75rem; gap: 0.35rem; flex-wrap: nowrap; }
+      .nav-brand span { display: none; }
+      .nav-link { padding: 0.32rem 0.5rem; font-size: 0.78rem; }
+      .nav-cta { padding: 0.36rem 0.72rem !important; font-size: 0.78rem !important; white-space: nowrap; }
+      #lobby-view { padding: 58px 0 2.5rem; gap: 1rem; }
+      #lobby-view.is-auth-view { padding: 54px 0 2.5rem; }
       #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; padding: 1.25rem 0.9rem 1rem; gap: 1.25rem; }
       #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; align-items: center; text-align: center; padding: 0.5rem 0; }
       #lobby-header.auth-centered h1 { justify-content: center !important; }
