@@ -855,8 +855,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: 95% center;
+      object-position: right center;
+      transform: scale(1.18);
+      transform-origin: right center;
+      transition: transform 0.35s ease;
       display: block;
+    }
+    .hero-visual-card:hover img {
+      transform: scale(1.22);
     }
     .hero-visual-card::after {
       content: "";
