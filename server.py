@@ -253,81 +253,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     body { margin: 0; background: var(--bg-page); color: var(--text-main); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: clip; }
     .hidden, .page-hidden { display: none !important; }
     .mobile-only { display: none !important; }
-    #lobby-view { width: 100%; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    #lobby-view > *:not(#lobby-bg) { position: relative; z-index: 1; }
-
-    /* Sticky Hero Left Column + Smooth Scrolling Content Right Column */
-    .lobby-main-layout {
-      width: 100%;
-      display: grid;
-      grid-template-columns: minmax(360px, 44%) minmax(0, 56%);
-      align-items: start;
-    }
-    #hero-home {
-      position: sticky;
-      top: 60px;
-      height: calc(100vh - 60px);
-      height: calc(100dvh - 60px);
-      overflow-y: auto;
-      padding: 2rem clamp(1.25rem, 3.8vw, 4rem);
-      display: flex;
-      flex-direction: column;
-      justify-content: safe center;
-      scroll-margin-top: 78px;
-    }
-    #lobby-header {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      text-align: left;
-      gap: 1.05rem;
-      width: 100%;
-    }
-    .lobby-scroll-col {
-      min-width: 0;
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 1.5rem;
-      padding-bottom: 4rem;
-    }
-    #lobby-home-sections, #direct-room-card, .info-section {
-      max-width: 820px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 0 1.5rem;
-      scroll-margin-top: 78px;
-    }
-    #lobby-home-sections { padding-top: 2rem; display: grid; gap: 1.5rem; }
-    #direct-room-card { margin-top: 2rem; width: calc(100% - 3rem); padding: 1.25rem; }
-    #profile-setup-box { width: 100%; margin-top: 0.25rem; }
-
-    /* Compact Sticky Hero Bar for Mobile when Scrolled Past Hero */
-    #mobile-sticky-hero {
-      display: none;
-      position: sticky;
-      top: 52px;
-      z-index: 41;
-      background: rgba(7, 11, 16, 0.9);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid rgba(0, 238, 255, 0.18);
-      padding: 0.5rem 0.9rem;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.65rem;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    }
-    #mobile-sticky-hero.show-sticky { display: flex; animation: popIn 0.18s ease-out; }
-    .m-hero-left { display: flex; flex-direction: column; min-width: 0; }
-    .m-hero-title { font-size: 0.86rem; font-weight: 800; color: #e6fbff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .m-hero-sub { font-size: 0.7rem; color: #67e8f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #lobby-view { width: 100%; margin: 0; padding: 0 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
+    #lobby-view > *:not(#lobby-bg):not(#site-nav) { position: relative; z-index: 1; }
+    #hero-home, #lobby-home-sections, #direct-room-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 78px; }
+    #direct-room-card { width: calc(100% - 2.5rem); max-width: 920px; padding: 1.25rem; }
+    #lobby-header:not(.auth-centered) .hero-only { display: none !important; }
 
     /* Smooth scroll-reveal animations */
     .reveal-section {
       opacity: 0;
-      transform: translateY(22px);
-      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateY(20px);
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
       will-change: opacity, transform;
     }
     .reveal-section.is-visible {
@@ -394,6 +330,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     #lobby-view .link-box { border-color: #00e5ff; color: #67e8f9; }
     :root[data-theme="light"] #lobby-view .link-box { color: #0e7490; }
+    #lobby-home-sections { display: grid; gap: 1.5rem; }
+    .lobby-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+    .lobby-header.auth-centered { justify-content: center; text-align: center; }
     .lobby-header h1 { margin: 0; font-size: 1.6rem; }
     .profile-setup { display: flex; align-items: center; gap: 0.85rem; background: var(--bg-drawer); border: 1px solid var(--border); padding: 0.65rem 0.9rem; border-radius: 14px; flex-wrap: wrap; }
     .avatar-circle { width: 52px; height: 52px; border-radius: 50%; background: #1a73e8; color: #fff; font-weight: 700; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; border: 2px solid #8ab4f8; transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
@@ -403,7 +342,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .video-tile .avatar-circle.large.has-img,
     .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; background: transparent; }
     .avatar-circle.small { width: 34px; height: 34px; font-size: 0.85rem; border-width: 1.5px; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
     .card { background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
     .card h2 { margin: 0; font-size: 1.1rem; color: var(--text-heading); }
     label { font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.3rem; }
@@ -752,6 +691,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .mobile-only { display: inline-flex !important; }
       #mobile-view-bar { display: flex; }
       input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
+      #lobby-view { margin: 0; padding: 0 0 2.5rem; gap: 1rem; }
+      #hero-home, #lobby-home-sections { padding: 0 0.85rem; }
+      #direct-room-card { width: calc(100% - 1.7rem); }
       .lobby-header h1 { font-size: 1.25rem; }
       .profile-setup { width: 100%; }
       #call-view { padding-top: 42px; }
@@ -795,24 +737,24 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
     }
 
-    /* Top Glass Navigation Bar */
-    .site-nav {
+    /* Top Glass Navigation Bar (Always Sticky When Scrolling) */
+    #site-nav.site-nav {
       position: sticky;
       top: 0;
       z-index: 45;
       width: 100%;
-      background: rgba(7, 11, 16, 0.78);
+      background: rgba(7, 11, 16, 0.8);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border-bottom: 1px solid rgba(0, 238, 255, 0.14);
       transition: background 0.25s ease, box-shadow 0.25s ease;
     }
-    .site-nav.is-scrolled {
-      background: rgba(7, 11, 16, 0.92);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    #site-nav.site-nav.is-scrolled {
+      background: rgba(7, 11, 16, 0.94);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48);
     }
     .site-nav-inner {
-      max-width: 1320px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: 0.7rem 1.25rem;
       display: flex;
@@ -851,7 +793,31 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     .nav-cta { padding: 0.48rem 1rem !important; border-radius: 999px !important; font-size: 0.86rem !important; font-weight: 700 !important; }
 
-    /* Hero Typography + Right Auth Card */
+    /* Split-Screen Hero + Login View (Fire-Hub) */
+    #lobby-view.is-auth-view { max-width: none; width: 100%; margin: 0; padding: 0 0 3rem; gap: 0; }
+    #lobby-view.is-auth-view #hero-home {
+      max-width: none;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      min-height: calc(100vh - 60px);
+      min-height: calc(100dvh - 60px);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr;
+      align-items: stretch;
+    }
+    #lobby-view.is-auth-view #lobby-header.auth-centered {
+      grid-column: 1;
+      grid-row: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      text-align: left;
+      padding: 3rem clamp(1.5rem, 5vw, 4.5rem);
+      gap: 1.15rem;
+    }
     .hero-badge {
       display: inline-flex;
       align-items: center;
@@ -865,45 +831,44 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       font-weight: 700;
       letter-spacing: 0.03em;
     }
-    #lobby-header h1 { gap: 0.9rem !important; justify-content: flex-start !important; }
-    #lobby-header h1 img {
-      width: 56px;
-      height: 56px;
-      border-radius: 15px !important;
+    #lobby-header.auth-centered h1 { gap: 0.9rem !important; justify-content: flex-start !important; }
+    #lobby-header.auth-centered h1 img {
+      width: 60px;
+      height: 60px;
+      border-radius: 16px !important;
       box-shadow: 0 0 28px rgba(0, 240, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6);
     }
-    #lobby-header .brand-main {
-      font-size: clamp(1.85rem, 3.2vw, 2.85rem);
+    #lobby-header.auth-centered .brand-main {
+      font-size: clamp(2rem, 3.6vw, 3.2rem);
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #e6fbff;
       text-shadow: 0 0 26px rgba(0, 240, 255, 0.42), 0 6px 20px rgba(0, 0, 0, 0.75);
     }
-    #lobby-header .brand-sub { display: none; }
+    #lobby-header.auth-centered .brand-sub { display: none; }
     .hero-headline {
       margin: 0;
-      font-size: clamp(1.35rem, 2.15vw, 1.9rem);
+      font-size: clamp(1.45rem, 2.3vw, 2.05rem);
       font-weight: 700;
       line-height: 1.25;
       color: #f8fafc;
       max-width: 520px;
       text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
     }
-    .hero-desc { margin: 0; font-size: 0.94rem; line-height: 1.58; color: #cbd5e1; max-width: 510px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.25rem; }
-    .hero-actions button { padding: 0.68rem 1.2rem; border-radius: 10px; font-size: 0.92rem; }
+    .hero-desc { margin: 0; font-size: 0.98rem; line-height: 1.6; color: #cbd5e1; max-width: 510px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; }
+    .hero-actions button { padding: 0.75rem 1.35rem; border-radius: 10px; font-size: 0.95rem; }
     #lobby-view.is-auth-view #auth-card {
+      grid-column: 2;
+      grid-row: 1;
       max-width: none;
       width: 100%;
-      min-height: calc(100vh - 60px);
-      min-height: calc(100dvh - 60px);
       margin: 0;
       padding: 2.5rem 2rem;
       border-radius: 0;
       border: none;
       border-left: 1px solid rgba(0, 238, 255, 0.14);
-      border-bottom: 1px solid rgba(0, 238, 255, 0.14);
       background: linear-gradient(135deg, rgba(7, 12, 16, 0.76) 0%, rgba(10, 15, 20, 0.94) 55%, rgba(8, 12, 16, 0.97) 100%);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
@@ -954,42 +919,36 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     /* About, Features & Support Sections */
-    .info-section { padding-top: 3.5rem; padding-bottom: 0.5rem; }
+    .info-section { max-width: 1080px; width: 100%; margin: 0 auto; padding: 3.5rem 1.25rem 0.5rem; scroll-margin-top: 76px; }
     .section-hdr { text-align: center; margin-bottom: 1.65rem; }
     .section-kicker { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #22d3ee; margin-bottom: 0.35rem; }
     .section-hdr h2 { margin: 0 0 0.45rem; font-size: clamp(1.45rem, 2.5vw, 1.95rem); color: #f8fafc; }
     .section-hdr p { margin: 0 auto; max-width: 620px; font-size: 0.94rem; color: #cbd5e1; line-height: 1.55; }
-    .about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; }
+    .about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
     .stat-card { text-align: center; align-items: center; padding: 1.35rem 1rem !important; }
     .stat-num { font-size: 1.75rem; font-weight: 800; color: #00f0ff; }
-    .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 1.1rem; }
+    .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.1rem; }
     .feature-card { cursor: pointer; transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
     .feature-card:hover { transform: translateY(-3px); border-color: rgba(0, 240, 255, 0.5) !important; box-shadow: 0 14px 36px rgba(0, 240, 255, 0.12) !important; }
     .feature-icon { font-size: 1.65rem; line-height: 1; }
     .feature-cta { font-size: 0.84rem; font-weight: 700; color: #22d3ee; margin-top: auto; }
-    .support-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; align-items: start; }
+    .support-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; align-items: start; }
     .faq-item { border-bottom: 1px solid rgba(148, 163, 184, 0.16); padding: 0.65rem 0; }
     .faq-item:last-child { border-bottom: none; }
     .faq-q { width: 100%; justify-content: space-between; text-align: left; background: transparent !important; color: var(--text-heading) !important; box-shadow: none !important; padding: 0.35rem 0; font-size: 0.92rem; }
     .faq-a { font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; padding: 0.45rem 0 0.25rem; }
 
-    @media (max-width: 960px) {
+    @media (max-width: 900px) {
       .site-nav-inner { padding: 0.55rem 0.85rem; gap: 0.5rem; }
       .nav-link { padding: 0.35rem 0.6rem; font-size: 0.82rem; }
-      .lobby-main-layout { grid-template-columns: 1fr; }
-      #hero-home { position: static; height: auto; overflow: visible; padding: 1.35rem 0.9rem 0.75rem; }
-      #lobby-header { align-items: center; text-align: center; }
-      #lobby-header h1 { justify-content: center !important; }
-      #lobby-header h1 img { width: 46px; height: 46px; }
-      .hero-only { align-items: center !important; }
-      .hero-actions { justify-content: center; }
-      .lobby-scroll-col { padding-bottom: 2.5rem; }
-      #lobby-home-sections, .info-section { padding-left: 0.85rem; padding-right: 0.85rem; }
-      #direct-room-card { width: calc(100% - 1.7rem); }
+      #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; padding: 1.25rem 0.9rem 1rem; gap: 1.25rem; }
+      #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; align-items: center; text-align: center; padding: 0.5rem 0; }
+      #lobby-header.auth-centered h1 { justify-content: center !important; }
+      #lobby-header.auth-centered h1 img { width: 46px; height: 46px; }
       #lobby-view.is-auth-view #auth-card {
-        min-height: auto;
+        grid-column: 1; grid-row: 2;
         background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
-        border-left: none; border-bottom: none; box-shadow: none; padding: 0.5rem 0.9rem 1rem; justify-content: flex-start;
+        border-left: none; box-shadow: none; padding: 0; justify-content: flex-start;
       }
     }
   </style>
@@ -1097,219 +1056,207 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </nav>
 
-    <div id="mobile-sticky-hero">
-      <div class="m-hero-left">
-        <span class="m-hero-title">⚡ Fire-Hub Video Conferencing</span>
-        <span class="m-hero-sub">500 Participants • 1080p HD • AI Cam &amp; Voice FX</span>
-      </div>
-      <button type="button" id="mobile-hero-top-btn" style="padding:0.4rem 0.8rem;font-size:0.78rem;border-radius:999px;">🚀 Start</button>
-    </div>
-
-    <div class="lobby-main-layout">
-      <aside id="hero-home">
-        <div id="lobby-header" class="lobby-header auth-centered">
-          <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;">
-            <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
-            <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
-          </h1>
-          <div class="hero-only" style="display:flex;flex-direction:column;gap:0.9rem;">
-            <span class="hero-badge">⚡ Up to 500 Participants • 1080p HD</span>
-            <h2 class="hero-headline">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
-            <p class="hero-desc">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
-            <div class="hero-actions">
-              <button type="button" id="hero-start-btn">🚀 Get Started</button>
-              <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
-              <button type="button" id="hero-about-btn" class="secondary">ℹ️ About</button>
-            </div>
-          </div>
-          <div id="profile-setup-box" class="profile-setup hidden">
-            <div id="profile-avatar-preview" class="avatar-circle">U</div>
-            <div style="flex: 1; min-width: 140px;"><label for="name-input" style="margin-bottom: 2px;">Your Display Name</label><input id="name-input" type="text" placeholder="Enter your name" style="padding: 0.45rem 0.65rem;" /></div>
-            <div class="row"><span id="user-email-badge" class="user-badge-pill hidden"></span><input id="avatar-file-input" type="file" accept="image/*" class="hidden" /><button id="upload-avatar-btn" class="secondary" type="button" style="padding: 0.45rem 0.75rem;">🖼️ Photo</button><button id="clear-avatar-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.65rem;" title="Remove Photo">✕</button><select id="lobby-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select><button id="logout-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.75rem;">Logout</button></div>
+    <section id="hero-home">
+      <div id="lobby-header" class="lobby-header auth-centered">
+        <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;">
+          <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
+          <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
+        </h1>
+        <div class="hero-only" style="display:flex;flex-direction:column;gap:0.9rem;">
+          <span class="hero-badge">⚡ Up to 500 Participants • 1080p HD</span>
+          <h2 class="hero-headline">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
+          <p class="hero-desc">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
+          <div class="hero-actions">
+            <button type="button" id="hero-start-btn">🚀 Get Started</button>
+            <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
+            <button type="button" id="hero-about-btn" class="secondary">ℹ️ About</button>
           </div>
         </div>
-      </aside>
+        <div id="profile-setup-box" class="profile-setup hidden">
+          <div id="profile-avatar-preview" class="avatar-circle">U</div>
+          <div style="flex: 1; min-width: 140px;"><label for="name-input" style="margin-bottom: 2px;">Your Display Name</label><input id="name-input" type="text" placeholder="Enter your name" style="padding: 0.45rem 0.65rem;" /></div>
+          <div class="row"><span id="user-email-badge" class="user-badge-pill hidden"></span><input id="avatar-file-input" type="file" accept="image/*" class="hidden" /><button id="upload-avatar-btn" class="secondary" type="button" style="padding: 0.45rem 0.75rem;">🖼️ Photo</button><button id="clear-avatar-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.65rem;" title="Remove Photo">✕</button><select id="lobby-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select><button id="logout-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.75rem;">Logout</button></div>
+        </div>
+      </div>
 
-      <div class="lobby-scroll-col">
-        <div id="auth-card" class="card auth-card hidden">
-          <div class="auth-heading-wrap">
-            <h2 id="auth-title">Welcome Back!</h2>
-            <div class="auth-lead">Login to your Fire-Hub Account</div>
-            <div id="auth-subtitle" class="meeting-sub hidden" style="margin-top:0.35rem;color:#67e8f9;"></div>
-          </div>
-          <div class="auth-inner-box">
-            <div id="auth-error" class="auth-error hidden"></div>
-            <div id="auth-info" class="auth-info hidden"></div>
-            <div class="oauth-stack">
-              <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Google">
-                <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.61l3.66 2.84C5.79 6.86 8.64 5 12 5z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.17-2 3.71-4.94 3.71-8.7z"/><path fill="#FBBC05" d="M4.93 14.55A7.01 7.01 0 0 1 4.56 12c0-.89.16-1.75.37-2.55L1.27 6.61A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l3.66-2.84z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.36 0-6.21-2.26-7.07-5.32l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/></svg>
-                <span>Continue with Google</span>
-              </button>
-              <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Facebook">
-                <svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-                <span>Continue with Facebook</span>
-              </button>
-              <button type="button" class="oauth-btn oauth-pill-btn" data-provider="GitHub">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
-                <span>Continue with GitHub</span>
-              </button>
-            </div>
-            <div class="auth-divider"><span>or</span></div>
-            <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Discord">
-              <svg viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
-              <span>Continue with Discord</span>
+      <div id="auth-card" class="card auth-card hidden">
+        <div class="auth-heading-wrap">
+          <h2 id="auth-title">Welcome Back!</h2>
+          <div class="auth-lead">Login to your Fire-Hub Account</div>
+          <div id="auth-subtitle" class="meeting-sub hidden" style="margin-top:0.35rem;color:#67e8f9;"></div>
+        </div>
+        <div class="auth-inner-box">
+          <div id="auth-error" class="auth-error hidden"></div>
+          <div id="auth-info" class="auth-info hidden"></div>
+          <div class="oauth-stack">
+            <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Google">
+              <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.61l3.66 2.84C5.79 6.86 8.64 5 12 5z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.17-2 3.71-4.94 3.71-8.7z"/><path fill="#FBBC05" d="M4.93 14.55A7.01 7.01 0 0 1 4.56 12c0-.89.16-1.75.37-2.55L1.27 6.61A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l3.66-2.84z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.36 0-6.21-2.26-7.07-5.32l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/></svg>
+              <span>Continue with Google</span>
+            </button>
+            <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Facebook">
+              <svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+              <span>Continue with Facebook</span>
+            </button>
+            <button type="button" class="oauth-btn oauth-pill-btn" data-provider="GitHub">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+              <span>Continue with GitHub</span>
             </button>
           </div>
+          <div class="auth-divider"><span>or</span></div>
+          <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Discord">
+            <svg viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+            <span>Continue with Discord</span>
+          </button>
         </div>
-
-        <div id="direct-room-card" class="card hidden reveal-section">
-          <h2 id="direct-room-title">Ready to join meeting</h2>
-          <div id="direct-room-time" class="meeting-sub"></div>
-          <div id="direct-room-link" class="link-box"></div>
-          <div class="row"><button id="direct-join-btn">Join Meeting Now</button><button id="direct-copy-btn" class="secondary">Copy Link</button></div>
-        </div>
-        <div id="lobby-home-sections" class="reveal-section">
-          <div class="cards">
-            <div class="card">
-              <h2>Start or Join a Meeting</h2>
-              <div><label for="instant-join-mode">Room Joining Permission</label><select id="instant-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
-              <div><label for="instant-duration">Meeting Duration</label><select id="instant-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
-              <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
-              <label class="checkbox-row"><input id="instant-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
-              <label class="checkbox-row"><input id="instant-record-chk" type="checkbox" /> Record this meeting automatically</label>
-              <label class="checkbox-row"><input id="instant-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
-              <div><label for="instant-bell-ringtone">Entry Bell Ringtone</label><select id="instant-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
-              <button id="instant-btn" class="active">New Instant Meeting</button>
-              <hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.25rem 0;" />
-              <div><label for="room-input">Join with Meeting Code or Link</label><div class="row"><input id="room-input" type="text" placeholder="e.g. abc-defg-hij" style="flex: 1;" /><button id="join-btn">Join</button></div></div>
-            </div>
-            <div class="card">
-              <h2>Schedule a Meeting</h2>
-              <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands (500 Users)" /></div>
-              <div><label for="sched-time">Date & Time</label><input id="sched-time" type="datetime-local" /></div>
-              <div><label for="sched-duration">Meeting Duration</label><select id="sched-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
-              <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
-              <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
-              <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
-              <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
-              <label class="checkbox-row"><input id="sched-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
-              <div><label for="sched-bell-ringtone">Entry Bell Ringtone</label><select id="sched-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
-              <button id="sched-btn">Create Scheduled Link</button>
-              <div id="sched-result" class="hidden" style="display:flex;flex-direction:column;gap:0.6rem;">
-                <div class="link-box" id="sched-link-box"></div>
-                <div>
-                  <label for="sched-invite-msg">Invitation Message</label>
-                  <textarea id="sched-invite-msg" rows="4"></textarea>
-                </div>
-                <div class="row">
-                  <button id="sched-start-btn" class="active" type="button" style="flex:1;">Start the Meeting</button>
-                  <button id="sched-copy-invite-btn" type="button" style="flex:1;">📋 Copy Invite</button>
-                  <button id="sched-copy-btn" class="secondary" type="button" style="flex:1;">🔗 Copy Link</button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div id="scheduled-meetings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Scheduled Meetings</h2><button id="refresh-list-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="meeting-list" class="meeting-list"><div class="meeting-sub">Loading meetings...</div></div></div>
-          <div id="saved-recordings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Saved Recordings (recordings/)</h2><button id="refresh-rec-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="recording-list" class="meeting-list"><div class="meeting-sub">Loading recordings...</div></div></div>
-        </div>
-
-        <section id="about-section" class="info-section reveal-section">
-          <div class="section-hdr">
-            <div class="section-kicker">About Fire-Hub</div>
-            <h2>Modern Conferencing Without the Friction</h2>
-            <p>Fire-Hub runs directly in your browser with ultra-low latency LiveKit WebRTC media, smart adaptive quality, and rich host controls.</p>
-          </div>
-          <div class="about-grid">
-            <div class="card stat-card"><div class="stat-num">500</div><div class="meeting-title">Users Per Room</div><div class="meeting-sub">Selective HD &amp; audio prioritization keeps huge calls smooth.</div></div>
-            <div class="card stat-card"><div class="stat-num">1080p</div><div class="meeting-title">Screen Share + Audio</div><div class="meeting-sub">Pinch-to-zoom, fullscreen timer, and crisp tab/system audio.</div></div>
-            <div class="card stat-card"><div class="stat-num">AI FX</div><div class="meeting-title">Zero Green Screen</div><div class="meeting-sub">Built-in background blur, custom scenes, and live voice changer.</div></div>
-            <div class="card stat-card"><div class="stat-num">24/7</div><div class="meeting-title">Browser Ready</div><div class="meeting-sub">Desktop &amp; mobile support with Picture-in-Picture &amp; Wake Lock.</div></div>
-          </div>
-        </section>
-
-        <section id="features-section" class="info-section reveal-section">
-          <div class="section-hdr">
-            <div class="section-kicker">Features</div>
-            <h2>Click Any Feature to Jump Straight to It</h2>
-            <p>Every tool is built right into Fire-Hub—select any card below to go directly to its control.</p>
-          </div>
-          <div class="features-grid">
-            <div class="card feature-card" data-fn="instant">
-              <div class="feature-icon">⚡</div>
-              <h2>Instant Meetings</h2>
-              <div class="meeting-sub">Start a room in one click with optional waiting room, entry bell ringtones, and auto-recording.</div>
-              <div class="feature-cta">Go to Instant Meeting →</div>
-            </div>
-            <div class="card feature-card" data-fn="schedule">
-              <div class="feature-icon">📅</div>
-              <h2>Schedule &amp; Invite</h2>
-              <div class="meeting-sub">Pick a date, duration limit, and copy a ready-to-send invitation message with your meeting link.</div>
-              <div class="feature-cta">Go to Scheduler →</div>
-            </div>
-            <div class="card feature-card" data-fn="join">
-              <div class="feature-icon">🔗</div>
-              <h2>Join by Code or Link</h2>
-              <div class="meeting-sub">Enter any meeting code or paste a room link to join with Microphone or Speaker-Only mode.</div>
-              <div class="feature-cta">Join a Room →</div>
-            </div>
-            <div class="card feature-card" data-fn="camfx">
-              <div class="feature-icon">🎭</div>
-              <h2>AI Cam FX &amp; Backgrounds</h2>
-              <div class="meeting-sub">Blur, Studio Office, Neon City, custom photos, beauty filters, and live frames—no green screen required.</div>
-              <div class="feature-cta">Use in Any Meeting →</div>
-            </div>
-            <div class="card feature-card" data-fn="voicefx">
-              <div class="feature-icon">🎙️</div>
-              <h2>Live Voice Changer</h2>
-              <div class="meeting-sub">Real-time pitch shifter and presets (Deep Bass, Robot, Radio, Cavern Echo) with headphone monitor.</div>
-              <div class="feature-cta">Use in Any Meeting →</div>
-            </div>
-            <div class="card feature-card" data-fn="whiteboard">
-              <div class="feature-icon">🎨</div>
-              <h2>Whiteboard &amp; Discord Chat</h2>
-              <div class="meeting-sub">Draw together, lock board to Host Only, share files up to 25 MB, or switch to Discord-style chat.</div>
-              <div class="feature-cta">Use in Any Meeting →</div>
-            </div>
-          </div>
-        </section>
-
-        <section id="support-section" class="info-section reveal-section">
-          <div class="section-hdr">
-            <div class="section-kicker">Support</div>
-            <h2>Help &amp; Quick Troubleshooting</h2>
-            <p>Need help with audio, screen sharing, or account login? Check quick answers below or generate a support report.</p>
-          </div>
-          <div class="support-grid">
-            <div class="card">
-              <h2>Frequently Asked Questions</h2>
-              <div class="faq-item">
-                <button type="button" class="faq-q"><span>🔊 How do I share screen audio?</span><span>▾</span></button>
-                <div class="faq-a hidden">When clicking Share Screen, select a <b>Browser Tab</b> (or entire screen on Windows) and check the <b>"Share tab audio"</b> / <b>"Share system audio"</b> box before clicking Share.</div>
-              </div>
-              <div class="faq-item">
-                <button type="button" class="faq-q"><span>🎭 Does virtual background need a green screen?</span><span>▾</span></button>
-                <div class="faq-a hidden">No! Fire-Hub uses AI selfie segmentation directly in your browser. Open <b>Cam FX</b> before joining or inside the call menu.</div>
-              </div>
-              <div class="faq-item">
-                <button type="button" class="faq-q"><span>🎬 Where are host recordings saved?</span><span>▾</span></button>
-                <div class="faq-a hidden">When the host stops recording, a seekable <code>.webm</code> file downloads automatically to your device and uploads to the server's <code>recordings/</code> folder.</div>
-              </div>
-              <div class="faq-item">
-                <button type="button" class="faq-q"><span>🔐 Which login providers work instantly?</span><span>▾</span></button>
-                <div class="faq-a hidden">Google, GitHub, and Discord work for all users immediately. Facebook requires your account to be listed under App Roles while Unpublished.</div>
-              </div>
-            </div>
-            <div class="card">
-              <h2>Contact Support</h2>
-              <div><label for="support-topic">Topic</label><select id="support-topic"><option value="Login / Account">Login / Account Issue</option><option value="Audio / Video">Audio, Camera or Screen Share</option><option value="Meeting Room">Waiting Room / Host Controls</option><option value="Feedback">Feature Request / Feedback</option></select></div>
-              <div><label for="support-msg">Describe your issue or feedback</label><textarea id="support-msg" rows="4" placeholder="Tell us what happened..."></textarea></div>
-              <button type="button" id="support-send-btn">📨 Copy Support Report</button>
-              <div id="support-feedback" class="auth-info hidden"></div>
-            </div>
-          </div>
-        </section>
       </div>
+    </section>
+
+    <div id="direct-room-card" class="card hidden">
+      <h2 id="direct-room-title">Ready to join meeting</h2>
+      <div id="direct-room-time" class="meeting-sub"></div>
+      <div id="direct-room-link" class="link-box"></div>
+      <div class="row"><button id="direct-join-btn">Join Meeting Now</button><button id="direct-copy-btn" class="secondary">Copy Link</button></div>
     </div>
+    <div id="lobby-home-sections">
+      <div class="cards">
+        <div class="card">
+          <h2>Start or Join a Meeting</h2>
+          <div><label for="instant-join-mode">Room Joining Permission</label><select id="instant-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
+          <div><label for="instant-duration">Meeting Duration</label><select id="instant-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
+          <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
+          <label class="checkbox-row"><input id="instant-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
+          <label class="checkbox-row"><input id="instant-record-chk" type="checkbox" /> Record this meeting automatically</label>
+          <label class="checkbox-row"><input id="instant-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
+          <div><label for="instant-bell-ringtone">Entry Bell Ringtone</label><select id="instant-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
+          <button id="instant-btn" class="active">New Instant Meeting</button>
+          <hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.25rem 0;" />
+          <div><label for="room-input">Join with Meeting Code or Link</label><div class="row"><input id="room-input" type="text" placeholder="e.g. abc-defg-hij" style="flex: 1;" /><button id="join-btn">Join</button></div></div>
+        </div>
+        <div class="card">
+          <h2>Schedule a Meeting</h2>
+          <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands (500 Users)" /></div>
+          <div><label for="sched-time">Date & Time</label><input id="sched-time" type="datetime-local" /></div>
+          <div><label for="sched-duration">Meeting Duration</label><select id="sched-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
+          <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
+          <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
+          <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
+          <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
+          <label class="checkbox-row"><input id="sched-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
+          <div><label for="sched-bell-ringtone">Entry Bell Ringtone</label><select id="sched-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
+          <button id="sched-btn">Create Scheduled Link</button>
+          <div id="sched-result" class="hidden" style="display:flex;flex-direction:column;gap:0.6rem;">
+            <div class="link-box" id="sched-link-box"></div>
+            <div>
+              <label for="sched-invite-msg">Invitation Message</label>
+              <textarea id="sched-invite-msg" rows="4"></textarea>
+            </div>
+            <div class="row">
+              <button id="sched-start-btn" class="active" type="button" style="flex:1;">Start the Meeting</button>
+              <button id="sched-copy-invite-btn" type="button" style="flex:1;">📋 Copy Invite</button>
+              <button id="sched-copy-btn" class="secondary" type="button" style="flex:1;">🔗 Copy Link</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="scheduled-meetings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Scheduled Meetings</h2><button id="refresh-list-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="meeting-list" class="meeting-list"><div class="meeting-sub">Loading meetings...</div></div></div>
+      <div id="saved-recordings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Saved Recordings (recordings/)</h2><button id="refresh-rec-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="recording-list" class="meeting-list"><div class="meeting-sub">Loading recordings...</div></div></div>
+    </div>
+
+    <section id="about-section" class="info-section reveal-section">
+      <div class="section-hdr">
+        <div class="section-kicker">About Fire-Hub</div>
+        <h2>Modern Conferencing Without the Friction</h2>
+        <p>Fire-Hub runs directly in your browser with ultra-low latency LiveKit WebRTC media, smart adaptive quality, and rich host controls.</p>
+      </div>
+      <div class="about-grid">
+        <div class="card stat-card"><div class="stat-num">500</div><div class="meeting-title">Users Per Room</div><div class="meeting-sub">Selective HD &amp; audio prioritization keeps huge calls smooth.</div></div>
+        <div class="card stat-card"><div class="stat-num">1080p</div><div class="meeting-title">Screen Share + Audio</div><div class="meeting-sub">Pinch-to-zoom, fullscreen timer, and crisp tab/system audio.</div></div>
+        <div class="card stat-card"><div class="stat-num">AI FX</div><div class="meeting-title">Zero Green Screen</div><div class="meeting-sub">Built-in background blur, custom scenes, and live voice changer.</div></div>
+        <div class="card stat-card"><div class="stat-num">24/7</div><div class="meeting-title">Browser Ready</div><div class="meeting-sub">Desktop &amp; mobile support with Picture-in-Picture &amp; Wake Lock.</div></div>
+      </div>
+    </section>
+
+    <section id="features-section" class="info-section reveal-section">
+      <div class="section-hdr">
+        <div class="section-kicker">Features</div>
+        <h2>Click Any Feature to Jump Straight to It</h2>
+        <p>Every tool is built right into Fire-Hub—select any card below to go directly to its control.</p>
+      </div>
+      <div class="features-grid">
+        <div class="card feature-card" data-fn="instant">
+          <div class="feature-icon">⚡</div>
+          <h2>Instant Meetings</h2>
+          <div class="meeting-sub">Start a room in one click with optional waiting room, entry bell ringtones, and auto-recording.</div>
+          <div class="feature-cta">Go to Instant Meeting →</div>
+        </div>
+        <div class="card feature-card" data-fn="schedule">
+          <div class="feature-icon">📅</div>
+          <h2>Schedule &amp; Invite</h2>
+          <div class="meeting-sub">Pick a date, duration limit, and copy a ready-to-send invitation message with your meeting link.</div>
+          <div class="feature-cta">Go to Scheduler →</div>
+        </div>
+        <div class="card feature-card" data-fn="join">
+          <div class="feature-icon">🔗</div>
+          <h2>Join by Code or Link</h2>
+          <div class="meeting-sub">Enter any meeting code or paste a room link to join with Microphone or Speaker-Only mode.</div>
+          <div class="feature-cta">Join a Room →</div>
+        </div>
+        <div class="card feature-card" data-fn="camfx">
+          <div class="feature-icon">🎭</div>
+          <h2>AI Cam FX &amp; Backgrounds</h2>
+          <div class="meeting-sub">Blur, Studio Office, Neon City, custom photos, beauty filters, and live frames—no green screen required.</div>
+          <div class="feature-cta">Use in Any Meeting →</div>
+        </div>
+        <div class="card feature-card" data-fn="voicefx">
+          <div class="feature-icon">🎙️</div>
+          <h2>Live Voice Changer</h2>
+          <div class="meeting-sub">Real-time pitch shifter and presets (Deep Bass, Robot, Radio, Cavern Echo) with headphone monitor.</div>
+          <div class="feature-cta">Use in Any Meeting →</div>
+        </div>
+        <div class="card feature-card" data-fn="whiteboard">
+          <div class="feature-icon">🎨</div>
+          <h2>Whiteboard &amp; Discord Chat</h2>
+          <div class="meeting-sub">Draw together, lock board to Host Only, share files up to 25 MB, or switch to Discord-style chat.</div>
+          <div class="feature-cta">Use in Any Meeting →</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="support-section" class="info-section reveal-section">
+      <div class="section-hdr">
+        <div class="section-kicker">Support</div>
+        <h2>Help &amp; Quick Troubleshooting</h2>
+        <p>Need help with audio, screen sharing, or account login? Check quick answers below or generate a support report.</p>
+      </div>
+      <div class="support-grid">
+        <div class="card">
+          <h2>Frequently Asked Questions</h2>
+          <div class="faq-item">
+            <button type="button" class="faq-q"><span>🔊 How do I share screen audio?</span><span>▾</span></button>
+            <div class="faq-a hidden">When clicking Share Screen, select a <b>Browser Tab</b> (or entire screen on Windows) and check the <b>"Share tab audio"</b> / <b>"Share system audio"</b> box before clicking Share.</div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-q"><span>🎭 Does virtual background need a green screen?</span><span>▾</span></button>
+            <div class="faq-a hidden">No! Fire-Hub uses AI selfie segmentation directly in your browser. Open <b>Cam FX</b> before joining or inside the call menu.</div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-q"><span>🎬 Where are host recordings saved?</span><span>▾</span></button>
+            <div class="faq-a hidden">When the host stops recording, a seekable <code>.webm</code> file downloads automatically to your device and uploads to the server's <code>recordings/</code> folder.</div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-q"><span>🔐 Which login providers work instantly?</span><span>▾</span></button>
+            <div class="faq-a hidden">Google, GitHub, and Discord work for all users immediately. Facebook requires your account to be listed under App Roles while Unpublished.</div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Contact Support</h2>
+          <div><label for="support-topic">Topic</label><select id="support-topic"><option value="Login / Account">Login / Account Issue</option><option value="Audio / Video">Audio, Camera or Screen Share</option><option value="Meeting Room">Waiting Room / Host Controls</option><option value="Feedback">Feature Request / Feedback</option></select></div>
+          <div><label for="support-msg">Describe your issue or feedback</label><textarea id="support-msg" rows="4" placeholder="Tell us what happened..."></textarea></div>
+          <button type="button" id="support-send-btn">📨 Copy Support Report</button>
+          <div id="support-feedback" class="auth-info hidden"></div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <div id="player-modal" class="hidden"><div class="player-box"><div class="player-header"><strong id="player-title">Recording</strong><button id="player-close-btn" class="danger" style="padding: 0.35rem 0.75rem;">✕ Close</button></div><video id="player-video" controls autoplay playsinline></video></div></div>
@@ -5206,8 +5153,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     /* Smooth Scroll Engine + Scroll-Spy + Scroll-Reveal */
     const siteNavEl = document.getElementById("site-nav");
-    const mobileStickyHero = document.getElementById("mobile-sticky-hero");
-    const heroHomeEl = document.getElementById("hero-home");
     let smoothScrollTargetY = window.scrollY || 0;
     let smoothScrollCurrentY = window.scrollY || 0;
     let smoothScrollRafId = null;
@@ -5278,15 +5223,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const y = window.scrollY || 0;
       if (!isWheelAnimating) { smoothScrollCurrentY = y; smoothScrollTargetY = y; }
       siteNavEl?.classList.toggle("is-scrolled", y > 18);
-      if (mobileStickyHero && heroHomeEl) {
-        const heroBottom = heroHomeEl.getBoundingClientRect().bottom;
-        mobileStickyHero.classList.toggle("show-sticky", window.innerWidth <= 960 && heroBottom < 70);
-      }
-      const homeTarget = document.getElementById("lobby-home-sections")?.classList.contains("hidden")
-        ? document.getElementById("auth-card")
-        : document.getElementById("lobby-home-sections");
       const sections = [
-        { key: "home", el: homeTarget },
+        { key: "home", el: document.getElementById("hero-home") },
         { key: "about", el: document.getElementById("about-section") },
         { key: "features", el: document.getElementById("features-section") },
         { key: "support", el: document.getElementById("support-section") }
@@ -5360,7 +5298,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     document.getElementById("nav-action-btn")?.addEventListener("click", () => goToAppFunction("instant"));
-    document.getElementById("mobile-hero-top-btn")?.addEventListener("click", () => goToAppFunction("instant"));
     document.getElementById("hero-start-btn")?.addEventListener("click", () => goToAppFunction("instant"));
     document.getElementById("hero-features-btn")?.addEventListener("click", () => navigateLobbySection("features"));
     document.getElementById("hero-about-btn")?.addEventListener("click", () => navigateLobbySection("about"));
