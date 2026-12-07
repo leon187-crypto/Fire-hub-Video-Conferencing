@@ -248,71 +248,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       --wait-box-bg: #fef3c7; --wait-box-text: #92400e;
     }
     * { box-sizing: border-box; font-family: "Google Sans", Roboto, system-ui, -apple-system, sans-serif; }
-    html { scroll-behavior: auto; }
     html, body, #call-view { overscroll-behavior-y: contain; }
     body { margin: 0; background: var(--bg-page); color: var(--text-main); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
     .hidden, .page-hidden { display: none !important; }
     .mobile-only { display: none !important; }
-    #lobby-view { width: 100%; margin: 0; padding: 72px 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
-    #lobby-view > *:not(#lobby-bg) { position: relative; z-index: 1; }
-    #hero-home, #lobby-home-sections, #direct-room-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 84px; }
-    #direct-room-card { width: calc(100% - 2.5rem); max-width: 920px; padding: 1.25rem; }
-    #lobby-header:not(.auth-centered) { flex-direction: column; align-items: stretch; gap: 1.1rem; padding-top: 0.75rem; }
-    #lobby-header:not(.auth-centered) .hero-only { align-items: flex-start; text-align: left; }
-    #lobby-header:not(.auth-centered) .hero-headline { max-width: 720px; font-size: clamp(1.35rem, 2.2vw, 1.85rem); }
-    #lobby-header:not(.auth-centered) .hero-desc { max-width: 680px; }
-    #lobby-bg {
-      position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-      background:
-        radial-gradient(circle at 38% 52%, rgba(0, 240, 255, 0.22) 0%, rgba(0, 180, 216, 0.08) 28%, transparent 56%),
-        radial-gradient(circle at 82% 20%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
-        linear-gradient(125deg, #060a0e 0%, #0a1117 52%, #070b0f 100%);
-    }
-    #lobby-bg svg { width: 100%; height: 100%; display: block; }
-    #lobby-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 48%, rgba(3, 6, 9, 0.65) 100%); }
-    #lobby-view .lobby-header h1 { color: #f1f5f9; text-shadow: 0 2px 18px rgba(0, 229, 255, 0.25); }
-    :root:not([data-theme="light"]) #lobby-view .card,
-    :root:not([data-theme="light"]) #lobby-view .profile-setup {
-      background: rgba(12, 18, 24, 0.78);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(0, 238, 255, 0.16);
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    }
-    :root[data-theme="light"] #lobby-view .card,
-    :root[data-theme="light"] #lobby-view .profile-setup {
-      background: rgba(255, 255, 255, 0.9);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-color: rgba(6, 182, 212, 0.35);
-    }
-    :root:not([data-theme="light"]) #lobby-view input[type="text"],
-    :root:not([data-theme="light"]) #lobby-view input[type="email"],
-    :root:not([data-theme="light"]) #lobby-view input[type="password"],
-    :root:not([data-theme="light"]) #lobby-view input[type="datetime-local"],
-    :root:not([data-theme="light"]) #lobby-view select,
-    :root:not([data-theme="light"]) #lobby-view textarea,
-    :root:not([data-theme="light"]) #lobby-view .meeting-item,
-    :root:not([data-theme="light"]) #lobby-view .oauth-pill-btn {
-      background: rgba(16, 24, 33, 0.8);
-      border-color: rgba(148, 163, 184, 0.22);
-    }
-    :root:not([data-theme="light"]) #lobby-view .oauth-pill-btn:hover:not(:disabled) {
-      background: rgba(0, 229, 255, 0.1);
-      border-color: rgba(0, 229, 255, 0.48);
-    }
-    #lobby-view input:focus, #lobby-view select:focus, #lobby-view textarea:focus {
-      outline: none;
-      border-color: #00e5ff;
-      box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.22);
-    }
-    #lobby-view button:not(.secondary):not(.danger):not(.active):not(.oauth-pill-btn) {
-      background: linear-gradient(135deg, #00f0ff 0%, #06b6d4 100%);
-      color: #04131a;
-      box-shadow: 0 6px 20px rgba(0, 229, 255, 0.28);
-    }
-    #lobby-view .link-box { border-color: #00e5ff; color: #67e8f9; }
-    :root[data-theme="light"] #lobby-view .link-box { color: #0e7490; }
+    #lobby-view { max-width: 960px; width: 100%; margin: 2rem auto; padding: 0 1.25rem; display: grid; gap: 1.5rem; }
     #lobby-home-sections { display: grid; gap: 1.5rem; }
     .lobby-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
     .lobby-header.auth-centered { justify-content: center; text-align: center; }
@@ -674,9 +614,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .mobile-only { display: inline-flex !important; }
       #mobile-view-bar { display: flex; }
       input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
-      #lobby-view { margin: 0; padding: 0 0 2.5rem; gap: 1rem; }
-      #hero-home, #lobby-home-sections { padding: 0 0.85rem; }
-      #direct-room-card { width: calc(100% - 1.7rem); }
+      #lobby-view { margin: 1rem auto; padding: 0 0.85rem; gap: 1rem; }
       .lobby-header h1 { font-size: 1.25rem; }
       .profile-setup { width: 100%; }
       #call-view { padding-top: 42px; }
@@ -719,397 +657,44 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #chat-panel.discord-mode .discord-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 25; width: 215px; box-shadow: 8px 0 24px rgba(0, 0, 0, 0.55); transform: translateX(-105%); transition: transform 0.18s ease; }
       #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
     }
-
-    }
-
-    /* Top Glass Navigation Bar (Always Fixed While Scrolling) */
-    .site-nav {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 50;
-      width: 100%;
-      background: rgba(7, 11, 16, 0.72);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid rgba(0, 238, 255, 0.14);
-      transition: background 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
-    }
-    .site-nav.scrolled {
-      background: rgba(6, 10, 14, 0.92);
-      border-bottom-color: rgba(0, 238, 255, 0.28);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-    }
-    .reveal-on-scroll {
-      opacity: 0;
-      transform: translateY(24px);
-      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: opacity, transform;
-    }
-    .reveal-on-scroll.is-visible {
-      opacity: 1;
-      transform: translateY(0);
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .reveal-on-scroll { opacity: 1; transform: none; transition: none; }
-    }
-    .site-nav-inner {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 0.7rem 1.25rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-    .nav-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
-      color: #f1f5f9;
-      font-weight: 800;
-      font-size: 1.05rem;
-      letter-spacing: 0.06em;
-      text-decoration: none;
-      cursor: pointer;
-    }
-    .nav-links { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
-    .nav-link {
-      background: transparent !important;
-      color: #cbd5e1 !important;
-      box-shadow: none !important;
-      padding: 0.45rem 0.85rem;
-      border-radius: 999px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      border: 1px solid transparent;
-    }
-    .nav-link:hover, .nav-link.nav-active {
-      color: #00f0ff !important;
-      background: rgba(0, 240, 255, 0.1) !important;
-      border-color: rgba(0, 240, 255, 0.25);
-    }
-    .nav-cta { padding: 0.48rem 1rem !important; border-radius: 999px !important; font-size: 0.86rem !important; font-weight: 700 !important; }
-
-    /* Split-Screen Hero + Login View (Fire-Hub) */
-    #lobby-view.is-auth-view { max-width: none; width: 100%; margin: 0; padding: 64px 0 3rem; gap: 0; }
-    #lobby-view.is-auth-view #hero-home {
-      max-width: none;
-      width: 100%;
-      margin: 0;
-      padding: 0;
-      min-height: calc(100vh - 60px);
-      min-height: calc(100dvh - 60px);
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      grid-template-rows: 1fr;
-      align-items: stretch;
-    }
-    #lobby-view.is-auth-view #lobby-header.auth-centered {
-      grid-column: 1;
-      grid-row: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      justify-content: center;
-      text-align: left;
-      padding: 3rem clamp(1.5rem, 5vw, 4.5rem);
-      gap: 1.15rem;
-    }
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      padding: 0.35rem 0.85rem;
-      border-radius: 999px;
-      background: rgba(0, 240, 255, 0.12);
-      border: 1px solid rgba(0, 240, 255, 0.35);
-      color: #67e8f9;
-      font-size: 0.8rem;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-    }
-    #lobby-header.auth-centered h1 { gap: 0.9rem !important; justify-content: flex-start !important; }
-    #lobby-header.auth-centered h1 img {
-      width: 60px;
-      height: 60px;
-      border-radius: 16px !important;
-      box-shadow: 0 0 28px rgba(0, 240, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6);
-    }
-    #lobby-header.auth-centered .brand-main {
-      font-size: clamp(2rem, 3.6vw, 3.2rem);
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #e6fbff;
-      text-shadow: 0 0 26px rgba(0, 240, 255, 0.42), 0 6px 20px rgba(0, 0, 0, 0.75);
-    }
-    #lobby-header.auth-centered .brand-sub { display: none; }
-    .hero-headline {
-      margin: 0;
-      font-size: clamp(1.45rem, 2.3vw, 2.05rem);
-      font-weight: 700;
-      line-height: 1.25;
-      color: #f8fafc;
-      max-width: 520px;
-      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
-    }
-    .hero-desc { margin: 0; font-size: 0.98rem; line-height: 1.6; color: #cbd5e1; max-width: 510px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; }
-    .hero-actions button { padding: 0.75rem 1.35rem; border-radius: 10px; font-size: 0.95rem; }
-    #lobby-view.is-auth-view #auth-card {
-      grid-column: 2;
-      grid-row: 1;
-      max-width: none;
-      width: 100%;
-      margin: 0;
-      padding: 2.5rem 2rem;
-      border-radius: 0;
-      border: none;
-      border-left: 1px solid rgba(0, 238, 255, 0.14);
-      background: linear-gradient(135deg, rgba(7, 12, 16, 0.76) 0%, rgba(10, 15, 20, 0.94) 55%, rgba(8, 12, 16, 0.97) 100%);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 0.45rem;
-      box-shadow: -24px 0 60px rgba(0, 0, 0, 0.55);
-    }
-    .auth-heading-wrap { width: 100%; max-width: 460px; text-align: center; margin-bottom: 1.1rem; }
-    .auth-heading-wrap h2 { margin: 0 0 0.4rem; font-size: 2.15rem; font-weight: 700; color: #f8fafc; }
-    .auth-lead { font-size: 1rem; color: #94a3b8; }
-    .auth-inner-box {
-      width: 100%;
-      max-width: 460px;
-      background: rgba(17, 25, 34, 0.68);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 20px;
-      padding: 2rem 1.75rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.95rem;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      transition: box-shadow 0.25s, border-color 0.25s;
-    }
-    .pulse-cyan {
-      border-color: #00f0ff !important;
-      box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.32), 0 0 34px rgba(0, 240, 255, 0.28) !important;
-    }
-    #lobby-view.is-auth-view .oauth-stack { gap: 0.85rem; }
-    #lobby-view.is-auth-view .oauth-pill-btn {
-      padding: 1.05rem 1.25rem;
-      font-size: 1.05rem;
-      border-radius: 12px;
-      gap: 12px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #f1f5f9;
-      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.12s;
-    }
-    #lobby-view.is-auth-view .oauth-pill-btn svg { width: 24px; height: 24px; }
-    #lobby-view.is-auth-view .oauth-pill-btn:hover:not(:disabled) {
-      background: rgba(0, 240, 255, 0.09);
-      border-color: rgba(0, 240, 255, 0.55);
-      box-shadow: 0 0 18px rgba(0, 240, 255, 0.18);
-      transform: translateY(-1px);
-    }
-
-    /* About, Features & Support Sections */
-    .info-section { max-width: 1080px; width: 100%; margin: 0 auto; padding: 3.5rem 1.25rem 0.5rem; scroll-margin-top: 76px; }
-    .section-hdr { text-align: center; margin-bottom: 1.65rem; }
-    .section-kicker { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #22d3ee; margin-bottom: 0.35rem; }
-    .section-hdr h2 { margin: 0 0 0.45rem; font-size: clamp(1.45rem, 2.5vw, 1.95rem); color: #f8fafc; }
-    .section-hdr p { margin: 0 auto; max-width: 620px; font-size: 0.94rem; color: #cbd5e1; line-height: 1.55; }
-    .about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
-    .stat-card { text-align: center; align-items: center; padding: 1.35rem 1rem !important; }
-    .stat-num { font-size: 1.75rem; font-weight: 800; color: #00f0ff; }
-    .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.1rem; }
-    .feature-card { cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
-    .feature-card:hover { transform: translateY(-3px); border-color: rgba(0, 240, 255, 0.5) !important; box-shadow: 0 14px 36px rgba(0, 240, 255, 0.12) !important; }
-    .feature-icon { font-size: 1.65rem; line-height: 1; }
-    .feature-cta { font-size: 0.84rem; font-weight: 700; color: #22d3ee; margin-top: auto; }
-    .support-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; align-items: start; }
-    .faq-item { border-bottom: 1px solid rgba(148, 163, 184, 0.16); padding: 0.65rem 0; }
-    .faq-item:last-child { border-bottom: none; }
-    .faq-q { width: 100%; justify-content: space-between; text-align: left; background: transparent !important; color: var(--text-heading) !important; box-shadow: none !important; padding: 0.35rem 0; font-size: 0.92rem; }
-    .faq-a { font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; padding: 0.45rem 0 0.25rem; }
-
-    @media (max-width: 900px) {
-      .site-nav-inner { padding: 0.55rem 0.85rem; gap: 0.5rem; }
-      .nav-link { padding: 0.35rem 0.6rem; font-size: 0.82rem; }
-      #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; padding: 1.25rem 0.9rem 1rem; gap: 1.25rem; }
-      #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; align-items: center; text-align: center; padding: 0.5rem 0; }
-      #lobby-header.auth-centered h1 { justify-content: center !important; }
-      #lobby-header.auth-centered h1 img { width: 46px; height: 46px; }
-      #lobby-view.is-auth-view #auth-card {
-        grid-column: 1; grid-row: 2;
-        background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
-        border-left: none; box-shadow: none; padding: 0; justify-content: flex-start;
-      }
-    }
   </style>
 </head>
 <body>
   <div id="lobby-view">
-    <div id="lobby-bg" aria-hidden="true">
-      <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="bgBase" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#090e13"/>
-            <stop offset="48%" stop-color="#0d171e"/>
-            <stop offset="100%" stop-color="#070b0e"/>
-          </linearGradient>
-          <radialGradient id="cyanAura" cx="38%" cy="52%" r="42%">
-            <stop offset="0%" stop-color="#00f2ff" stop-opacity="0.34"/>
-            <stop offset="45%" stop-color="#00b4d8" stop-opacity="0.12"/>
-            <stop offset="100%" stop-color="#070b0e" stop-opacity="0"/>
-          </radialGradient>
-          <linearGradient id="cyanBeam" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#67ffff"/>
-            <stop offset="45%" stop-color="#00e5ff"/>
-            <stop offset="100%" stop-color="#0284c7"/>
-          </linearGradient>
-          <linearGradient id="cyanBeamVert" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#0891b2" stop-opacity="0.2"/>
-            <stop offset="45%" stop-color="#00f2ff" stop-opacity="0.95"/>
-            <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.35"/>
-          </linearGradient>
-          <linearGradient id="darkFacetA" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#1b262f"/>
-            <stop offset="55%" stop-color="#10181f"/>
-            <stop offset="100%" stop-color="#0a0f14"/>
-          </linearGradient>
-          <linearGradient id="darkFacetB" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#22303c"/>
-            <stop offset="50%" stop-color="#141d25"/>
-            <stop offset="100%" stop-color="#0b1015"/>
-          </linearGradient>
-          <linearGradient id="darkFacetC" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#0b1116"/>
-            <stop offset="100%" stop-color="#1d2b36"/>
-          </linearGradient>
-          <filter id="neonGlow" x="-35%" y="-35%" width="170%" height="170%">
-            <feGaussianBlur stdDeviation="24" result="blur"/>
-            <feMerge>
-              <feMergeNode in="blur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-          <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="10" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.72"/>
-          </filter>
-          <pattern id="diagHatch" width="22" height="22" patternTransform="rotate(-48)" patternUnits="userSpaceOnUse">
-            <line x1="0" y1="0" x2="0" y2="22" stroke="#00e5ff" stroke-width="4" stroke-opacity="0.38"/>
-          </pattern>
-          <pattern id="darkRibs" width="20" height="20" patternTransform="rotate(42)" patternUnits="userSpaceOnUse">
-            <line x1="0" y1="0" x2="0" y2="20" stroke="#06090c" stroke-width="8" stroke-opacity="0.7"/>
-          </pattern>
-        </defs>
-        <rect width="1920" height="1080" fill="url(#bgBase)"/>
-        <rect width="1920" height="1080" fill="url(#cyanAura)"/>
-        <g filter="url(#neonGlow)">
-          <polygon points="180,0 560,0 240,420 0,250" fill="url(#cyanBeam)" opacity="0.65"/>
-          <polygon points="290,460 510,230 510,1080 260,1080" fill="url(#cyanBeamVert)" opacity="0.9"/>
-          <polygon points="720,660 950,510 950,860" fill="url(#cyanBeam)" opacity="0.95"/>
-          <polygon points="500,820 820,560 940,1080 480,1080" fill="#00e5ff" opacity="0.22"/>
-        </g>
-        <g filter="url(#softShadow)">
-          <polygon points="0,0 280,0 0,340" fill="url(#darkFacetB)"/>
-          <polygon points="0,310 340,0 480,0 0,560" fill="url(#darkFacetA)" opacity="0.96"/>
-          <polygon points="0,310 340,0 410,0 0,470" fill="url(#darkRibs)" opacity="0.65"/>
-          <polygon points="480,0 760,0 920,380 510,690 420,280" fill="url(#darkFacetC)"/>
-          <polygon points="480,0 760,0 920,380" fill="none" stroke="#22d3ee" stroke-opacity="0.28" stroke-width="2"/>
-          <polygon points="730,0 1040,0 890,540 610,360" fill="url(#darkFacetB)"/>
-          <line x1="730" y1="0" x2="890" y2="540" stroke="#00f2ff" stroke-opacity="0.22" stroke-width="2"/>
-          <polygon points="0,560 330,440 310,1080 0,1080" fill="url(#darkFacetA)"/>
-          <polygon points="460,510 740,340 895,525 690,670 460,820" fill="url(#darkFacetC)"/>
-        </g>
-        <polygon points="745,650 935,525 935,840" fill="url(#cyanBeam)" opacity="0.92"/>
-        <polygon points="745,650 935,525 890,710" fill="#a5f3fc" opacity="0.35"/>
-        <polygon points="0,780 300,1080 0,1080" fill="url(#diagHatch)"/>
-        <polygon points="480,1080 790,770 960,1080" fill="url(#diagHatch)" opacity="0.85"/>
-        <polygon points="560,1080 940,700 940,1080" fill="url(#darkFacetA)" opacity="0.9"/>
-        <line x1="315" y1="455" x2="315" y2="1080" stroke="#67e8f9" stroke-opacity="0.4" stroke-width="1.5"/>
-        <line x1="935" y1="0" x2="935" y2="1080" stroke="#00e5ff" stroke-opacity="0.12" stroke-width="1.5"/>
-        <line x1="1580" y1="0" x2="1920" y2="340" stroke="#00e5ff" stroke-opacity="0.06" stroke-width="2"/>
-        <line x1="1650" y1="0" x2="1920" y2="270" stroke="#00e5ff" stroke-opacity="0.05" stroke-width="1.5"/>
-      </svg>
+    <div id="lobby-header" class="lobby-header auth-centered">
+      <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;"><img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" /> Fire-Hub Video Conferencing</h1>
+      <div id="profile-setup-box" class="profile-setup hidden">
+        <div id="profile-avatar-preview" class="avatar-circle">U</div>
+        <div style="flex: 1; min-width: 140px;"><label for="name-input" style="margin-bottom: 2px;">Your Display Name</label><input id="name-input" type="text" placeholder="Enter your name" style="padding: 0.45rem 0.65rem;" /></div>
+        <div class="row"><span id="user-email-badge" class="user-badge-pill hidden"></span><input id="avatar-file-input" type="file" accept="image/*" class="hidden" /><button id="upload-avatar-btn" class="secondary" type="button" style="padding: 0.45rem 0.75rem;">🖼️ Photo</button><button id="clear-avatar-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.65rem;" title="Remove Photo">✕</button><select id="lobby-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select><button id="logout-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.75rem;">Logout</button></div>
+      </div>
     </div>
 
-    <nav id="site-nav" class="site-nav">
-      <div class="site-nav-inner">
-        <a class="nav-brand" id="nav-brand-btn">
-          <img src="/favicon.png?v=3" alt="Fire-Hub" width="30" height="30" style="border-radius:8px;object-fit:cover;" />
-          <span>FIRE-HUB</span>
-        </a>
-        <div class="nav-links">
-          <button type="button" class="nav-link nav-active" data-nav="home">Home</button>
-          <button type="button" class="nav-link" data-nav="about">About</button>
-          <button type="button" class="nav-link" data-nav="features">Features</button>
-          <button type="button" class="nav-link" data-nav="support">Support</button>
-        </div>
-        <button type="button" id="nav-action-btn" class="nav-cta">Sign In</button>
+    <div id="auth-card" class="card auth-card hidden">
+      <h2 id="auth-title" style="text-align:center;font-size:1.35rem;">Welcome to Fire-Hub</h2>
+      <div id="auth-subtitle" class="meeting-sub hidden" style="text-align:center;"></div>
+      <div id="auth-error" class="auth-error hidden"></div>
+      <div id="auth-info" class="auth-info hidden"></div>
+      <div class="oauth-stack">
+        <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Google">
+          <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.61l3.66 2.84C5.79 6.86 8.64 5 12 5z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.17-2 3.71-4.94 3.71-8.7z"/><path fill="#FBBC05" d="M4.93 14.55A7.01 7.01 0 0 1 4.56 12c0-.89.16-1.75.37-2.55L1.27 6.61A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l3.66-2.84z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.36 0-6.21-2.26-7.07-5.32l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/></svg>
+          <span>Continue with Google</span>
+        </button>
+        <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Facebook">
+          <svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          <span>Continue with Facebook</span>
+        </button>
+        <button type="button" class="oauth-btn oauth-pill-btn" data-provider="GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+          <span>Continue with GitHub</span>
+        </button>
       </div>
-    </nav>
-
-    <section id="hero-home">
-      <div id="lobby-header" class="lobby-header auth-centered">
-        <h1 style="display:flex;align-items:center;justify-content:center;gap:0.65rem;">
-          <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
-          <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
-        </h1>
-        <div class="hero-only" style="display:flex;flex-direction:column;gap:0.9rem;">
-          <span class="hero-badge">⚡ Up to 500 Participants • 1080p HD</span>
-          <h2 class="hero-headline">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
-          <p class="hero-desc">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
-          <div class="hero-actions">
-            <button type="button" id="hero-start-btn">🚀 Get Started</button>
-            <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
-            <button type="button" id="hero-about-btn" class="secondary">ℹ️ About</button>
-          </div>
-        </div>
-        <div id="profile-setup-box" class="profile-setup hidden">
-          <div id="profile-avatar-preview" class="avatar-circle">U</div>
-          <div style="flex: 1; min-width: 140px;"><label for="name-input" style="margin-bottom: 2px;">Your Display Name</label><input id="name-input" type="text" placeholder="Enter your name" style="padding: 0.45rem 0.65rem;" /></div>
-          <div class="row"><span id="user-email-badge" class="user-badge-pill hidden"></span><input id="avatar-file-input" type="file" accept="image/*" class="hidden" /><button id="upload-avatar-btn" class="secondary" type="button" style="padding: 0.45rem 0.75rem;">🖼️ Photo</button><button id="clear-avatar-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.65rem;" title="Remove Photo">✕</button><select id="lobby-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select><button id="logout-btn" class="danger hidden" type="button" style="padding: 0.45rem 0.75rem;">Logout</button></div>
-        </div>
-      </div>
-
-      <div id="auth-card" class="card auth-card hidden">
-        <div class="auth-heading-wrap">
-          <h2 id="auth-title">Welcome Back!</h2>
-          <div class="auth-lead">Login to your Fire-Hub Account</div>
-          <div id="auth-subtitle" class="meeting-sub hidden" style="margin-top:0.35rem;color:#67e8f9;"></div>
-        </div>
-        <div class="auth-inner-box">
-          <div id="auth-error" class="auth-error hidden"></div>
-          <div id="auth-info" class="auth-info hidden"></div>
-          <div class="oauth-stack">
-            <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Google">
-              <svg viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.61l3.66 2.84C5.79 6.86 8.64 5 12 5z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.17-2 3.71-4.94 3.71-8.7z"/><path fill="#FBBC05" d="M4.93 14.55A7.01 7.01 0 0 1 4.56 12c0-.89.16-1.75.37-2.55L1.27 6.61A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l3.66-2.84z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.36 0-6.21-2.26-7.07-5.32l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/></svg>
-              <span>Continue with Google</span>
-            </button>
-            <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Facebook">
-              <svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-              <span>Continue with Facebook</span>
-            </button>
-            <button type="button" class="oauth-btn oauth-pill-btn" data-provider="GitHub">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
-              <span>Continue with GitHub</span>
-            </button>
-          </div>
-          <div class="auth-divider"><span>or</span></div>
-          <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Discord">
-            <svg viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
-            <span>Continue with Discord</span>
-          </button>
-        </div>
-      </div>
-    </section>
+      <div class="auth-divider"><span>or</span></div>
+      <button type="button" class="oauth-btn oauth-pill-btn" data-provider="Discord">
+        <svg viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+        <span>Continue with Discord</span>
+      </button>
+    </div>
 
     <div id="direct-room-card" class="card hidden">
       <h2 id="direct-room-title">Ready to join meeting</h2>
@@ -1161,102 +746,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div id="scheduled-meetings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Scheduled Meetings</h2><button id="refresh-list-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="meeting-list" class="meeting-list"><div class="meeting-sub">Loading meetings...</div></div></div>
       <div id="saved-recordings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Saved Recordings (recordings/)</h2><button id="refresh-rec-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="recording-list" class="meeting-list"><div class="meeting-sub">Loading recordings...</div></div></div>
     </div>
-
-    <section id="about-section" class="info-section">
-      <div class="section-hdr">
-        <div class="section-kicker">About Fire-Hub</div>
-        <h2>Modern Conferencing Without the Friction</h2>
-        <p>Fire-Hub runs directly in your browser with ultra-low latency LiveKit WebRTC media, smart adaptive quality, and rich host controls.</p>
-      </div>
-      <div class="about-grid">
-        <div class="card stat-card"><div class="stat-num">500</div><div class="meeting-title">Users Per Room</div><div class="meeting-sub">Selective HD &amp; audio prioritization keeps huge calls smooth.</div></div>
-        <div class="card stat-card"><div class="stat-num">1080p</div><div class="meeting-title">Screen Share + Audio</div><div class="meeting-sub">Pinch-to-zoom, fullscreen timer, and crisp tab/system audio.</div></div>
-        <div class="card stat-card"><div class="stat-num">AI FX</div><div class="meeting-title">Zero Green Screen</div><div class="meeting-sub">Built-in background blur, custom scenes, and live voice changer.</div></div>
-        <div class="card stat-card"><div class="stat-num">24/7</div><div class="meeting-title">Browser Ready</div><div class="meeting-sub">Desktop &amp; mobile support with Picture-in-Picture &amp; Wake Lock.</div></div>
-      </div>
-    </section>
-
-    <section id="features-section" class="info-section">
-      <div class="section-hdr">
-        <div class="section-kicker">Features</div>
-        <h2>Click Any Feature to Jump Straight to It</h2>
-        <p>Every tool is built right into Fire-Hub—select any card below to go directly to its control.</p>
-      </div>
-      <div class="features-grid">
-        <div class="card feature-card" data-fn="instant">
-          <div class="feature-icon">⚡</div>
-          <h2>Instant Meetings</h2>
-          <div class="meeting-sub">Start a room in one click with optional waiting room, entry bell ringtones, and auto-recording.</div>
-          <div class="feature-cta">Go to Instant Meeting →</div>
-        </div>
-        <div class="card feature-card" data-fn="schedule">
-          <div class="feature-icon">📅</div>
-          <h2>Schedule &amp; Invite</h2>
-          <div class="meeting-sub">Pick a date, duration limit, and copy a ready-to-send invitation message with your meeting link.</div>
-          <div class="feature-cta">Go to Scheduler →</div>
-        </div>
-        <div class="card feature-card" data-fn="join">
-          <div class="feature-icon">🔗</div>
-          <h2>Join by Code or Link</h2>
-          <div class="meeting-sub">Enter any meeting code or paste a room link to join with Microphone or Speaker-Only mode.</div>
-          <div class="feature-cta">Join a Room →</div>
-        </div>
-        <div class="card feature-card" data-fn="camfx">
-          <div class="feature-icon">🎭</div>
-          <h2>AI Cam FX &amp; Backgrounds</h2>
-          <div class="meeting-sub">Blur, Studio Office, Neon City, custom photos, beauty filters, and live frames—no green screen required.</div>
-          <div class="feature-cta">Use in Any Meeting →</div>
-        </div>
-        <div class="card feature-card" data-fn="voicefx">
-          <div class="feature-icon">🎙️</div>
-          <h2>Live Voice Changer</h2>
-          <div class="meeting-sub">Real-time pitch shifter and presets (Deep Bass, Robot, Radio, Cavern Echo) with headphone monitor.</div>
-          <div class="feature-cta">Use in Any Meeting →</div>
-        </div>
-        <div class="card feature-card" data-fn="whiteboard">
-          <div class="feature-icon">🎨</div>
-          <h2>Whiteboard &amp; Discord Chat</h2>
-          <div class="meeting-sub">Draw together, lock board to Host Only, share files up to 25 MB, or switch to Discord-style chat.</div>
-          <div class="feature-cta">Use in Any Meeting →</div>
-        </div>
-      </div>
-    </section>
-
-    <section id="support-section" class="info-section">
-      <div class="section-hdr">
-        <div class="section-kicker">Support</div>
-        <h2>Help &amp; Quick Troubleshooting</h2>
-        <p>Need help with audio, screen sharing, or account login? Check quick answers below or generate a support report.</p>
-      </div>
-      <div class="support-grid">
-        <div class="card">
-          <h2>Frequently Asked Questions</h2>
-          <div class="faq-item">
-            <button type="button" class="faq-q"><span>🔊 How do I share screen audio?</span><span>▾</span></button>
-            <div class="faq-a hidden">When clicking Share Screen, select a <b>Browser Tab</b> (or entire screen on Windows) and check the <b>"Share tab audio"</b> / <b>"Share system audio"</b> box before clicking Share.</div>
-          </div>
-          <div class="faq-item">
-            <button type="button" class="faq-q"><span>🎭 Does virtual background need a green screen?</span><span>▾</span></button>
-            <div class="faq-a hidden">No! Fire-Hub uses AI selfie segmentation directly in your browser. Open <b>Cam FX</b> before joining or inside the call menu.</div>
-          </div>
-          <div class="faq-item">
-            <button type="button" class="faq-q"><span>🎬 Where are host recordings saved?</span><span>▾</span></button>
-            <div class="faq-a hidden">When the host stops recording, a seekable <code>.webm</code> file downloads automatically to your device and uploads to the server's <code>recordings/</code> folder.</div>
-          </div>
-          <div class="faq-item">
-            <button type="button" class="faq-q"><span>🔐 Which login providers work instantly?</span><span>▾</span></button>
-            <div class="faq-a hidden">Google, GitHub, and Discord work for all users immediately. Facebook requires your account to be listed under App Roles while Unpublished.</div>
-          </div>
-        </div>
-        <div class="card">
-          <h2>Contact Support</h2>
-          <div><label for="support-topic">Topic</label><select id="support-topic"><option value="Login / Account">Login / Account Issue</option><option value="Audio / Video">Audio, Camera or Screen Share</option><option value="Meeting Room">Waiting Room / Host Controls</option><option value="Feedback">Feature Request / Feedback</option></select></div>
-          <div><label for="support-msg">Describe your issue or feedback</label><textarea id="support-msg" rows="4" placeholder="Tell us what happened..."></textarea></div>
-          <button type="button" id="support-send-btn">📨 Copy Support Report</button>
-          <div id="support-feedback" class="auth-info hidden"></div>
-        </div>
-      </div>
-    </section>
   </div>
 
   <div id="player-modal" class="hidden"><div class="player-box"><div class="player-header"><strong id="player-title">Recording</strong><button id="player-close-btn" class="danger" style="padding: 0.35rem 0.75rem;">✕ Close</button></div><video id="player-video" controls autoplay playsinline></video></div></div>
@@ -3449,9 +2938,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function updateLobbyForAuth(customNotice = "") {
       const loggedIn = Boolean(currentUser && currentUser.email);
-      lobbyView.classList.toggle("is-auth-view", !loggedIn);
-      const navActionBtn = document.getElementById("nav-action-btn");
-      if (navActionBtn) navActionBtn.textContent = loggedIn ? "⚡ Start Meeting" : "Sign In";
       lobbyHeader.classList.toggle("auth-centered", !loggedIn);
       authCard.classList.toggle("hidden", loggedIn);
       userEmailBadge.classList.toggle("hidden", !loggedIn);
@@ -3475,17 +2961,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
 
       userEmailBadge.textContent = `📧 ${currentUser.email}`;
-      const prevEmail = localStorage.getItem("vc_last_email") || "";
-      if (prevEmail !== currentUser.email) {
-        localStorage.removeItem("vc_display_name");
-        localStorage.removeItem("vc_avatar");
-        localStorage.setItem("vc_last_email", currentUser.email);
-        localAvatar = "";
-        const freshName = (currentUser.name || currentUser.email.split("@")[0] || ("User-" + clientId.slice(0, 4))).trim();
-        nameInput.value = freshName;
-        localStorage.setItem("vc_display_name", freshName);
-        renderAvatarPreviews();
-      } else if (!localStorage.getItem("vc_display_name") && currentUser.name) {
+      if (!localStorage.getItem("vc_display_name") && currentUser.name) {
         nameInput.value = currentUser.name;
         localStorage.setItem("vc_display_name", currentUser.name);
         renderAvatarPreviews();
@@ -3530,12 +3006,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     logoutBtn.onclick = async () => {
       try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
       currentUser = null;
-      localStorage.removeItem("vc_display_name");
-      localStorage.removeItem("vc_avatar");
-      localStorage.removeItem("vc_last_email");
-      localAvatar = "";
-      nameInput.value = "";
-      renderAvatarPreviews();
       updateLobbyForAuth("You have signed out. Sign in with your email to continue.");
     };
 
@@ -3604,6 +3074,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
       history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
     };
+
     function refreshDmDropdown() {
       const prevSelected = dmTarget.value, query = (dmSearch?.value || "").trim().toLowerCase();
       dmTarget.innerHTML = "";
@@ -4568,6 +4039,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       fxPreviewVideo.srcObject = null; stopFxPipeline(); stopRawCamStream();
       setTilePlaceholder("local", false, "Camera Disabled"); updateFxModalUI(); updateControlButtons();
     }
+
     function updateRemoteScreenAudioLabel(participant, presenterName) {
       if (!participant || screenStage.classList.contains("hidden")) return;
       const audioPub = participant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio);
@@ -4728,8 +4200,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (track.kind === LivekitClient.Track.Kind.Audio) {
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
-        } else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
-        else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
+        } else if (publication.source === LivekitClient.Track.Kind.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        else if (publication.source === LivekitClient.Track.Kind.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackPublished, () => { scheduleSubscriptionSync(); scheduleParticipantsRender(); });
@@ -5143,221 +4615,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       checkUrlForRoom();
     });
-
-    function pulseElement(el) {
-      if (!el) return;
-      el.classList.remove("pulse-cyan");
-      void el.offsetWidth;
-      el.classList.add("pulse-cyan");
-      setTimeout(() => el.classList.remove("pulse-cyan"), 1600);
-    }
-
-    /* --- Smooth Inertia Wheel Scroll & Eased Section Navigation --- */
-    let smoothTargetY = window.scrollY || 0;
-    let smoothCurrentY = window.scrollY || 0;
-    let smoothRafId = null;
-    let smoothAnimating = false;
-
-    function getMaxScrollY() {
-      return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    }
-    function stopSmoothScroll() {
-      if (smoothRafId) { cancelAnimationFrame(smoothRafId); smoothRafId = null; }
-      smoothAnimating = false;
-    }
-    function runSmoothWheelLoop() {
-      smoothAnimating = true;
-      const diff = smoothTargetY - smoothCurrentY;
-      if (Math.abs(diff) < 0.45) {
-        smoothCurrentY = smoothTargetY;
-        window.scrollTo(0, smoothCurrentY);
-        stopSmoothScroll();
-        return;
-      }
-      smoothCurrentY += diff * 0.11;
-      window.scrollTo(0, smoothCurrentY);
-      smoothRafId = requestAnimationFrame(runSmoothWheelLoop);
-    }
-    function smoothScrollToY(destY, durationMs = 720) {
-      stopSmoothScroll();
-      const startY = window.scrollY || 0;
-      const targetY = Math.max(0, Math.min(getMaxScrollY(), destY));
-      const delta = targetY - startY;
-      if (Math.abs(delta) < 2) return;
-      const startTime = performance.now();
-      smoothAnimating = true;
-      function step(now) {
-        const t = Math.min(1, (now - startTime) / durationMs);
-        const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        const nextY = startY + delta * eased;
-        smoothCurrentY = nextY;
-        smoothTargetY = nextY;
-        window.scrollTo(0, nextY);
-        if (t < 1) {
-          smoothRafId = requestAnimationFrame(step);
-        } else {
-          smoothCurrentY = targetY;
-          smoothTargetY = targetY;
-          stopSmoothScroll();
-        }
-      }
-      smoothRafId = requestAnimationFrame(step);
-    }
-    function smoothScrollToEl(el, block = "start") {
-      if (!el) return;
-      const navH = (document.getElementById("site-nav")?.offsetHeight || 64) + 14;
-      const rect = el.getBoundingClientRect();
-      let dest = (window.scrollY || 0) + rect.top - navH;
-      if (block === "center") {
-        dest = (window.scrollY || 0) + rect.top - Math.max(navH, (window.innerHeight - rect.height) / 2);
-      }
-      smoothScrollToY(dest, 760);
-    }
-
-    window.addEventListener("wheel", (e) => {
-      if (e.ctrlKey || lobbyView.classList.contains("hidden")) return;
-      if (e.target.closest("textarea, select, #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal")) return;
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-      e.preventDefault();
-      if (!smoothAnimating) {
-        smoothCurrentY = window.scrollY || 0;
-        smoothTargetY = smoothCurrentY;
-      }
-      let delta = e.deltaY;
-      if (e.deltaMode === 1) delta *= 32;
-      else if (e.deltaMode === 2) delta *= window.innerHeight;
-      smoothTargetY = Math.max(0, Math.min(getMaxScrollY(), smoothTargetY + delta * 1.05));
-      if (!smoothRafId) smoothRafId = requestAnimationFrame(runSmoothWheelLoop);
-    }, { passive: false });
-
-    window.addEventListener("touchstart", stopSmoothScroll, { passive: true });
-    window.addEventListener("keydown", (e) => {
-      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) stopSmoothScroll();
-    }, { passive: true });
-
-    function updateNavScrollSpy() {
-      const navEl = document.getElementById("site-nav");
-      if (navEl) navEl.classList.toggle("scrolled", (window.scrollY || 0) > 16);
-      if (lobbyView.classList.contains("hidden")) return;
-      const checkLine = (window.scrollY || 0) + 180;
-      let activeKey = "home";
-      for (const key of ["about", "features", "support"]) {
-        const sec = document.getElementById(`${key}-section`);
-        if (sec && checkLine >= sec.offsetTop) activeKey = key;
-      }
-      document.querySelectorAll("#site-nav .nav-link[data-nav]").forEach((b) => {
-        b.classList.toggle("nav-active", b.dataset.nav === activeKey);
-      });
-    }
-    window.addEventListener("scroll", () => {
-      if (!smoothAnimating) {
-        smoothCurrentY = window.scrollY || 0;
-        smoothTargetY = smoothCurrentY;
-      }
-      updateNavScrollSpy();
-    }, { passive: true });
-
-    const revealEls = document.querySelectorAll("#lobby-home-sections .card, #about-section .section-hdr, #about-section .card, #features-section .section-hdr, #features-section .card, #support-section .section-hdr, #support-section .card");
-    revealEls.forEach((el) => el.classList.add("reveal-on-scroll"));
-    if ("IntersectionObserver" in window) {
-      const io = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            io.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.1, rootMargin: "0px 0px -30px 0px" });
-      revealEls.forEach((el) => io.observe(el));
-    } else {
-      revealEls.forEach((el) => el.classList.add("is-visible"));
-    }
-
-    function navigateLobbySection(target) {
-      document.querySelectorAll("#site-nav .nav-link").forEach(b => b.classList.toggle("nav-active", b.dataset.nav === target));
-      if (target === "home") {
-        smoothScrollToY(0, 720);
-      } else {
-        smoothScrollToEl(document.getElementById(`${target}-section`), "start");
-      }
-    }
-
-    document.getElementById("nav-brand-btn")?.addEventListener("click", () => navigateLobbySection("home"));
-    document.querySelectorAll("#site-nav .nav-link[data-nav]").forEach(btn => {
-      btn.addEventListener("click", () => navigateLobbySection(btn.dataset.nav));
-    });
-
-    function goToAppFunction(fnName) {
-      if (!currentUser) {
-        const box = document.querySelector(".auth-inner-box") || authCard;
-        smoothScrollToEl(box, "center");
-        pulseElement(box);
-        const labels = {
-          instant: "Instant Meetings", schedule: "Meeting Scheduler", join: "Join by Code",
-          camfx: "AI Cam FX", voicefx: "Live Voice Changer", whiteboard: "Whiteboard & Chat"
-        };
-        showAuthNotice(`Sign in below to launch ${labels[fnName] || "Fire-Hub"}!`);
-        return;
-      }
-      if (fnName === "schedule") {
-        smoothScrollToEl(schedBtn.closest(".card"), "center");
-        pulseElement(schedBtn.closest(".card"));
-        setTimeout(() => schedTitle.focus(), 500);
-      } else if (fnName === "join") {
-        smoothScrollToEl(roomInput.closest(".card"), "center");
-        pulseElement(roomInput.closest(".card"));
-        setTimeout(() => roomInput.focus(), 500);
-      } else {
-        smoothScrollToEl(instantBtn.closest(".card"), "center");
-        pulseElement(instantBtn.closest(".card"));
-      }
-    }
-
-    document.getElementById("nav-action-btn")?.addEventListener("click", () => goToAppFunction("instant"));
-    document.getElementById("hero-start-btn")?.addEventListener("click", () => goToAppFunction("instant"));
-    document.getElementById("hero-features-btn")?.addEventListener("click", () => navigateLobbySection("features"));
-    document.getElementById("hero-about-btn")?.addEventListener("click", () => navigateLobbySection("about"));
-    document.querySelectorAll(".feature-card[data-fn]").forEach(card => {
-      card.addEventListener("click", () => goToAppFunction(card.dataset.fn));
-    });
-
-    document.querySelectorAll(".faq-q").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const ans = btn.nextElementSibling;
-        if (ans) ans.classList.toggle("hidden");
-      });
-    });
-
-    document.getElementById("support-send-btn")?.addEventListener("click", async () => {
-      const btn = document.getElementById("support-send-btn");
-      const topic = document.getElementById("support-topic")?.value || "General";
-      const emailInput = document.getElementById("support-email");
-      const email = (emailInput?.value || currentUser?.email || "").trim();
-      const msgEl = document.getElementById("support-msg");
-      const msg = (msgEl?.value || "").trim();
-      const fb = document.getElementById("support-feedback");
-      if (msg.length < 3) { fb.textContent = "Please write a short message first."; fb.classList.remove("hidden"); return; }
-      btn.disabled = true; btn.textContent = "Sending...";
-      try {
-        const res = await fetch("/api/support", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ topic, email, message: msg })
-        });
-        if (!res.ok) throw new Error("Failed to send");
-        msgEl.value = "";
-        fb.textContent = "✅ Support message sent! We will get back to you soon.";
-        fb.classList.remove("hidden");
-        if (typeof isAdminUser !== "undefined" && isAdminUser) loadSupportTickets();
-      } catch {
-        fb.textContent = "⚠️ Could not send message right now. Please try again.";
-        fb.classList.remove("hidden");
-      } finally {
-        btn.disabled = false; btn.textContent = "📨 Send to Support";
-      }
-    });
-
-    updateNavScrollSpy();
     checkAuthStatus();
   </script>
 </body>
@@ -6232,9 +5489,7 @@ async def get_recording_file(filename: str, request: Request, download: int = 0)
         return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type="video/webm")
     headers["Content-Length"] = str(file_size)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type="video/webm")
-
-
-# --- Non-blocking WebSocket Queue Fan-Out ---
+    # --- Non-blocking WebSocket Queue Fan-Out ---
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
