@@ -5224,8 +5224,50 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       btn.addEventListener("click", () => navigateLobbySection(btn.dataset.nav));
     });
 
+    function redirectToCreateMeetingPage() {
+      stopSmoothWheelLoop();
+      const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
+      if (isRoomUrl) {
+        try { history.pushState({}, "", "/"); } catch {}
+      }
+      if (!currentUser) {
+        updateLobbyForAuth("Sign in below to create a new meeting!");
+        navigateLobbySection("home");
+        const box = document.querySelector(".auth-inner-box") || authCard;
+        setTimeout(() => {
+          box?.scrollIntoView({ behavior: "smooth", block: "center" });
+          pulseElement(box);
+        }, 50);
+        return;
+      }
+      if (isRoomUrl) {
+        checkUrlForRoom();
+      }
+      setTimeout(() => {
+        instantBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+        pulseElement(instantBtn.closest(".card"));
+      }, 60);
+    }
+
     function goToAppFunction(fnName) {
       stopSmoothWheelLoop();
+      const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
+      if (isRoomUrl) {
+        if (!currentUser) {
+          navigateLobbySection("home");
+          const box = document.querySelector(".auth-inner-box") || authCard;
+          box?.scrollIntoView({ behavior: "smooth", block: "center" });
+          pulseElement(box);
+          showAuthNotice("Sign in below to join this meeting!");
+          return;
+        }
+        if (!directRoomCard.classList.contains("hidden")) {
+          directRoomCard.scrollIntoView({ behavior: "smooth", block: "center" });
+          pulseElement(directRoomCard);
+          setTimeout(() => directJoinBtn?.focus(), 350);
+          return;
+        }
+      }
       if (!currentUser) {
         navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
@@ -5252,8 +5294,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
     }
 
-    document.getElementById("nav-action-btn")?.addEventListener("click", () => goToAppFunction("instant"));
-    document.getElementById("hero-start-btn")?.addEventListener("click", () => goToAppFunction("instant"));
+    document.getElementById("nav-action-btn")?.addEventListener("click", redirectToCreateMeetingPage);
+    document.getElementById("hero-start-btn")?.addEventListener("click", redirectToCreateMeetingPage);
     document.getElementById("hero-features-btn")?.addEventListener("click", () => navigateLobbySection("features"));
     document.getElementById("hero-about-btn")?.addEventListener("click", () => navigateLobbySection("about"));
     document.querySelectorAll(".feature-card[data-fn]").forEach(card => {
