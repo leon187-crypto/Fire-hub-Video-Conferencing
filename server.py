@@ -1002,7 +1002,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     /* About, Features & Support Sections */
-    .info-section { max-width: 1080px; width: 100%; margin: 0 auto; padding: 3.5rem 1.25rem 0.5rem; scroll-margin-top: 76px; }
+    .info-section { max-width: 1080px; width: 100%; margin: 0 auto; padding: 3.5rem 1.25rem 3rem; scroll-margin-top: 76px; }
     .section-hdr { text-align: center; margin-bottom: 1.65rem; }
     .section-kicker { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #22d3ee; margin-bottom: 0.35rem; }
     .section-hdr h2 { margin: 0 0 0.45rem; font-size: clamp(1.45rem, 2.5vw, 1.95rem); color: #f8fafc; }
@@ -1231,14 +1231,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </svg>
     </div>
 
-    <nav id="site-nav" class="site-nav">
+    <nav id="site-nav" class="site-nav" aria-label="Primary Navigation">
       <div class="site-nav-inner">
-        <a class="nav-brand" id="nav-brand-btn">
+        <a class="nav-brand" id="nav-brand-btn" aria-label="Fire-Hub Home">
           <img src="/favicon.png?v=3" alt="Fire-Hub" width="30" height="30" style="border-radius:8px;object-fit:cover;" />
           <span>FIRE-HUB</span>
         </a>
-        <div class="nav-links">
-          <button type="button" class="nav-link nav-active" data-nav="home">Home</button>
+        <div class="nav-links" role="navigation" aria-label="Site Pages">
+          <button type="button" class="nav-link nav-active" data-nav="home" aria-current="page">Home</button>
           <button type="button" class="nav-link" data-nav="about">About</button>
           <button type="button" class="nav-link" data-nav="features">Features</button>
           <button type="button" class="nav-link" data-nav="support">Support</button>
@@ -1364,7 +1364,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div id="saved-recordings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Saved Recordings (recordings/)</h2><button id="refresh-rec-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="recording-list" class="meeting-list"><div class="meeting-sub">Loading recordings...</div></div></div>
     </div>
 
-    <section id="about-section" class="info-section reveal-section">
+    <section id="about-section" class="info-section reveal-section page-hidden">
       <div class="section-hdr">
         <div class="section-kicker">About Fire-Hub</div>
         <h2>Modern Conferencing Without the Friction</h2>
@@ -1378,7 +1378,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <section id="features-section" class="info-section reveal-section">
+    <section id="features-section" class="info-section reveal-section page-hidden">
       <div class="section-hdr">
         <div class="section-kicker">Features</div>
         <h2>Click Any Feature to Jump Straight to It</h2>
@@ -1424,7 +1424,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <section id="support-section" class="info-section reveal-section">
+    <section id="support-section" class="info-section reveal-section page-hidden">
       <div class="section-hdr">
         <div class="section-kicker">Support</div>
         <h2>Help &amp; Quick Troubleshooting</h2>
@@ -5360,11 +5360,62 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     window.addEventListener("beforeunload", (e) => { if (isInActiveMeeting()) { e.preventDefault(); e.returnValue = ""; return ""; } });
     window.addEventListener("pagehide", handlePageExit);
+    let activeLobbyPage = "home";
+    const LOBBY_PAGE_PATHS = { home: "/", about: "/about", features: "/features", support: "/support" };
+
+    function getLobbyPageFromPath(pathname = location.pathname) {
+      if (pathname === "/about") return "about";
+      if (pathname === "/features") return "features";
+      if (pathname === "/support") return "support";
+      return "home";
+    }
+
+    function applyLobbyPage(target, updateUrl = true) {
+      if (!["home", "about", "features", "support"].includes(target)) target = "home";
+      activeLobbyPage = target;
+
+      const homeEls = [
+        document.getElementById("hero-home"),
+        document.getElementById("direct-room-card"),
+        document.getElementById("lobby-home-sections")
+      ];
+      const pageEls = {
+        about: document.getElementById("about-section"),
+        features: document.getElementById("features-section"),
+        support: document.getElementById("support-section")
+      };
+
+      const showHome = target === "home";
+      homeEls.forEach(el => el?.classList.toggle("page-hidden", !showHome));
+
+      for (const [key, el] of Object.entries(pageEls)) {
+        if (!el) continue;
+        const active = key === target;
+        el.classList.toggle("page-hidden", !active);
+        if (active) el.classList.add("is-visible");
+      }
+
+      document.querySelectorAll("#site-nav .nav-link[data-nav]").forEach(btn => {
+        const isCurrent = btn.dataset.nav === target;
+        btn.classList.toggle("nav-active", isCurrent);
+        if (isCurrent) btn.setAttribute("aria-current", "page");
+        else btn.removeAttribute("aria-current");
+      });
+
+      if (updateUrl) {
+        const nextPath = LOBBY_PAGE_PATHS[target] || "/";
+        if (location.pathname !== nextPath && !(target === "home" && location.pathname.startsWith("/room/"))) {
+          try { history.pushState({ lobbyPage: target }, "", nextPath); } catch {}
+        }
+      }
+    }
+
     window.addEventListener("popstate", () => {
       if (isInActiveMeeting()) {
         try { history.pushState({ inMeetingGuard: true, roomId: currentRoomId }, "", getMeetingUrl(currentRoomId)); } catch {}
         openLeaveConfirmModal(); return;
       }
+      applyLobbyPage(getLobbyPageFromPath(), false);
       checkUrlForRoom();
     });
 
@@ -5376,7 +5427,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       setTimeout(() => el.classList.remove("pulse-cyan"), 1600);
     }
 
-    /* Smooth Scroll Engine + Scroll-Spy + Scroll-Reveal */
+    /* Smooth Scroll Engine + Navbar Scroll State + Scroll-Reveal */
     const siteNavEl = document.getElementById("site-nav");
     let smoothScrollTargetY = window.scrollY || 0;
     let smoothScrollCurrentY = window.scrollY || 0;
@@ -5387,7 +5438,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function isInsideScrollableChild(el) {
       let cur = el;
       while (cur && cur !== document.body && cur !== document.documentElement) {
-        if (cur.matches?.("textarea, select, input[type='range'], #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal")) return true;
+        if (cur.matches?.("textarea, select, input[type='range'], #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #legal-modal")) return true;
         const st = getComputedStyle(cur);
         if ((st.overflowY === "auto" || st.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight + 2) return true;
         cur = cur.parentElement;
@@ -5448,18 +5499,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const y = window.scrollY || 0;
       if (!isWheelAnimating) { smoothScrollCurrentY = y; smoothScrollTargetY = y; }
       siteNavEl?.classList.toggle("is-scrolled", y > 18);
-      const sections = [
-        { key: "home", el: document.getElementById("hero-home") },
-        { key: "about", el: document.getElementById("about-section") },
-        { key: "features", el: document.getElementById("features-section") },
-        { key: "support", el: document.getElementById("support-section") }
-      ];
-      let activeKey = "home";
-      for (const s of sections) {
-        if (s.el && !s.el.classList.contains("hidden") && s.el.getBoundingClientRect().top <= 165) activeKey = s.key;
-      }
-      if ((window.innerHeight + y) >= document.documentElement.scrollHeight - 24) activeKey = "support";
-      document.querySelectorAll("#site-nav .nav-link[data-nav]").forEach(b => b.classList.toggle("nav-active", b.dataset.nav === activeKey));
     }
     window.addEventListener("scroll", updateNavAndScrollSpy, { passive: true });
     window.addEventListener("resize", updateNavAndScrollSpy, { passive: true });
@@ -5479,19 +5518,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       document.querySelectorAll(".reveal-section").forEach(el => el.classList.add("is-visible"));
     }
 
-    function navigateLobbySection(target) {
+    function navigateLobbySection(target, updateUrl = true) {
       stopSmoothWheelLoop();
-      document.querySelectorAll("#site-nav .nav-link").forEach(b => b.classList.toggle("nav-active", b.dataset.nav === target));
-      if (target === "home") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } else {
-        document.getElementById(`${target}-section`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+      applyLobbyPage(target, updateUrl);
+      window.scrollTo({ top: 0, behavior: "auto" });
+      updateNavAndScrollSpy();
     }
 
-    document.getElementById("nav-brand-btn")?.addEventListener("click", () => navigateLobbySection("home"));
+    document.getElementById("nav-brand-btn")?.addEventListener("click", () => {
+      if (location.pathname !== "/") {
+        try { history.pushState({ lobbyPage: "home" }, "", "/"); } catch {}
+        checkUrlForRoom();
+      }
+      navigateLobbySection("home", false);
+    });
     document.querySelectorAll("#site-nav .nav-link[data-nav]").forEach(btn => {
-      btn.addEventListener("click", () => navigateLobbySection(btn.dataset.nav));
+      btn.addEventListener("click", () => navigateLobbySection(btn.dataset.nav, true));
     });
 
     function redirectToCreateMeetingPage() {
@@ -5500,9 +5542,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (isRoomUrl) {
         try { history.pushState({}, "", "/"); } catch {}
       }
+      navigateLobbySection("home", true);
       if (!currentUser) {
         updateLobbyForAuth("Sign in below to create a new meeting!");
-        navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
         setTimeout(() => {
           box?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -5510,9 +5552,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }, 50);
         return;
       }
-      if (isRoomUrl) {
-        checkUrlForRoom();
-      }
+      if (isRoomUrl) checkUrlForRoom();
       setTimeout(() => {
         instantBtn.scrollIntoView({ behavior: "smooth", block: "center" });
         pulseElement(instantBtn.closest(".card"));
@@ -5521,10 +5561,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function goToAppFunction(fnName) {
       stopSmoothWheelLoop();
+      navigateLobbySection("home", true);
       const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
       if (isRoomUrl) {
         if (!currentUser) {
-          navigateLobbySection("home");
           const box = document.querySelector(".auth-inner-box") || authCard;
           box?.scrollIntoView({ behavior: "smooth", block: "center" });
           pulseElement(box);
@@ -5539,7 +5579,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       }
       if (!currentUser) {
-        navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
         box?.scrollIntoView({ behavior: "smooth", block: "center" });
         pulseElement(box);
@@ -5566,11 +5605,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     document.getElementById("nav-action-btn")?.addEventListener("click", redirectToCreateMeetingPage);
     document.getElementById("hero-start-btn")?.addEventListener("click", redirectToCreateMeetingPage);
-    document.getElementById("hero-features-btn")?.addEventListener("click", () => navigateLobbySection("features"));
-    document.getElementById("hero-about-btn")?.addEventListener("click", () => navigateLobbySection("about"));
+    document.getElementById("hero-features-btn")?.addEventListener("click", () => navigateLobbySection("features", true));
+    document.getElementById("hero-about-btn")?.addEventListener("click", () => navigateLobbySection("about", true));
     document.querySelectorAll(".feature-card[data-fn]").forEach(card => {
       card.addEventListener("click", () => goToAppFunction(card.dataset.fn));
     });
+    applyLobbyPage(getLobbyPageFromPath(), false);
 
     document.querySelectorAll(".faq-q").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -5958,6 +5998,9 @@ async def hero_image():
 
 
 @app.get("/")
+@app.get("/about")
+@app.get("/features")
+@app.get("/support")
 @app.get("/room/{room_id}")
 async def serve_app(room_id: str | None = None):
     return HTMLResponse(
