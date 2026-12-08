@@ -323,7 +323,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       border-color: #00e5ff;
       box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.22);
     }
-    #lobby-view button:not(.secondary):not(.danger):not(.active):not(.oauth-pill-btn) {
+    #lobby-view button:not(.secondary):not(.danger):not(.active):not(.oauth-pill-btn):not(.nav-hamburger) {
       background: linear-gradient(135deg, #00f0ff 0%, #06b6d4 100%);
       color: #04131a;
       box-shadow: 0 6px 20px rgba(0, 229, 255, 0.28);
@@ -403,8 +403,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #img-lightbox-title, #player-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; }
     #player-video { width: 100%; max-height: 72dvh; background: #000; border-radius: 10px; }
     #img-lightbox-img { max-width: 100%; max-height: 72dvh; object-fit: contain; border-radius: 10px; background: #000; margin: 0 auto; display: block; }
-
-    #call-view { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; background: var(--bg-page); }
+     #call-view { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; background: var(--bg-page); }
     #call-body { order: 1; flex: 1; display: flex; min-height: 0; position: relative; }
     #stage { flex: 1; display: flex; flex-direction: column; position: relative; min-width: 0; overflow: hidden; }
     #controls-dock { order: 2; background: var(--bg-page); padding: 0.65rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.75rem; flex-shrink: 0; position: relative; z-index: 32; }
@@ -690,7 +689,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .mobile-only { display: inline-flex !important; }
       #mobile-view-bar { display: flex; }
       input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
-      #lobby-view { margin: 0; padding: 0 0 2.5rem; gap: 1rem; }
+      #lobby-view { margin: 0; padding: 64px 0 2.5rem; gap: 1rem; }
       #hero-home, #lobby-home-sections { padding: 0 0.85rem; }
       #direct-room-card { width: calc(100% - 1.7rem); }
       .lobby-header h1 { font-size: 1.25rem; }
@@ -763,6 +762,29 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       justify-content: space-between;
       gap: 1rem;
       flex-wrap: wrap;
+      position: relative;
+    }
+    .nav-left-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .nav-hamburger {
+      display: none;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(0, 238, 255, 0.28);
+      color: #e2e8f0;
+      font-size: 1.2rem;
+      line-height: 1;
+      box-shadow: none;
+    }
+    .nav-hamburger:hover:not(:disabled) {
+      background: rgba(0, 240, 255, 0.12);
+      border-color: rgba(0, 240, 255, 0.55);
     }
     .nav-brand {
       display: inline-flex;
@@ -1028,12 +1050,31 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     @media (max-width: 900px) {
-      .site-nav-inner { padding: 0.5rem 0.75rem; gap: 0.35rem; flex-wrap: nowrap; }
+      .site-nav-inner { padding: 0.55rem 0.85rem; gap: 0.5rem; flex-wrap: nowrap; }
+      .nav-hamburger { display: inline-flex; align-items: center; justify-content: center; }
       .nav-brand span { display: none; }
-      .nav-link { padding: 0.32rem 0.5rem; font-size: 0.78rem; }
-      .nav-cta { padding: 0.36rem 0.72rem !important; font-size: 0.78rem !important; white-space: nowrap; }
-      #lobby-view { padding: 58px 0 2.5rem; gap: 1rem; }
-      #lobby-view.is-auth-view { padding: 54px 0 2.5rem; }
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.35rem;
+        padding: 0.75rem 0.9rem 0.9rem;
+        background: rgba(7, 11, 16, 0.97);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-bottom: 1px solid rgba(0, 238, 255, 0.22);
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+        z-index: 44;
+      }
+      .nav-links.open { display: flex; animation: popIn 0.14s ease-out; }
+      .nav-links .nav-link { width: 100%; justify-content: flex-start; padding: 0.65rem 0.9rem; font-size: 0.92rem; border-radius: 10px; }
+      .nav-cta { padding: 0.42rem 0.9rem !important; font-size: 0.82rem !important; white-space: nowrap; }
+      #lobby-view { padding: 64px 0 2.5rem; gap: 1rem; }
+      #lobby-view.is-auth-view { padding: 60px 0 2.5rem; }
       #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; padding: 1.25rem 0.9rem 1rem; gap: 1.25rem; }
       #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; align-items: center; text-align: center; padding: 0.5rem 0; }
       .hero-copy { align-items: center; text-align: center; }
@@ -1233,11 +1274,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     <nav id="site-nav" class="site-nav">
       <div class="site-nav-inner">
-        <a class="nav-brand" id="nav-brand-btn">
-          <img src="/favicon.png?v=3" alt="Fire-Hub" width="30" height="30" style="border-radius:8px;object-fit:cover;" />
-          <span>FIRE-HUB</span>
-        </a>
-        <div class="nav-links">
+        <div class="nav-left-group">
+          <button type="button" id="nav-hamburger-btn" class="nav-hamburger" aria-label="Menu" aria-expanded="false">☰</button>
+          <a class="nav-brand" id="nav-brand-btn">
+            <img src="/favicon.png?v=3" alt="Fire-Hub" width="30" height="30" style="border-radius:8px;object-fit:cover;" />
+            <span>FIRE-HUB</span>
+          </a>
+        </div>
+        <div id="nav-links-menu" class="nav-links">
           <button type="button" class="nav-link nav-active" data-nav="home">Home</button>
           <button type="button" class="nav-link" data-nav="about">About</button>
           <button type="button" class="nav-link" data-nav="features">Features</button>
@@ -2207,7 +2251,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     callThemeSelect.onchange = () => { applyTheme(callThemeSelect.value); controlsDock.classList.remove("more-open"); };
     if (systemLightMq?.addEventListener) systemLightMq.addEventListener("change", () => { if (themeMode === "system") applyTheme("system"); });
     applyTheme(themeMode);
-
     function unlockUiAudio() {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -3032,7 +3075,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     function playJoinSound() { playBellTone(entryBellRingtone, false); }
     function playWaitingKnockSound() { playBellTone(entryBellRingtone, false); }
-
     function getMeetingUrl(roomId) { return `${location.origin}/room/${encodeURIComponent(roomId)}`; }
     function escapeHtml(str) { return String(str).replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s])); }
     async function copyText(text, btn) {
@@ -5378,6 +5420,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     /* Smooth Scroll Engine + Scroll-Spy + Scroll-Reveal */
     const siteNavEl = document.getElementById("site-nav");
+    const navHamburgerBtn = document.getElementById("nav-hamburger-btn");
+    const navLinksMenu = document.getElementById("nav-links-menu");
+    function closeMobileNavMenu() {
+      navLinksMenu?.classList.remove("open");
+      if (navHamburgerBtn) {
+        navHamburgerBtn.setAttribute("aria-expanded", "false");
+        navHamburgerBtn.textContent = "☰";
+      }
+    }
+    navHamburgerBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = navLinksMenu?.classList.toggle("open");
+      navHamburgerBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      navHamburgerBtn.textContent = isOpen ? "✕" : "☰";
+    });
+    document.addEventListener("click", (e) => {
+      if (navLinksMenu?.classList.contains("open") && !siteNavEl?.contains(e.target)) {
+        closeMobileNavMenu();
+      }
+    });
+
     let smoothScrollTargetY = window.scrollY || 0;
     let smoothScrollCurrentY = window.scrollY || 0;
     let smoothScrollRafId = null;
@@ -5481,6 +5544,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function navigateLobbySection(target) {
       stopSmoothWheelLoop();
+      closeMobileNavMenu();
       document.querySelectorAll("#site-nav .nav-link").forEach(b => b.classList.toggle("nav-active", b.dataset.nav === target));
       if (target === "home") {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -5496,6 +5560,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function redirectToCreateMeetingPage() {
       stopSmoothWheelLoop();
+      closeMobileNavMenu();
       const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
       if (isRoomUrl) {
         try { history.pushState({}, "", "/"); } catch {}
@@ -5521,7 +5586,33 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function goToAppFunction(fnName) {
       stopSmoothWheelLoop();
+      closeMobileNavMenu();
       const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
+      if (isRoomUrl && (fnName === "instant" || fnName === "schedule")) {
+        try { history.pushState({}, "", "/"); } catch {}
+        if (!currentUser) {
+          updateLobbyForAuth(fnName === "schedule" ? "Sign in below to schedule a meeting!" : "Sign in below to create a new meeting!");
+          navigateLobbySection("home");
+          const box = document.querySelector(".auth-inner-box") || authCard;
+          setTimeout(() => {
+            box?.scrollIntoView({ behavior: "smooth", block: "center" });
+            pulseElement(box);
+          }, 50);
+          return;
+        }
+        checkUrlForRoom();
+        setTimeout(() => {
+          if (fnName === "schedule") {
+            schedTitle.scrollIntoView({ behavior: "smooth", block: "center" });
+            pulseElement(schedBtn.closest(".card"));
+            setTimeout(() => schedTitle.focus(), 350);
+          } else {
+            instantBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+            pulseElement(instantBtn.closest(".card"));
+          }
+        }, 60);
+        return;
+      }
       if (isRoomUrl) {
         if (!currentUser) {
           navigateLobbySection("home");
