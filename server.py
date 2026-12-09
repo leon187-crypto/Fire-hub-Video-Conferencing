@@ -3435,9 +3435,30 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (effectiveWaiting > 0) {
         const waitHeader = document.createElement("div"); waitHeader.className = "p-section-title"; waitHeader.innerHTML = `<span>⏳ Joining / Waiting Room (${effectiveWaiting})</span>`;
         if (isHost && waitingEntries.length > 0) {
+          const allWrap = document.createElement("div"); allWrap.className = "row"; allWrap.style.gap = "4px";
+          let allRoomSel = null;
+          if (numRoomsInMeeting > 1) {
+            allRoomSel = document.createElement("select");
+            allRoomSel.className = "transfer-select";
+            allRoomSel.title = "Choose room for Admit All";
+            for (let r = 0; r < numRoomsInMeeting; r++) {
+              const opt = document.createElement("option");
+              opt.value = String(r);
+              opt.textContent = r === 0 ? "🏠 Main" : `🚪 R${r}`;
+              allRoomSel.appendChild(opt);
+            }
+            allWrap.appendChild(allRoomSel);
+          }
           const admitAllBtn = document.createElement("button"); admitAllBtn.className = "active"; admitAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; admitAllBtn.textContent = `Admit All (${waitingEntries.length})`;
-          admitAllBtn.onclick = () => { waitingEntries.forEach(u => document.getElementById(`wait-${u.id}`)?.remove()); waitingUsers = {}; waitingCount = 0; sendSignal({ type: "admit_all" }); renderParticipantsList(); };
-          waitHeader.appendChild(admitAllBtn);
+          admitAllBtn.onclick = () => {
+            const destSub = Number(allRoomSel?.value || 0);
+            waitingEntries.forEach(u => document.getElementById(`wait-${u.id}`)?.remove());
+            waitingUsers = {}; waitingCount = 0;
+            sendSignal({ type: "admit_all", sub_room: destSub });
+            renderParticipantsList();
+          };
+          allWrap.appendChild(admitAllBtn);
+          waitHeader.appendChild(allWrap);
         }
         frag.appendChild(waitHeader);
         if (isHost) {
@@ -3452,9 +3473,35 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             nw.innerHTML = `<span class="participant-name">${escapeHtml(u.name)}</span><span class="participant-tags"><span class="mini-tag" style="background:#b45309;color:#fff;">Waiting</span></span>`;
             left.appendChild(av); left.appendChild(nw);
             const right = document.createElement("div"); right.className = "participant-right";
-            right.innerHTML = `<button class="active p-admit-btn" style="padding:0.28rem 0.55rem;font-size:0.75rem;">Admit</button><button class="danger p-decline-btn" style="padding:0.28rem 0.55rem;font-size:0.75rem;">✕</button>`;
-            right.querySelector(".p-admit-btn").onclick = () => { delete waitingUsers[u.id]; document.getElementById(`wait-${u.id}`)?.remove(); sendSignal({ type: "join_decision", target: u.id, approved: true }); renderParticipantsList(); };
-            right.querySelector(".p-decline-btn").onclick = () => { delete waitingUsers[u.id]; document.getElementById(`wait-${u.id}`)?.remove(); sendSignal({ type: "join_decision", target: u.id, approved: false }); renderParticipantsList(); };
+            let rowRoomSel = null;
+            if (numRoomsInMeeting > 1) {
+              rowRoomSel = document.createElement("select");
+              rowRoomSel.className = "transfer-select";
+              rowRoomSel.title = `Choose room for ${u.name} before admitting`;
+              for (let r = 0; r < numRoomsInMeeting; r++) {
+                const opt = document.createElement("option");
+                opt.value = String(r);
+                opt.textContent = r === 0 ? "🏠 Main" : `🚪 R${r}`;
+                rowRoomSel.appendChild(opt);
+              }
+              right.appendChild(rowRoomSel);
+            }
+            const admitBtn = document.createElement("button"); admitBtn.className = "active p-admit-btn"; admitBtn.style.cssText = "padding:0.28rem 0.55rem;font-size:0.75rem;"; admitBtn.textContent = "Admit";
+            const denyBtn = document.createElement("button"); denyBtn.className = "danger p-decline-btn"; denyBtn.style.cssText = "padding:0.28rem 0.55rem;font-size:0.75rem;"; denyBtn.textContent = "✕";
+            admitBtn.onclick = () => {
+              const destSub = Number(rowRoomSel?.value || 0);
+              delete waitingUsers[u.id];
+              document.getElementById(`wait-${u.id}`)?.remove();
+              sendSignal({ type: "join_decision", target: u.id, approved: true, sub_room: destSub });
+              renderParticipantsList();
+            };
+            denyBtn.onclick = () => {
+              delete waitingUsers[u.id];
+              document.getElementById(`wait-${u.id}`)?.remove();
+              sendSignal({ type: "join_decision", target: u.id, approved: false });
+              renderParticipantsList();
+            };
+            right.appendChild(admitBtn); right.appendChild(denyBtn);
             row.appendChild(left); row.appendChild(right); frag.appendChild(row);
           }
         } else {
@@ -3800,9 +3847,36 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const labelEl = document.createElement("span"); labelEl.innerHTML = `<b>${escapeHtml(user.name)}</b> is in the waiting room`;
       textSpan.appendChild(avatarEl); textSpan.appendChild(labelEl);
       const actions = document.createElement("div"); actions.className = "row"; actions.style.flexShrink = "0";
-      actions.innerHTML = `<button class="active admit-btn" style="padding:0.4rem 0.7rem;">Admit</button><button class="danger deny-btn" style="padding:0.4rem 0.7rem;">Decline</button>`;
-      actions.querySelector(".admit-btn").onclick = () => { delete waitingUsers[user.id]; sendSignal({ type: "join_decision", target: user.id, approved: true }); card.remove(); scheduleParticipantsRender(); };
-      actions.querySelector(".decline-btn").onclick = () => { delete waitingUsers[user.id]; sendSignal({ type: "join_decision", target: user.id, approved: false }); card.remove(); scheduleParticipantsRender(); };
+      let roomSel = null;
+      if (numRoomsInMeeting > 1) {
+        roomSel = document.createElement("select");
+        roomSel.className = "transfer-select";
+        roomSel.style.cssText = "background:#1e293b;color:#fff;border-color:#fbbc04;";
+        roomSel.title = `Choose room for ${user.name}`;
+        for (let r = 0; r < numRoomsInMeeting; r++) {
+          const opt = document.createElement("option");
+          opt.value = String(r);
+          opt.textContent = r === 0 ? "🏠 Main" : `🚪 Room ${r}`;
+          roomSel.appendChild(opt);
+        }
+        actions.appendChild(roomSel);
+      }
+      const admitBtn = document.createElement("button"); admitBtn.className = "active admit-btn"; admitBtn.style.padding = "0.4rem 0.7rem"; admitBtn.textContent = "Admit";
+      const denyBtn = document.createElement("button"); denyBtn.className = "danger deny-btn"; denyBtn.style.padding = "0.4rem 0.7rem"; denyBtn.textContent = "Decline";
+      admitBtn.onclick = () => {
+        const destSub = Number(roomSel?.value || 0);
+        delete waitingUsers[user.id];
+        sendSignal({ type: "join_decision", target: user.id, approved: true, sub_room: destSub });
+        card.remove();
+        scheduleParticipantsRender();
+      };
+      denyBtn.onclick = () => {
+        delete waitingUsers[user.id];
+        sendSignal({ type: "join_decision", target: user.id, approved: false });
+        card.remove();
+        scheduleParticipantsRender();
+      };
+      actions.appendChild(admitBtn); actions.appendChild(denyBtn);
       card.appendChild(textSpan); card.appendChild(actions); bannerContainer.appendChild(card);
     }
     function showHostRequestBanner(requesterId, requesterName) {
@@ -4734,7 +4808,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           return [
             { name: "antiFeedback", defaultValue: 1, minValue: 0, maxValue: 1, automationRate: "k-rate" },
             { name: "remoteLevel", defaultValue: 0, minValue: 0, maxValue: 1, automationRate: "k-rate" },
-            { name: "noiseFloor", defaultValue: 0.0055, minValue: 0.0, maxValue: 0.1, automationRate: "k-rate" }
+            { name: "noiseFloor", defaultValue: 0.011, minValue: 0.0, maxValue: 0.2, automationRate: "k-rate" }
           ];
         }
         constructor() {
@@ -4743,6 +4817,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           this.gain = 1.0;
           this.holdSamples = 0;
           this.spikeGain = 1.0;
+          this.sustainSamples = 0;
+          this.howlDuck = 1.0;
         }
         process(inputs, outputs, parameters) {
           const input = inputs[0]?.[0], output = outputs[0]?.[0];
@@ -4751,23 +4827,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const antiFb = parameters.antiFeedback[0] >= 0.5;
           const remoteLvl = parameters.remoteLevel[0];
           const baseFloor = parameters.noiseFloor[0];
+          const remoteActive = remoteLvl > 0.015;
           const dynamicThresh = antiFb
-            ? (baseFloor + (remoteLvl > 0.012 ? Math.min(0.065, remoteLvl * 0.42) : 0.0))
+            ? (remoteActive ? Math.max(0.042, baseFloor + Math.min(0.22, remoteLvl * 0.55)) : baseFloor)
             : 0.0;
-          const floorGain = (antiFb && remoteLvl > 0.012) ? 0.06 : (antiFb ? 0.22 : 1.0);
+          const floorGain = (antiFb && remoteActive) ? 0.001 : (antiFb ? 0.018 : 1.0);
+
           for (let i = 0; i < input.length; i++) {
             const x = input[i];
             const ax = x < 0 ? -x : x;
-            if (ax > this.env) this.env = this.env * 0.96 + ax * 0.04;
-            else this.env = this.env * 0.9994 + ax * 0.0006;
+            if (ax > this.env) this.env = this.env * 0.92 + ax * 0.08;
+            else this.env = this.env * 0.9985 + ax * 0.0015;
 
             if (!antiFb) {
               output[i] = x;
               continue;
             }
+
             let targetGain = 1.0;
             if (this.env >= dynamicThresh) {
-              this.holdSamples = Math.round(sampleRate * 0.24);
+              this.holdSamples = Math.round(sampleRate * (remoteActive ? 0.14 : 0.22));
               targetGain = 1.0;
             } else if (this.holdSamples > 0) {
               this.holdSamples--;
@@ -4775,16 +4854,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             } else {
               targetGain = floorGain;
             }
-            const coeff = targetGain > this.gain ? 0.012 : 0.0018;
+            const coeff = targetGain > this.gain ? 0.018 : (remoteActive ? 0.006 : 0.0025);
             this.gain += (targetGain - this.gain) * coeff;
 
-            /* Fast acoustic feedback / howl spike limiter */
-            const yRaw = x * this.gain;
+            /* Feedback squeal / sustained oscillation suppressor */
+            if (ax > 0.45 || (remoteActive && this.env > 0.22)) {
+              this.sustainSamples++;
+              if (this.sustainSamples > Math.round(sampleRate * 0.09)) {
+                this.howlDuck = Math.max(0.04, this.howlDuck * 0.996);
+              }
+            } else {
+              this.sustainSamples = Math.max(0, this.sustainSamples - 2);
+              this.howlDuck = Math.min(1.0, this.howlDuck + 0.0005);
+            }
+
+            const yRaw = x * this.gain * this.howlDuck;
             const ay = yRaw < 0 ? -yRaw : yRaw;
-            if (ay > 0.78) this.spikeGain = Math.max(0.25, 0.78 / ay);
-            else this.spikeGain = Math.min(1.0, this.spikeGain + 0.0008);
+            if (ay > 0.68) this.spikeGain = Math.max(0.2, 0.68 / ay);
+            else this.spikeGain = Math.min(1.0, this.spikeGain + 0.001);
+
             const y = yRaw * this.spikeGain;
-            output[i] = y > 0.94 ? Math.tanh(y) : (y < -0.94 ? Math.tanh(y) : y);
+            output[i] = y > 0.9 ? Math.tanh(y) : (y < -0.9 ? Math.tanh(y) : y);
           }
           return true;
         }
@@ -4864,55 +4954,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (voiceFxGateNode && voiceFxCtx) voiceFxGateNode.parameters.get("remoteLevel")?.setValueAtTime(0, voiceFxCtx.currentTime);
         return;
       }
-      if (!remoteMonitorCtx) {
-        try {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          remoteMonitorCtx = new AudioCtx({ latencyHint: "interactive" });
-        } catch { return; }
-      }
-      if (remoteMonitorCtx.state === "suspended") remoteMonitorCtx.resume().catch(() => {});
-      const desired = new Map();
+      let peakLvl = 0;
       for (const p of lkRoom.remoteParticipants.values()) {
-        for (const pub of p.trackPublications.values()) {
-          if (pub.isSubscribed && pub.track?.kind === LivekitClient.Track.Kind.Audio && pub.track.mediaStreamTrack) {
-            desired.set(pub.track.mediaStreamTrack.id, pub.track.mediaStreamTrack);
-          }
-        }
+        if (typeof p.audioLevel === "number" && p.audioLevel > peakLvl) peakLvl = p.audioLevel;
+        if (p.isSpeaking && peakLvl < 0.2) peakLvl = 0.2;
       }
-      for (const [tid, entry] of remoteMonitorSources.entries()) {
-        if (!desired.has(tid)) { try { entry.src.disconnect(); entry.analyser.disconnect(); } catch {} remoteMonitorSources.delete(tid); }
+      for (const id of lkSpeakingIds) {
+        if (id !== "local" && peakLvl < 0.2) peakLvl = 0.2;
       }
-      for (const [tid, track] of desired.entries()) {
-        if (!remoteMonitorSources.has(tid)) {
-          try {
-            const src = remoteMonitorCtx.createMediaStreamSource(new MediaStream([track]));
-            const analyser = remoteMonitorCtx.createAnalyser(); analyser.fftSize = 128;
-            src.connect(analyser);
-            remoteMonitorSources.set(tid, { src, analyser, buf: new Uint8Array(analyser.frequencyBinCount) });
-          } catch {}
-        }
-      }
-      let peakRms = 0;
-      for (const entry of remoteMonitorSources.values()) {
-        entry.analyser.getByteTimeDomainData(entry.buf);
-        let sq = 0;
-        for (let i = 0; i < entry.buf.length; i++) { const d = (entry.buf[i] - 128) / 128; sq += d * d; }
-        const rms = Math.sqrt(sq / entry.buf.length);
-        if (rms > peakRms) peakRms = rms;
-      }
-      if (lkSpeakingIds.size > 0 && peakRms < 0.015) peakRms = 0.02;
-      remoteAudioLevel = peakRms;
+      if (peakLvl > remoteAudioLevel) remoteAudioLevel = remoteAudioLevel * 0.3 + peakLvl * 0.7;
+      else remoteAudioLevel = remoteAudioLevel * 0.85 + peakLvl * 0.15;
+
       if (voiceFxGateNode && voiceFxCtx) {
-        voiceFxGateNode.parameters.get("remoteLevel")?.setValueAtTime(Math.min(1, peakRms), voiceFxCtx.currentTime);
+        voiceFxGateNode.parameters.get("remoteLevel")?.setValueAtTime(Math.min(1, remoteAudioLevel), voiceFxCtx.currentTime);
       }
     }
     function startRemoteAudioMonitor() {
       if (remoteMonitorTimer) return;
-      remoteMonitorTimer = setInterval(updateRemoteAudioMonitor, 40);
+      remoteMonitorTimer = setInterval(updateRemoteAudioMonitor, 25);
     }
     function stopRemoteAudioMonitor() {
       if (remoteMonitorTimer) { clearInterval(remoteMonitorTimer); remoteMonitorTimer = null; }
-      for (const entry of remoteMonitorSources.values()) { try { entry.src.disconnect(); entry.analyser.disconnect(); } catch {} }
       remoteMonitorSources.clear();
       if (remoteMonitorCtx) { remoteMonitorCtx.close().catch(() => {}); remoteMonitorCtx = null; }
       remoteAudioLevel = 0;
@@ -4990,7 +5052,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       const trackNode = (n) => { voiceFxActiveNodes.push(n); return n; };
       const preHp = trackNode(voiceFxCtx.createBiquadFilter());
-      preHp.type = "highpass"; preHp.frequency.value = antiFeedbackEnabled ? 95 : 80; preHp.Q.value = 0.75;
+      preHp.type = "highpass"; preHp.frequency.value = antiFeedbackEnabled ? 110 : 80; preHp.Q.value = 0.75;
       voiceFxSource.connect(preHp);
       let head = preHp;
 
@@ -4999,7 +5061,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const gateNode = trackNode(new AudioWorkletNode(voiceFxCtx, "hd-voice-gate-processor"));
         gateNode.parameters.get("antiFeedback").value = 1;
         gateNode.parameters.get("remoteLevel").value = remoteAudioLevel;
-        gateNode.parameters.get("noiseFloor").value = 0.0055;
+        gateNode.parameters.get("noiseFloor").value = 0.011;
         voiceFxGateNode = gateNode;
         head.connect(gateNode);
         head = gateNode;
@@ -5009,20 +5071,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
 
       if (antiFeedbackEnabled) {
-        /* Anti-howling upper band roll-off & de-whistle dip */
         const deWhistle = trackNode(voiceFxCtx.createBiquadFilter());
-        deWhistle.type = "peaking"; deWhistle.frequency.value = 5800; deWhistle.Q.value = 2.0; deWhistle.gain.value = -2.5;
+        deWhistle.type = "peaking"; deWhistle.frequency.value = 4600; deWhistle.Q.value = 1.8; deWhistle.gain.value = -4.0;
         const antiSquealLp = trackNode(voiceFxCtx.createBiquadFilter());
-        antiSquealLp.type = "lowpass"; antiSquealLp.frequency.value = 11500; antiSquealLp.Q.value = 0.7;
+        antiSquealLp.type = "lowpass"; antiSquealLp.frequency.value = 10500; antiSquealLp.Q.value = 0.7;
         head.connect(deWhistle); deWhistle.connect(antiSquealLp); head = antiSquealLp;
       }
 
       if (hdVoiceEnabled && voicePreset === "none") {
-        /* Studio HD Clear Voice Presence & Warmth EQ */
         const warmth = trackNode(voiceFxCtx.createBiquadFilter());
-        warmth.type = "peaking"; warmth.frequency.value = 220; warmth.Q.value = 0.9; warmth.gain.value = 2.2;
+        warmth.type = "peaking"; warmth.frequency.value = 240; warmth.Q.value = 0.9; warmth.gain.value = 2.0;
         const clarity = trackNode(voiceFxCtx.createBiquadFilter());
-        clarity.type = "peaking"; clarity.frequency.value = 2800; clarity.Q.value = 1.1; clarity.gain.value = 3.2;
+        clarity.type = "peaking"; clarity.frequency.value = 2600; clarity.Q.value = 1.1; clarity.gain.value = 2.8;
         head.connect(warmth); warmth.connect(clarity); head = clarity;
       }
 
@@ -5088,8 +5148,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         head.connect(hp); hp.connect(lp); lp.connect(peak); head = peak;
       }
       const comp = trackNode(voiceFxCtx.createDynamicsCompressor());
-      comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 3.2; comp.attack.value = 0.003; comp.release.value = 0.16;
-      const outGain = trackNode(voiceFxCtx.createGain()); outGain.gain.value = hdVoiceEnabled ? 1.14 : 1.05;
+      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 2.2; comp.attack.value = 0.004; comp.release.value = 0.16;
+      const outGain = trackNode(voiceFxCtx.createGain()); outGain.gain.value = 1.0;
       head.connect(comp); comp.connect(outGain);
       outGain.connect(voiceFxDryAnalyser); outGain.connect(voiceFxDest); outGain.connect(voiceFxMonitorGain);
       startVoiceFxMeter();
@@ -5628,6 +5688,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lkRoom.on(LivekitClient.RoomEvent.ActiveSpeakersChanged, (speakers) => {
         lkSpeakingIds.clear();
         for (const sp of speakers) lkSpeakingIds.add(sp.identity === clientId ? "local" : sp.identity);
+        updateRemoteAudioMonitor();
         updateSpeakingUI();
         scheduleSubscriptionSync();
       });
@@ -6004,6 +6065,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (isHost && msg.host_secret) { try { sessionStorage.setItem(`vc_host_key_${currentRoomId}`, msg.host_secret); } catch {} }
           numRoomsInMeeting = Math.max(1, Number(msg.num_rooms || 1));
           currentSubRoom = Number(msg.sub_room || 0);
+          if (!isReconnect && currentSubRoom > 0) {
+            showNoticeBanner(`🚪 Host placed you in ${getSubRoomLabel(currentSubRoom)}.`, "approved", 4500);
+          }
           roomsAllowSelfSwitch = Boolean(msg.rooms_allow_switch);
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked); autoRecordOnJoin = Boolean(msg.auto_record);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 500;
@@ -8323,15 +8387,17 @@ async def switch_user_sub_room(room_id: str, uid: str, target_sub_room: int, tra
     broadcast_all_members(room_id)
 
 
-async def admit_all_waiting_users(room_id: str):
+async def admit_all_waiting_users(room_id: str, sub_room: int = 0):
     if not waiting_rooms.get(room_id):
         return
+    meta = room_meta[room_id]
+    dest_sub = max(0, min(meta.get("num_rooms", 1) - 1, int(sub_room or 0)))
     admitted_summaries = []
     admitted_ids = set()
     for wid, w_conn in list(waiting_rooms[room_id].items()):
         waiting_rooms[room_id].pop(wid, None)
         if len(rooms[room_id]) < MAX_USERS_PER_ROOM:
-            w_conn["sub_room"] = 0
+            w_conn["sub_room"] = dest_sub
             summary = await admit_user_to_room(room_id, wid, w_conn, False, broadcast_join=False)
             if summary:
                 admitted_summaries.append(summary)
@@ -8344,7 +8410,7 @@ async def admit_all_waiting_users(room_id: str):
     if admitted_summaries:
         batch_text = json.dumps({"type": "users_joined_batch", "users": admitted_summaries}, separators=(",", ":"))
         for uid, peer_conn in list(rooms.get(room_id, {}).items()):
-            if uid not in admitted_ids and int(peer_conn.get("sub_room", 0)) == 0:
+            if uid not in admitted_ids and int(peer_conn.get("sub_room", 0)) == dest_sub:
                 enqueue_ws(peer_conn, batch_text, critical=True)
         broadcast_all_members(room_id)
     broadcast_waiting_count(room_id)
@@ -8523,6 +8589,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                             await asyncio.sleep(0.05)
                             await close_conn_gracefully(w_conn, close_ws=True)
                         else:
+                            try:
+                                dest_sub = max(0, min(meta.get("num_rooms", 1) - 1, int(message.get("sub_room", 0) or 0)))
+                            except (TypeError, ValueError):
+                                dest_sub = 0
+                            w_conn["sub_room"] = dest_sub
                             await admit_user_to_room(room_id, target, w_conn, False)
                     else:
                         enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": "The meeting owner declined your request to join."}), critical=True)
@@ -8532,7 +8603,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
             elif msg_type == "admit_all":
                 if client_id == meta["host_id"]:
-                    await admit_all_waiting_users(room_id)
+                    try:
+                        dest_sub = max(0, min(meta.get("num_rooms", 1) - 1, int(message.get("sub_room", 0) or 0)))
+                    except (TypeError, ValueError):
+                        dest_sub = 0
+                    await admit_all_waiting_users(room_id, sub_room=dest_sub)
 
             elif msg_type == "set_room_locked":
                 if client_id == meta["host_id"]:
