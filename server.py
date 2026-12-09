@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import asyncio
 import base64
 import hashlib
@@ -1883,6 +1885,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
         <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
+        <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Launch above Windows Desktop (stays visible when browser is minimized)">💻 Desktop Marker</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
@@ -6193,7 +6196,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       amState.history = []; redrawAppMarker(); syncAppMarkerUI();
       return await _origLeaveWithMarker();
     };
+async function launchDesktopMarkerAboveAll() {
+      controlsDock.classList.remove("more-open");
+      if (typeof setAppDrawMode === "function") setAppDrawMode(false);
+      try {
+        const res = await fetch("/api/launch-desktop-marker", { method: "POST" });
+        if (res.ok) {
+          showNoticeBanner("💻 Desktop Marker launched! You can minimize your browser now.", "approved", 4500);
+          return;
+        }
+      } catch {}
+      const a = document.createElement("a");
+      a.href = "/api/host-marker";
+      a.download = "host_marker.pyw";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showNoticeBanner("💻 Downloaded host_marker.pyw — double-click it to float above your desktop even when minimized!", "approved", 6000);
+    }
 
+    document.getElementById("desktop-marker-menu-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
+    document.getElementById("am-desktop-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
     checkAuthStatus();
   </script>
 </body>
@@ -6835,7 +6858,307 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
     )
     return resp
 
+HOST_MARKER_SCRIPT = r"""import ctypes
+import tkinter as tk
 
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+TRANSPARENT_KEY = "#010203"
+
+toolbar = tk.Tk()
+toolbar.title("Fire-Hub Host Marker")
+toolbar.configure(bg="#111827")
+toolbar.attributes("-topmost", True)
+toolbar.resizable(False, False)
+
+sw = toolbar.winfo_screenwidth()
+sh = toolbar.winfo_screenheight()
+toolbar.geometry(f"+{max(20, (sw - 680) // 2)}+18")
+
+ink_win = tk.Toplevel(toolbar)
+ink_win.overrideredirect(True)
+ink_win.configure(bg=TRANSPARENT_KEY)
+ink_win.attributes("-topmost", True)
+ink_win.wm_attributes("-transparentcolor", TRANSPARENT_KEY)
+ink_win.geometry(f"{sw}x{sh}+0+0")
+
+ink_canvas = tk.Canvas(ink_win, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
+ink_canvas.pack(fill="both", expand=True)
+
+catch_win = tk.Toplevel(toolbar)
+catch_win.overrideredirect(True)
+catch_win.configure(bg="#000000")
+catch_win.attributes("-topmost", True)
+catch_win.attributes("-alpha", 0.01)
+catch_win.configure(cursor="crosshair")
+catch_win.geometry(f"{sw}x{sh}+0+0")
+catch_win.withdraw()
+
+state = {
+    "draw": False,
+    "ink_hidden": False,
+    "tool": "pen",
+    "color": "#ef4444",
+    "size": 6,
+    "history": [],
+    "cur_items": [],
+    "preview_id": None,
+    "x0": 0,
+    "y0": 0,
+    "lx": 0,
+    "ly": 0,
+}
+
+tool_btns = {}
+color_btns = {}
+
+
+def lift_stack():
+    try:
+        if state.get("ink_hidden"):
+            state["ink_hidden"] = False
+            hide_btn.config(text="🙈 Hide", bg="#475569")
+        ink_win.deiconify()
+        ink_win.lift()
+        if state["draw"]:
+            catch_win.deiconify()
+            catch_win.lift()
+        toolbar.attributes("-topmost", True)
+        toolbar.lift()
+    except Exception:
+        pass
+
+
+def set_draw_mode(enabled: bool):
+    state["draw"] = enabled
+    if enabled:
+        draw_btn.config(text="⛶ Fullscreen Draw: ON", bg="#16a34a", fg="#ffffff")
+        catch_win.deiconify()
+        lift_stack()
+    else:
+        draw_btn.config(text="⛶ Fullscreen Draw: OFF", bg="#334155", fg="#f8fafc")
+        catch_win.withdraw()
+        toolbar.attributes("-topmost", True)
+        toolbar.lift()
+
+
+def toggle_draw():
+    set_draw_mode(not state["draw"])
+
+
+def minimize_to_taskbar():
+    set_draw_mode(False)
+    toolbar.iconify()
+
+
+def hide_all_to_taskbar():
+    set_draw_mode(False)
+    state["ink_hidden"] = True
+    hide_btn.config(text="👁️ Hidden", bg="#0f766e")
+    ink_win.withdraw()
+    toolbar.iconify()
+
+
+def select_tool(t: str):
+    state["tool"] = t
+    for k, b in tool_btns.items():
+        b.config(bg="#1a73e8" if k == t else "#1e293b")
+    if not state["draw"]:
+        set_draw_mode(True)
+
+
+def select_color(c: str):
+    state["color"] = c
+    for k, b in color_btns.items():
+        b.config(relief="solid" if k == c else "flat", bd=2 if k == c else 1)
+    if state["tool"] == "eraser":
+        select_tool("pen")
+
+
+def set_size(val: int):
+    state["size"] = val
+    for s_val, b in size_btns.items():
+        b.config(bg="#1a73e8" if s_val == val else "#1e293b")
+
+
+def undo_last():
+    if state["history"]:
+        for item in state["history"].pop():
+            ink_canvas.delete(item)
+
+
+def clear_all():
+    ink_canvas.delete("all")
+    state["history"].clear()
+
+
+def on_down(e):
+    if not state["draw"]:
+        return
+    state["x0"], state["y0"] = e.x_root, e.y_root
+    state["lx"], state["ly"] = e.x_root, e.y_root
+    state["cur_items"] = []
+    state["preview_id"] = None
+    t = state["tool"]
+    w = state["size"]
+    if t == "pen":
+        cid = ink_canvas.create_oval(
+            e.x_root - w / 2, e.y_root - w / 2, e.x_root + w / 2, e.y_root + w / 2,
+            fill=state["color"], outline=""
+        )
+        state["cur_items"].append(cid)
+    elif t == "eraser":
+        ew = w * 5
+        cid = ink_canvas.create_oval(
+            e.x_root - ew / 2, e.y_root - ew / 2, e.x_root + ew / 2, e.y_root + ew / 2,
+            fill=TRANSPARENT_KEY, outline=""
+        )
+        state["cur_items"].append(cid)
+
+
+def on_move(e):
+    if not state["draw"]:
+        return
+    t = state["tool"]
+    w = state["size"]
+    x, y = e.x_root, e.y_root
+    if t in ("pen", "marker", "eraser"):
+        if t == "eraser":
+            cid = ink_canvas.create_line(
+                state["lx"], state["ly"], x, y,
+                fill=TRANSPARENT_KEY, width=w * 5, capstyle=tk.ROUND
+            )
+        elif t == "marker":
+            cid = ink_canvas.create_line(
+                state["lx"], state["ly"], x, y,
+                fill=state["color"], width=w * 3, capstyle=tk.ROUND, stipple="gray50"
+            )
+        else:
+            cid = ink_canvas.create_line(
+                state["lx"], state["ly"], x, y,
+                fill=state["color"], width=w, capstyle=tk.ROUND, smooth=True
+            )
+        state["cur_items"].append(cid)
+        state["lx"], state["ly"] = x, y
+    else:
+        if state["preview_id"] is not None:
+            ink_canvas.delete(state["preview_id"])
+        if t == "arrow":
+            state["preview_id"] = ink_canvas.create_line(
+                state["x0"], state["y0"], x, y,
+                fill=state["color"], width=w, arrow=tk.LAST, arrowshape=(14, 18, 6), capstyle=tk.ROUND
+            )
+        elif t == "circle":
+            state["preview_id"] = ink_canvas.create_oval(
+                state["x0"], state["y0"], x, y, outline=state["color"], width=w
+            )
+        elif t == "rect":
+            state["preview_id"] = ink_canvas.create_rectangle(
+                state["x0"], state["y0"], x, y, outline=state["color"], width=w
+            )
+
+
+def on_up(e):
+    if not state["draw"]:
+        return
+    if state["preview_id"] is not None:
+        state["cur_items"].append(state["preview_id"])
+        state["preview_id"] = None
+    if state["cur_items"]:
+        state["history"].append(state["cur_items"])
+        state["cur_items"] = []
+    toolbar.lift()
+
+
+catch_win.bind("<ButtonPress-1>", on_down)
+catch_win.bind("<B1-Motion>", on_move)
+catch_win.bind("<ButtonRelease-1>", on_up)
+catch_win.bind("<Escape>", lambda _e: set_draw_mode(False))
+toolbar.bind("<Escape>", lambda _e: set_draw_mode(False))
+toolbar.bind("<Map>", lambda _e: toolbar.after(50, lift_stack))
+
+bar = tk.Frame(toolbar, bg="#111827", padx=6, pady=5)
+bar.pack()
+
+draw_btn = tk.Button(
+    bar, text="⛶ Fullscreen Draw: OFF", command=toggle_draw,
+    bg="#334155", fg="#f8fafc", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")
+)
+draw_btn.pack(side="left", padx=3)
+
+for key, label in [("pen", "✏️ Pen"), ("marker", "🖍️"), ("arrow", "➡️"), ("circle", "⭕"), ("rect", "⬜"), ("eraser", "🧹")]:
+    b = tk.Button(
+        bar, text=label, command=lambda k=key: select_tool(k),
+        bg="#1a73e8" if key == "pen" else "#1e293b", fg="#f8fafc",
+        relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")
+    )
+    b.pack(side="left", padx=2)
+    tool_btns[key] = b
+
+for col in ["#ef4444", "#facc15", "#22d3ee", "#22c55e", "#ffffff", "#111827"]:
+    cb = tk.Button(
+        bar, text="  ", command=lambda c=col: select_color(c),
+        bg=col, activebackground=col, relief="solid" if col == "#ef4444" else "flat",
+        bd=2 if col == "#ef4444" else 1, width=2, pady=2
+    )
+    cb.pack(side="left", padx=2)
+    color_btns[col] = cb
+
+size_btns = {}
+for sz, lbl in [(3, "S"), (6, "M"), (12, "L")]:
+    sb = tk.Button(
+        bar, text=lbl, command=lambda v=sz: set_size(v),
+        bg="#1a73e8" if sz == 6 else "#1e293b", fg="#f8fafc",
+        relief="flat", padx=6, pady=4, font=("Segoe UI", 8, "bold")
+    )
+    sb.pack(side="left", padx=1)
+    size_btns[sz] = sb
+set_size(6)
+
+tk.Button(bar, text="↩️ Undo", command=undo_last, bg="#334155", fg="#f8fafc", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+tk.Button(bar, text="🗑️ Clear", command=clear_all, bg="#b91c1c", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+tk.Button(bar, text="🗕 Min", command=minimize_to_taskbar, bg="#0284c7", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+hide_btn = tk.Button(bar, text="🙈 Hide", command=hide_all_to_taskbar, bg="#475569", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold"))
+hide_btn.pack(side="left", padx=2)
+tk.Button(bar, text="✕", command=toolbar.destroy, bg="#dc2626", fg="#ffffff", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+
+toolbar.mainloop()
+"""
+
+
+@app.get("/api/host-marker")
+async def download_host_marker(request: Request):
+    require_request_user(request)
+    return Response(
+        content=HOST_MARKER_SCRIPT,
+        media_type="text/x-python",
+        headers={
+            "Content-Disposition": 'attachment; filename="host_marker.pyw"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@app.post("/api/launch-desktop-marker")
+async def launch_desktop_marker(request: Request):
+    require_request_user(request)
+    require_main_host(request)
+    if os.name != "nt":
+        raise HTTPException(status_code=400, detail="Desktop marker launcher is for Windows.")
+    marker_path = BASE_DIR / "host_marker.pyw"
+    await asyncio.to_thread(marker_path.write_text, HOST_MARKER_SCRIPT, encoding="utf-8")
+    exe = Path(sys.executable)
+    pythonw = exe.with_name("pythonw.exe")
+    runner = str(pythonw if pythonw.exists() else exe)
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen([runner, str(marker_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
+    return {"launched": True}
 @app.get("/api/owner-status")
 async def owner_status(request: Request):
     return {"is_main_host": is_main_host_request(request)}
