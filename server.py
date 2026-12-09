@@ -6351,7 +6351,7 @@ class MeetingCreate(BaseModel):
     chat_view_mode: str = "standard"
     entry_bell_enabled: bool = True
     entry_bell_ringtone: str = "classic"
-    def _find_favicon() -> tuple[Path | None, str]:
+def _find_favicon() -> tuple[Path | None, str]:
     for name, mime in (
         ("logo.png", "image/png"),
         ("Logo.png", "image/png"),
