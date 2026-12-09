@@ -42,6 +42,7 @@ CHAT_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_USERS_PER_ROOM = 500
 MAX_WAITING_PER_ROOM = 500
+MAX_SUB_ROOMS = 20
 MAX_WB_STROKES = 2500
 MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024
 MAX_CHAT_FILES_PER_ROOM = 100
@@ -415,6 +416,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .meet-sep { color: var(--text-dim); font-weight: 400; }
     .call-title-inline { font-weight: 500; font-size: 0.95rem; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
     .host-pill { font-size: 0.68rem; background: #8ab4f8; color: #202124; padding: 2px 7px; border-radius: 999px; font-weight: 700; flex-shrink: 0; }
+    .room-badge-pill { font-size: 0.72rem; background: #0e7490; color: #ecfeff; border: 1px solid rgba(34, 211, 238, 0.5); padding: 2px 8px; border-radius: 999px; font-weight: 700; flex-shrink: 0; cursor: pointer; white-space: nowrap; }
+    .room-badge-pill:hover { opacity: 0.92; }
     .count-pill { font-size: 0.74rem; background: var(--bg-pill); color: var(--text-heading); padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
     .timer-pill { font-size: 0.74rem; background: var(--timer-bg); color: var(--timer-text); border: 1px solid rgba(138,180,248,0.45); padding: 2px 8px; border-radius: 999px; font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
     .timer-pill.warning { background: #451a03; color: #fde68a; border-color: #f59e0b; }
@@ -423,6 +426,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .rec-pill { font-size: 0.7rem; background: #ea4335; color: #fff; padding: 2px 8px; border-radius: 999px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; animation: pulseRec 1.4s infinite; flex-shrink: 0; }
     @keyframes pulseRec { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
     .call-sub { display: none; }
+
+    /* Breakout / Multi-Room Panel UI */
+    .rooms-hub-box { background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 12px; padding: 0.65rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.25rem; }
+    .rooms-hub-grid { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .room-chip-btn { padding: 0.34rem 0.62rem; font-size: 0.76rem; border-radius: 8px; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); }
+    .room-chip-btn.current-room { background: #0e7490; color: #ffffff; border-color: #22d3ee; }
+    .transfer-select { width: auto !important; padding: 0.22rem 0.4rem !important; font-size: 0.74rem !important; border-radius: 6px !important; max-width: 112px; }
+    .anti-fb-badge { font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; font-weight: 700; }
 
     .primary-controls { display: flex; gap: 0.55rem; align-items: center; justify-content: center; flex-wrap: nowrap; }
     .meet-btn { height: 44px; min-width: 44px; padding: 0 0.85rem; border-radius: 999px; background: var(--btn-sec-bg); color: var(--btn-sec-text); font-size: 0.84rem; font-weight: 600; border: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
@@ -435,7 +446,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #leave-btn.meet-hangup:hover { background: #d93025; }
 
     .mic-menu-wrap { position: relative; display: inline-flex; align-items: center; }
-    .mic-popover { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 215px; z-index: 60; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); animation: popIn 0.14s ease-out; }
+    .mic-popover { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 245px; z-index: 60; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); animation: popIn 0.14s ease-out; }
     .mic-popover button { width: 100%; justify-content: flex-start; padding: 0.55rem 0.75rem; border-radius: 8px; background: transparent; color: var(--text-main); font-size: 0.84rem; }
     .mic-popover button:hover { background: rgba(255, 255, 255, 0.08); }
     :root[data-theme="light"] .mic-popover button:hover { background: rgba(0, 0, 0, 0.06); }
@@ -457,7 +468,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #view-mode-select, #quality-mode-select, #call-theme-select, #lobby-theme-select, #bell-ringtone-select { width: auto; padding: 0.48rem 0.65rem; font-size: 0.83rem; font-weight: 600; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); cursor: pointer; }
     .badge { background: #ea4335; color: #fff; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; margin-left: 3px; }
     .badge.amber { background: #e37400; }
-
     #mobile-view-bar { display: none; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.35rem 0.5rem; background: var(--bg-mobile-bar); flex-shrink: 0; overflow-x: auto; }
     .m-view-pill { padding: 0.24rem 0.55rem; font-size: 0.72rem; border-radius: 999px; background: var(--bg-react); color: var(--text-muted); white-space: nowrap; }
     .m-view-pill.active-pill { background: #1a73e8; color: #fff; }
@@ -576,7 +586,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .mini-tag { font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; background: var(--bg-pill); color: var(--text-heading); }
     .mini-tag.host { background: #8ab4f8; color: #202124; font-weight: 700; }
     .mini-tag.screen { background: #1e8e3e; color: #fff; }
-    .participant-right { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; font-size: 0.88rem; }
+    .mini-tag.room-tag { background: #0e7490; color: #ecfeff; }
+    .participant-right { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; font-size: 0.88rem; flex-wrap: wrap; justify-content: flex-end; }
     .waiting-banner-box { background: var(--wait-box-bg); border: 1px solid #fbbc04; border-radius: 10px; padding: 0.65rem; font-size: 0.84rem; color: var(--wait-box-text); }
     .chat-tabs-bar { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
     .chat-tabs { display: flex; flex: 1; }
@@ -703,7 +714,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 42px; padding: 0 92px 0 10px; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: flex-start; gap: 0.4rem; }
       .meet-bar-right { position: fixed; top: 2px; right: 6px; z-index: 33; gap: 0.15rem; }
       .meet-right-btn { width: 38px; height: 38px; font-size: 1rem; }
-      .call-title-inline { max-width: 38vw; font-size: 0.86rem; }
+      .call-title-inline { max-width: 34vw; font-size: 0.86rem; }
       .primary-controls { flex: 1; justify-content: center; gap: 0.4rem; }
       .meet-btn { height: 40px; min-width: 40px; padding: 0 0.7rem; font-size: 0.82rem; }
       .meet-btn.icon-only { width: 40px; padding: 0; font-size: 1.02rem; }
@@ -1348,9 +1359,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
               <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
               <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
             </h1>
-            <span class="hero-badge hero-only">⚡ Up to 500 Participants • 1080p HD</span>
+            <span class="hero-badge hero-only">⚡ Up to 500 Participants • Multi-Room &amp; HD Voice</span>
             <h2 class="hero-headline hero-only">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
-            <p class="hero-desc hero-only">Host instant or scheduled meetings with AI virtual backgrounds (no green screen), real-time voice changer, collaborative whiteboard, and Discord-style chat.</p>
+            <p class="hero-desc hero-only">Host instant or scheduled meetings with multi-room breakout transfers in one link, anti-feedback HD voice, AI virtual backgrounds, collaborative whiteboard, and Discord-style chat.</p>
             <div class="hero-actions hero-only">
               <button type="button" id="hero-start-btn">🚀 Get Started</button>
               <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
@@ -1362,7 +1373,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
               <img id="hero-meeting-img" src="/hero-image" alt="Fire-Hub Video Conferencing Team" onerror="const sp=this.closest('.hero-split'); this.closest('.hero-visual')?.classList.add('hidden'); if(sp) sp.style.gridTemplateColumns='1fr';" />
               <div class="hero-visual-caption">
                 <span class="hero-live-pill">● Live 1080p HD</span>
-                <span>Screen Share &amp; AI FX</span>
+                <span>Multi-Room &amp; HD Audio</span>
               </div>
             </div>
           </div>
@@ -1416,6 +1427,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div class="cards">
         <div class="card">
           <h2>Start or Join a Meeting</h2>
+          <div><label for="instant-num-rooms">Rooms in This Meeting Link</label><select id="instant-num-rooms"><option value="1">1 Room (Main Room Only)</option><option value="2">2 Rooms (Main + Room 1)</option><option value="3">3 Rooms (Main + 2 Rooms)</option><option value="4">4 Rooms (Main + 3 Rooms)</option><option value="5">5 Rooms (Main + 4 Rooms)</option><option value="6">6 Rooms (Main + 5 Rooms)</option><option value="8">8 Rooms (Main + 7 Rooms)</option><option value="10">10 Rooms (Main + 9 Rooms)</option><option value="15">15 Rooms (Main + 14 Rooms)</option><option value="20">20 Rooms (Main + 19 Rooms)</option></select></div>
           <div><label for="instant-join-mode">Room Joining Permission</label><select id="instant-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
           <div><label for="instant-duration">Meeting Duration</label><select id="instant-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
           <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
@@ -1431,6 +1443,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <h2>Schedule a Meeting</h2>
           <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands (500 Users)" /></div>
           <div><label for="sched-time">Date & Time</label><input id="sched-time" type="datetime-local" /></div>
+          <div><label for="sched-num-rooms">Rooms in This Meeting Link</label><select id="sched-num-rooms"><option value="1">1 Room (Main Room Only)</option><option value="2">2 Rooms (Main + Room 1)</option><option value="3">3 Rooms (Main + 2 Rooms)</option><option value="4">4 Rooms (Main + 3 Rooms)</option><option value="5">5 Rooms (Main + 4 Rooms)</option><option value="6">6 Rooms (Main + 5 Rooms)</option><option value="8">8 Rooms (Main + 7 Rooms)</option><option value="10">10 Rooms (Main + 9 Rooms)</option><option value="15">15 Rooms (Main + 14 Rooms)</option><option value="20">20 Rooms (Main + 19 Rooms)</option></select></div>
           <div><label for="sched-duration">Meeting Duration</label><select id="sched-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
           <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
           <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
@@ -1461,13 +1474,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div class="section-hdr">
         <div class="section-kicker">About Fire-Hub</div>
         <h2>Modern Conferencing Without the Friction</h2>
-        <p>Fire-Hub runs directly in your browser with ultra-low latency LiveKit WebRTC media, smart adaptive quality, and rich host controls.</p>
+        <p>Fire-Hub runs directly in your browser with ultra-low latency LiveKit WebRTC media, multi-room breakout transfers, and anti-feedback HD voice.</p>
       </div>
       <div class="about-grid">
         <div class="card stat-card"><div class="stat-num">500</div><div class="meeting-title">Users Per Room</div><div class="meeting-sub">Selective HD &amp; audio prioritization keeps huge calls smooth.</div></div>
-        <div class="card stat-card"><div class="stat-num">1080p</div><div class="meeting-title">Screen Share + Audio</div><div class="meeting-sub">Pinch-to-zoom, fullscreen timer, and crisp tab/system audio.</div></div>
+        <div class="card stat-card"><div class="stat-num">20</div><div class="meeting-title">Rooms in One Link</div><div class="meeting-sub">Host chooses rooms and transfers members anytime instantly.</div></div>
+        <div class="card stat-card"><div class="stat-num">HD+</div><div class="meeting-title">Anti-Feedback Voice</div><div class="meeting-sub">Use mic + speaker together with crisp studio clarity &amp; zero squeal.</div></div>
         <div class="card stat-card"><div class="stat-num">AI FX</div><div class="meeting-title">Zero Green Screen</div><div class="meeting-sub">Built-in background blur, custom scenes, and live voice changer.</div></div>
-        <div class="card stat-card"><div class="stat-num">24/7</div><div class="meeting-title">Browser Ready</div><div class="meeting-sub">Desktop, iPhone &amp; Android support with Picture-in-Picture &amp; Wake Lock.</div></div>
       </div>
     </section>
 
@@ -1480,20 +1493,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div class="features-grid">
         <div class="card feature-card" data-fn="instant">
           <div class="feature-icon">⚡</div>
-          <h2>Instant Meetings</h2>
-          <div class="meeting-sub">Start a room in one click with optional waiting room, entry bell ringtones, and auto-recording.</div>
+          <h2>Instant Multi-Room Meetings</h2>
+          <div class="meeting-sub">Create 1 to 20 rooms inside a single link, transfer anyone anytime, and play custom entry bells.</div>
           <div class="feature-cta">Go to Instant Meeting →</div>
         </div>
         <div class="card feature-card" data-fn="schedule">
           <div class="feature-icon">📅</div>
           <h2>Schedule &amp; Invite</h2>
-          <div class="meeting-sub">Pick a date, duration limit, and copy a ready-to-send invitation message with your meeting link.</div>
+          <div class="meeting-sub">Pick a date, room count, duration limit, and copy a ready-to-send invitation message.</div>
           <div class="feature-cta">Go to Scheduler →</div>
         </div>
         <div class="card feature-card" data-fn="join">
           <div class="feature-icon">🔗</div>
           <h2>Join by Code or Link</h2>
-          <div class="meeting-sub">Enter any meeting code or paste a room link to join with Microphone or Speaker-Only mode.</div>
+          <div class="meeting-sub">Enter any meeting code or paste a room link to join with HD Anti-Feedback Mic or Speaker-Only mode.</div>
           <div class="feature-cta">Join a Room →</div>
         </div>
         <div class="card feature-card" data-fn="camfx">
@@ -1504,14 +1517,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
         <div class="card feature-card" data-fn="voicefx">
           <div class="feature-icon">🎙️</div>
-          <h2>Live Voice Changer</h2>
-          <div class="meeting-sub">Real-time pitch shifter and presets (Deep Bass, Robot, Radio, Cavern Echo) with headphone monitor.</div>
+          <h2>HD Voice &amp; Anti-Feedback</h2>
+          <div class="meeting-sub">Eliminates speaker-to-mic feedback loop with studio clarity EQ, noise gate, and live voice changer.</div>
           <div class="feature-cta">Use in Any Meeting →</div>
         </div>
         <div class="card feature-card" data-fn="whiteboard">
           <div class="feature-icon">🎨</div>
           <h2>Whiteboard &amp; Discord Chat</h2>
-          <div class="meeting-sub">Draw together on the collaborative whiteboard or switch to Discord-style channels &amp; DMs.</div>
+          <div class="meeting-sub">Draw together per room on the collaborative whiteboard or switch to Discord-style channels &amp; DMs.</div>
           <div class="feature-cta">Use in Any Meeting →</div>
         </div>
       </div>
@@ -1527,25 +1540,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <div class="card">
           <h2>Frequently Asked Questions</h2>
           <div class="faq-item">
-            <button type="button" class="faq-q"><span>🔊 How do I share screen audio?</span><span>▾</span></button>
-            <div class="faq-a hidden">When clicking Share Screen, select a <b>Browser Tab</b> (or entire screen on Windows) and check the <b>"Share tab audio"</b> / <b>"Share system audio"</b> box before clicking Share.</div>
+            <button type="button" class="faq-q"><span>🛡️ How does Anti-Feedback work with mic + speaker?</span><span>▾</span></button>
+            <div class="faq-a hidden">Fire-Hub combines hardware Acoustic Echo Cancellation (AEC), a 95 Hz subsonic cut, high-frequency feedback suppression, HD vocal clarity EQ, and smart speaker-bleed ducking so your voice stays crystal clear even when using speakers without headphones.</div>
           </div>
           <div class="faq-item">
-            <button type="button" class="faq-q"><span>🎭 Does virtual background need a green screen?</span><span>▾</span></button>
-            <div class="faq-a hidden">No! Fire-Hub uses AI selfie segmentation directly in your browser. Open <b>Cam FX</b> before joining or inside the call menu.</div>
+            <button type="button" class="faq-q"><span>🚪 How do multi-room transfers work in one link?</span><span>▾</span></button>
+            <div class="faq-a hidden">When creating a meeting, choose 2–20 rooms. Inside the call, open <b>Participants (👥)</b> or tap the room pill to jump between rooms or transfer any member to another room anytime!</div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-q"><span>🔊 How do I share screen audio?</span><span>▾</span></button>
+            <div class="faq-a hidden">When clicking Share Screen, select a <b>Browser Tab</b> (or entire screen on Windows) and check the <b>"Share tab audio"</b> / <b>"Share system audio"</b> box before clicking Share.</div>
           </div>
           <div class="faq-item">
             <button type="button" class="faq-q"><span>🎬 Where are host recordings saved?</span><span>▾</span></button>
             <div class="faq-a hidden">When the host stops recording, a seekable <code>.webm</code> file downloads automatically to your device and uploads to the server's <code>recordings/</code> folder.</div>
           </div>
-          <div class="faq-item">
-            <button type="button" class="faq-q"><span>🔐 Which login providers work instantly?</span><span>▾</span></button>
-            <div class="faq-a hidden">Google, GitHub, and Discord work for all users immediately. Facebook requires your account to be listed under App Roles while Unpublished.</div>
-          </div>
         </div>
         <div class="card">
           <h2>Contact Support</h2>
-          <div><label for="support-topic">Topic</label><select id="support-topic"><option value="Login / Account">Login / Account Issue</option><option value="Audio / Video">Audio, Camera or Screen Share</option><option value="Meeting Room">Waiting Room / Host Controls</option><option value="Feedback">Feature Request / Feedback</option></select></div>
+          <div><label for="support-topic">Topic</label><select id="support-topic"><option value="Login / Account">Login / Account Issue</option><option value="Audio / Video">Audio, Camera or Screen Share</option><option value="Meeting Room">Multi-Room / Host Controls</option><option value="Feedback">Feature Request / Feedback</option></select></div>
           <div><label for="support-msg">Describe your issue or feedback</label><textarea id="support-msg" rows="4" placeholder="Tell us what happened..."></textarea></div>
           <button type="button" id="support-send-btn">📨 Copy Support Report</button>
           <div id="support-feedback" class="auth-info hidden"></div>
@@ -1671,13 +1684,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
   <div id="voice-fx-modal" class="hidden">
     <div class="fx-box">
-      <div class="player-header"><strong>🎙️ Live Voice Changer</strong><button id="vfx-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button></div>
+      <div class="player-header"><strong>🎙️ HD Voice &amp; Anti-Feedback Studio</strong><button id="vfx-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button></div>
       <div style="display:flex;flex-direction:column;gap:0.45rem;">
         <div class="row" style="justify-content:space-between;">
-          <span id="vfx-status-pill" style="font-size:0.82rem;color:var(--text-muted);">Preset: Normal (Natural Voice)</span>
+          <span id="vfx-status-pill" style="font-size:0.82rem;color:var(--text-muted);">Preset: Normal (HD Clear Voice)</span>
           <span id="vfx-mic-state" style="font-size:0.78rem;color:var(--link-color);">Mic Off</span>
         </div>
         <div class="voice-meter-wrap"><div id="vfx-meter-fill" class="voice-meter-fill"></div></div>
+        <div class="row" style="justify-content:space-between;padding-top:0.25rem;gap:0.6rem;">
+          <label class="checkbox-row" title="Removes speaker-to-mic feedback loop &amp; squealing when using mic + speaker together"><input id="vfx-antifb-chk" type="checkbox" checked /> 🛡️ Anti-Feedback (Mic + Speaker)</label>
+          <label class="checkbox-row" title="Studio clarity EQ + noise gate + smooth vocal compressor"><input id="vfx-hdvoice-chk" type="checkbox" checked /> ✨ HD Clear Voice</label>
+        </div>
       </div>
       <div>
         <div class="fx-section-title">1. Voice Presets (Real-Time)</div>
@@ -1702,7 +1719,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <input id="vfx-pitch-slider" type="range" min="-12" max="12" step="0.5" value="0" style="width:100%;accent-color:#1a73e8;cursor:pointer;" />
       </div>
       <div class="row" style="justify-content: space-between; border-top: 1px solid var(--border); padding-top: 0.65rem;">
-        <label class="checkbox-row" title="Use headphones when testing to avoid echo"><input id="vfx-monitor-chk" type="checkbox" /> 🎧 Hear Myself (Use Headphones)</label>
+        <label class="checkbox-row" title="Use headphones when testing to avoid echo"><input id="vfx-monitor-chk" type="checkbox" /> 🎧 Hear Myself (Headphones Only)</label>
         <div class="row">
           <button id="vfx-enable-mic-btn" class="active hidden" type="button">🎤 Turn On Mic</button>
           <button id="vfx-reset-btn" class="secondary" type="button">↺ Reset</button>
@@ -1745,7 +1762,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     <div id="call-body">
       <div id="stage">
         <div id="view-swipe-toast" class="hidden"></div>
-        <div id="join-options-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="modal-avatar-preview" class="avatar-circle large">U</div><h2 id="join-modal-title">Choose Audio &amp; Camera</h2><p>Select how you want to join this meeting. You can switch anytime on screen.</p><div class="join-choice-grid"><button id="modal-mic-btn" class="active join-choice-btn">🎤 Join with Microphone</button><button id="modal-speaker-btn" class="join-choice-btn">🔊 Join with Only Computer Speaker</button></div><hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.2rem 0;" /><div class="row" style="justify-content: center; width: 100%;"><button id="modal-cam-btn" class="secondary" style="flex: 1;">📷 Enable Camera</button><button id="modal-fx-btn" class="secondary" type="button">🎭 BG &amp; Effects</button><button id="modal-vfx-btn" class="secondary" type="button">🎙️ Voice FX</button></div></div></div>
+        <div id="join-options-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="modal-avatar-preview" class="avatar-circle large">U</div><h2 id="join-modal-title">Choose Audio &amp; Camera</h2><p>Select how you want to join this meeting. HD Anti-Feedback is enabled so you can safely use mic + speaker.</p><div class="join-choice-grid"><button id="modal-mic-btn" class="active join-choice-btn">🎤 Join with HD Anti-Feedback Mic</button><button id="modal-speaker-btn" class="join-choice-btn">🔊 Join with Only Computer Speaker</button></div><hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.2rem 0;" /><div class="row" style="justify-content: center; width: 100%;"><button id="modal-cam-btn" class="secondary" style="flex: 1;">📷 Enable Camera</button><button id="modal-fx-btn" class="secondary" type="button">🎭 BG &amp; Effects</button><button id="modal-vfx-btn" class="secondary" type="button">🎙️ Voice FX</button></div></div></div>
         <div id="waiting-room-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="waiting-avatar-preview" class="avatar-circle large">U</div><div class="spinner"></div><h2>Waiting Room</h2><p id="waiting-room-status">Waiting for the meeting owner to let you in...</p><button id="cancel-waiting-btn" class="danger" style="width: 100%;">Leave Waiting Room</button></div></div>
         <div id="reaction-layer"></div>
         <div id="audio-container" style="position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
@@ -1784,7 +1801,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div id="reaction-bar"><button class="react-btn" data-emoji="💖">💖</button><button class="react-btn" data-emoji="👍">👍</button><button class="react-btn" data-emoji="🎉">🎉</button><button class="react-btn" data-emoji="👏">👏</button><button class="react-btn" data-emoji="😂">😂</button><button class="react-btn" data-emoji="😮">😮</button><button class="react-btn" data-emoji="🤔">🤔</button><button class="react-btn" data-emoji="😢">😢</button><button class="react-btn" data-emoji="👎">👎</button></div>
         </div>
       </div>
-      <aside id="participants-panel" class="side-panel hidden"><div class="panel-header"><span id="participants-panel-title">Participants (1)</span><button id="close-participants-btn" class="secondary" style="padding: 0.25rem 0.55rem;">✕</button></div><div style="padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border);"><input id="participant-search" type="text" placeholder="Search participants..." style="padding: 0.45rem 0.65rem;" /></div><div id="participants-list" class="panel-scroll"></div></aside>
+      <aside id="participants-panel" class="side-panel hidden">
+        <div class="panel-header"><span id="participants-panel-title">Participants (1)</span><button id="close-participants-btn" class="secondary" style="padding: 0.25rem 0.55rem;">✕</button></div>
+        <div style="padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border);"><input id="participant-search" type="text" placeholder="Search participants..." style="padding: 0.45rem 0.65rem;" /></div>
+        <div id="participants-list" class="panel-scroll"></div>
+      </aside>
       <aside id="chat-panel" class="side-panel hidden">
         <div id="discord-top-bar" class="discord-top-bar hidden">
           <div class="discord-top-left">
@@ -1837,6 +1858,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <span class="meet-sep hide-sm">|</span>
         <span id="call-title-text" class="call-title-inline">Meeting</span>
         <span id="host-badge" class="host-pill hidden">Host</span>
+        <button id="room-badge-pill" class="room-badge-pill hidden" type="button" title="Current Room — Click to switch or transfer rooms">🏠 Main</button>
         <span id="timer-pill" class="timer-pill hidden">⏱️ 00:00</span>
         <button id="extend-time-btn" class="secondary hidden" type="button" style="padding: 2px 7px; font-size: 0.72rem; border-radius: 999px;" title="Extend meeting by 15 minutes">+15m</button>
         <span id="joining-count-pill" class="joining-pill hidden">⏳ 0</span>
@@ -1846,11 +1868,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
       <div class="primary-controls">
         <div id="mic-menu-wrap" class="mic-menu-wrap">
-          <button id="mic-main-btn" class="meet-btn" type="button" title="Microphone / Speaker Only Options">🎤 <span class="hide-sm">Mic</span> ▾</button>
+          <button id="mic-main-btn" class="meet-btn" type="button" title="Microphone / Anti-Feedback / Speaker Only Options">🎤 <span class="hide-sm">Mic</span> ▾</button>
           <div id="mic-popover" class="mic-popover hidden">
             <button id="use-mic-btn" type="button">🎤 Use Microphone</button>
             <button id="use-speaker-btn" type="button">🔊 Speaker Only (Mic Off)</button>
-            <button id="popover-vfx-btn" type="button">🎙️ Voice Changer</button>
+            <button id="popover-antifb-btn" type="button">🛡️ Anti-Feedback: ON</button>
+            <button id="popover-vfx-btn" type="button">🎙️ HD Voice &amp; FX Studio</button>
           </div>
         </div>
         <button id="mute-speaker-btn" class="meet-btn icon-only" type="button" title="Mute or unmute incoming speaker audio">🔊</button>
@@ -1862,14 +1885,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
       <div class="meet-bar-right">
         <span id="participant-count" class="count-pill hide-sm" style="display:none;">👥 1 / 500</span>
-        <button id="toggle-participants-btn" class="meet-right-btn" type="button" title="Participants">👥<span id="participants-btn-count" class="count-sup">1</span><span id="joining-btn-badge" class="badge amber hidden" style="right:auto;left:0;">0</span></button>
+        <button id="toggle-participants-btn" class="meet-right-btn" type="button" title="Participants &amp; Rooms">👥<span id="participants-btn-count" class="count-sup">1</span><span id="joining-btn-badge" class="badge amber hidden" style="right:auto;left:0;">0</span></button>
         <button id="toggle-chat-btn" class="meet-right-btn" type="button" title="Chat">💬<span id="chat-total-badge" class="badge hidden">0</span></button>
         <button id="wb-toggle-btn" class="meet-right-btn hide-sm" type="button" title="Whiteboard">🎨</button>
       </div>
       <div class="secondary-controls">
         <button id="cc-btn" class="secondary" type="button">💬 CC: Off</button>
         <button id="cam-fx-btn" class="secondary" type="button" title="Change background (no green screen), styles &amp; camera effects">🎭 Cam FX</button>
-        <button id="voice-fx-btn" class="secondary" type="button" title="Live Voice Changer &amp; Pitch Effects">🎙️ Voice FX</button>
+        <button id="voice-fx-btn" class="secondary" type="button" title="HD Voice, Anti-Feedback &amp; Voice Changer">🎙️ Voice FX</button>
         <select id="view-mode-select" title="Switch Meeting View"><option value="grid">📐 Grid View</option><option value="speaker">🎤 Speaker View</option><option value="sidebar">◫ Sidebar View</option><option value="compact">🪪 Compact View</option></select>
         <select id="quality-mode-select" title="Video Quality &amp; Smoothness"><option value="auto">🎥 Auto HD (Smooth)</option><option value="hd">🌟 Full HD (1080p Real-Time)</option><option value="saver">📶 Data Saver (360p)</option></select>
         <select id="call-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select>
@@ -1882,6 +1905,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-join-policy-btn" class="secondary hidden"></button>
         <button id="host-policy-btn" class="secondary hidden"></button>
         <button id="host-chat-mode-btn" class="secondary hidden"></button>
+        <button id="host-rooms-switch-btn" class="secondary hidden" type="button"></button>
+        <button id="host-add-room-btn" class="secondary hidden" type="button">➕ Add Room</button>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
         <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
@@ -1893,7 +1918,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <script>
     const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
-    const MIC_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    const MIC_CONSTRAINTS = {
+      echoCancellation: { ideal: true },
+      noiseSuppression: { ideal: true },
+      autoGainControl: { ideal: true },
+      channelCount: 1,
+      sampleRate: { ideal: 48000 },
+      sampleSize: { ideal: 16 },
+      googEchoCancellation: true,
+      googDAEchoCancellation: true,
+      googAutoGainControl: true,
+      googNoiseSuppression: true,
+      googHighpassFilter: true,
+      googTypingNoiseDetection: true
+    };
     const CAM_PUBLISH_DEFAULTS = {
       videoCodec: "vp8",
       backupCodec: false,
@@ -1937,6 +1975,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const roomInput = document.getElementById("room-input");
     const joinBtn = document.getElementById("join-btn");
     const instantBtn = document.getElementById("instant-btn");
+    const instantNumRooms = document.getElementById("instant-num-rooms");
     const instantJoinMode = document.getElementById("instant-join-mode");
     const instantDuration = document.getElementById("instant-duration");
     const instantChatMode = document.getElementById("instant-chat-mode");
@@ -1952,6 +1991,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const directCopyBtn = document.getElementById("direct-copy-btn");
     const schedTitle = document.getElementById("sched-title");
     const schedTime = document.getElementById("sched-time");
+    const schedNumRooms = document.getElementById("sched-num-rooms");
     const schedDuration = document.getElementById("sched-duration");
     const schedJoinMode = document.getElementById("sched-join-mode");
     const schedChatMode = document.getElementById("sched-chat-mode");
@@ -2005,6 +2045,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const vfxStatusPill = document.getElementById("vfx-status-pill");
     const vfxMicState = document.getElementById("vfx-mic-state");
     const vfxMeterFill = document.getElementById("vfx-meter-fill");
+    const vfxAntiFbChk = document.getElementById("vfx-antifb-chk");
+    const vfxHdVoiceChk = document.getElementById("vfx-hdvoice-chk");
     const vfxPitchSlider = document.getElementById("vfx-pitch-slider");
     const vfxPitchLabel = document.getElementById("vfx-pitch-label");
     const vfxMonitorChk = document.getElementById("vfx-monitor-chk");
@@ -2014,6 +2056,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const pipVideo = document.getElementById("pip-video");
     const callTitleText = document.getElementById("call-title-text");
     const hostBadge = document.getElementById("host-badge");
+    const roomBadgePill = document.getElementById("room-badge-pill");
     const participantCountEl = document.getElementById("participant-count");
     const timerPill = document.getElementById("timer-pill");
     const extendTimeBtn = document.getElementById("extend-time-btn");
@@ -2028,6 +2071,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostJoinPolicyBtn = document.getElementById("host-join-policy-btn");
     const hostPolicyBtn = document.getElementById("host-policy-btn");
     const hostChatModeBtn = document.getElementById("host-chat-mode-btn");
+    const hostRoomsSwitchBtn = document.getElementById("host-rooms-switch-btn");
+    const hostAddRoomBtn = document.getElementById("host-add-room-btn");
     const hostBellBtn = document.getElementById("host-bell-btn");
     const bellRingtoneSelect = document.getElementById("bell-ringtone-select");
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
@@ -2044,6 +2089,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const micPopover = document.getElementById("mic-popover");
     const useMicBtn = document.getElementById("use-mic-btn");
     const useSpeakerBtn = document.getElementById("use-speaker-btn");
+    const popoverAntiFbBtn = document.getElementById("popover-antifb-btn");
     const popoverVfxBtn = document.getElementById("popover-vfx-btn");
     const muteSpeakerBtn = document.getElementById("mute-speaker-btn");
     const camBtn = document.getElementById("cam-btn");
@@ -2153,6 +2199,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let rejoinToken = "", uploadToken = "";
 
     let isMainHostServer = false, currentRoomId = null, currentMeetingTitle = "Meeting", maxUsersInRoom = 500;
+    let numRoomsInMeeting = 1, currentSubRoom = 0, roomsAllowSelfSwitch = false;
+    let allMeetingMembers = {}; // { [uid]: { id, name, avatar_v, sub_room } }
     let ws = null, wsPingTimer = null, wsReconnectTimer = null, isLeavingCall = false, lkRoom = null, activeScreenPublication = null;
     let peerNames = {}, peerAvatarVers = {}, waitingUsers = {}, pendingScreenRequests = {};
     let waitingCount = 0, currentHostId = null, tileOrder = ["local"], currentPage = 1, tileReactionTimers = {};
@@ -2191,12 +2239,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let selfieSeg = null, segReady = false, segBusy = false, segInitPromise = null, lastSegSentAt = 0, lastFxFrameAt = 0, customBgImg = null;
     const presetBgCache = {}, fxParticles = [];
 
+    let antiFeedbackEnabled = localStorage.getItem("vc_anti_feedback") !== "0";
+    let hdVoiceEnabled = localStorage.getItem("vc_hd_voice") !== "0";
     let voicePreset = localStorage.getItem("vc_voice_preset") || "none";
     let voicePitch = Number(localStorage.getItem("vc_voice_pitch") || 0) || 0;
     let voiceMonitorSelf = false;
     let rawMicStream = null, voiceFxCtx = null, voiceFxDest = null, voiceFxWorkletLoaded = false, voiceFxWorkletLoading = null;
     let voiceFxSource = null, voiceFxMonitorGain = null, voiceFxDryAnalyser = null, voiceFxMeterTimer = null;
-    let voiceFxActiveNodes = [], voiceFxPitchNode = null, voiceFxOscNode = null;
+    let voiceFxActiveNodes = [], voiceFxPitchNode = null, voiceFxGateNode = null, voiceFxOscNode = null;
+    let remoteMonitorCtx = null, remoteMonitorSources = new Map(), remoteAudioLevel = 0, remoteMonitorTimer = null;
 
     let wbOpen = false, wbLocked = false, wbTool = "pen", wbColor = "#111827", wbHistory = [];
     let wbIsDrawing = false, wbCurrentStroke = null, wbLastPoint = null, wbLastLiveSentAt = 0;
@@ -2255,6 +2306,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     nameInput.value = localStorage.getItem("vc_display_name") || "User-" + clientId.slice(0, 4);
     nameInput.addEventListener("input", () => { localStorage.setItem("vc_display_name", nameInput.value.trim()); renderAvatarPreviews(); });
     function getDisplayName() { return nameInput.value.trim() || "Guest"; }
+
+    function getSubRoomLabel(idx) {
+      const n = Number(idx || 0);
+      return n <= 0 ? "Main Room" : `Room ${n}`;
+    }
 
     function isSafeAvatarUrl(url) {
       if (typeof url !== "string" || !url) return false;
@@ -2463,7 +2519,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!("mediaSession" in navigator)) return;
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: currentMeetingTitle || "Video Meeting",
+          title: `${currentMeetingTitle || "Video Meeting"}${numRoomsInMeeting > 1 ? ` (${getSubRoomLabel(currentSubRoom)})` : ""}`,
           artist: `${Object.keys(peerNames).length + 1} participant(s) • ${micEnabled ? "Mic On" : "Speaker Only"}`,
           album: "LiveKit Conference"
         });
@@ -3218,6 +3274,28 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
     kickedModalOk.onclick = () => { kickedModal.classList.add("hidden"); };
     kickedModal.onclick = (e) => { if (e.target === kickedModal) kickedModalOk.click(); };
+
+    /* --- Multi-Room Switch & Transfer Actions --- */
+    function switchToSubRoom(subRoomIdx) {
+      const targetSub = Number(subRoomIdx || 0);
+      if (targetSub === currentSubRoom) return;
+      if (!isHost && !roomsAllowSelfSwitch) {
+        showNoticeBanner("🔒 Only the host can transfer participants between rooms.", "denied", 3200);
+        return;
+      }
+      sendSignal({ type: "switch_sub_room", sub_room: targetSub });
+    }
+    function hostTransferMember(targetId, subRoomIdx, memberName) {
+      if (!isHost || currentHostId !== clientId) return;
+      const targetSub = Number(subRoomIdx || 0);
+      sendSignal({ type: "host_transfer_member", target: targetId, sub_room: targetSub });
+      showNoticeBanner(`🔀 Moved ${memberName || "member"} to ${getSubRoomLabel(targetSub)}.`, "approved", 2600);
+    }
+    roomBadgePill.onclick = () => {
+      if (participantsPanel.classList.contains("hidden")) toggleParticipantsBtn.click();
+      else renderParticipantsList();
+    };
+
     function updateTileHostMuteButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       for (const tile of videoGrid.children) {
@@ -3229,10 +3307,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
     }
     function updateParticipantCounters() {
-      const inMeetingCount = Object.keys(peerNames).length + 1;
-      participantCountEl.textContent = `👥 ${inMeetingCount} / ${maxUsersInRoom}`;
-      participantsBtnCount.textContent = inMeetingCount;
-      participantsPanelTitle.textContent = `Participants (${inMeetingCount} / ${maxUsersInRoom})`;
+      const totalInLink = Math.max(1, Object.keys(allMeetingMembers).length || (Object.keys(peerNames).length + 1));
+      const inCurrentRoomCount = Object.keys(peerNames).length + 1;
+      participantCountEl.textContent = numRoomsInMeeting > 1
+        ? `👥 ${inCurrentRoomCount} here (${totalInLink} total)`
+        : `👥 ${inCurrentRoomCount} / ${maxUsersInRoom}`;
+      participantsBtnCount.textContent = numRoomsInMeeting > 1 ? totalInLink : inCurrentRoomCount;
+      participantsPanelTitle.textContent = numRoomsInMeeting > 1
+        ? `Rooms & People (${totalInLink} total)`
+        : `Participants (${inCurrentRoomCount} / ${maxUsersInRoom})`;
       const effectiveWaiting = (isHost ? Object.keys(waitingUsers).length : waitingCount) + (isHost ? Object.keys(pendingScreenRequests).length : 0);
       joiningCountPill.classList.toggle("hidden", effectiveWaiting === 0);
       joiningCountPill.textContent = `⏳ ${effectiveWaiting} pending`;
@@ -3249,7 +3332,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function scheduleParticipantsRender() {
       updateParticipantCounters();
       if (participantsPanel.classList.contains("hidden") || participantsRenderTimer) return;
-      const delay = Object.keys(peerNames).length > 80 ? 280 : 120;
+      const delay = Object.keys(allMeetingMembers).length > 80 ? 280 : 120;
       participantsRenderTimer = setTimeout(() => { participantsRenderTimer = null; renderParticipantsList(); }, delay);
     }
     function scheduleDmRefresh() {
@@ -3264,6 +3347,69 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const filter = participantSearch.value.trim().toLowerCase();
       participantsList.innerHTML = "";
       const frag = document.createDocumentFragment();
+      const strictHost = Boolean(isHost && currentHostId === clientId);
+
+      /* Breakout / Multi-Room Hub */
+      if (numRoomsInMeeting > 1 || strictHost) {
+        const roomCounts = {};
+        for (let r = 0; r < numRoomsInMeeting; r++) roomCounts[r] = 0;
+        const memberEntries = Object.values(allMeetingMembers);
+        if (memberEntries.length > 0) {
+          for (const m of memberEntries) {
+            const sr = Number(m.sub_room || 0);
+            roomCounts[sr] = (roomCounts[sr] || 0) + 1;
+          }
+        } else {
+          roomCounts[currentSubRoom] = Object.keys(peerNames).length + 1;
+        }
+
+        const hub = document.createElement("div"); hub.className = "rooms-hub-box";
+        const hubHdr = document.createElement("div"); hubHdr.className = "p-section-title"; hubHdr.style.marginTop = "0";
+        hubHdr.innerHTML = `<span>🚪 Rooms (${numRoomsInMeeting})</span>`;
+        if (strictHost) {
+          const actionsWrap = document.createElement("div"); actionsWrap.className = "row"; actionsWrap.style.gap = "4px";
+          if (numRoomsInMeeting < 20) {
+            const addBtn = document.createElement("button"); addBtn.className = "secondary"; addBtn.style.cssText = "padding:0.18rem 0.45rem;font-size:0.7rem;";
+            addBtn.textContent = "+ Room"; addBtn.title = "Add another breakout room";
+            addBtn.onclick = () => sendSignal({ type: "set_num_rooms", num_rooms: Math.min(20, numRoomsInMeeting + 1) });
+            actionsWrap.appendChild(addBtn);
+          }
+          if (numRoomsInMeeting > 1) {
+            const allMainBtn = document.createElement("button"); allMainBtn.className = "active"; allMainBtn.style.cssText = "padding:0.18rem 0.45rem;font-size:0.7rem;";
+            allMainBtn.textContent = "All → Main"; allMainBtn.title = "Transfer everyone back to Main Room";
+            allMainBtn.onclick = () => sendSignal({ type: "host_transfer_all_main" });
+            actionsWrap.appendChild(allMainBtn);
+          }
+          hubHdr.appendChild(actionsWrap);
+        }
+        hub.appendChild(hubHdr);
+
+        if (numRoomsInMeeting > 1) {
+          const grid = document.createElement("div"); grid.className = "rooms-hub-grid";
+          for (let r = 0; r < numRoomsInMeeting; r++) {
+            const rBtn = document.createElement("button");
+            rBtn.type = "button";
+            rBtn.className = `room-chip-btn${r === currentSubRoom ? " current-room" : ""}`;
+            rBtn.textContent = `${r === 0 ? "🏠 Main" : `🚪 R${r}`} (${roomCounts[r] || 0})`;
+            rBtn.disabled = (r === currentSubRoom) || (!strictHost && !roomsAllowSelfSwitch);
+            rBtn.title = r === currentSubRoom ? "You are here" : (strictHost || roomsAllowSelfSwitch ? `Switch to ${getSubRoomLabel(r)}` : "Host controls room transfers");
+            rBtn.onclick = () => switchToSubRoom(r);
+            grid.appendChild(rBtn);
+          }
+          hub.appendChild(grid);
+          if (strictHost) {
+            const permRow = document.createElement("div"); permRow.className = "row"; permRow.style.justifyContent = "space-between";
+            const permNote = document.createElement("span"); permNote.style.cssText = "font-size:0.72rem;color:var(--text-muted);";
+            permNote.textContent = roomsAllowSelfSwitch ? "Members can switch freely" : "Only host transfers members";
+            const permBtn = document.createElement("button"); permBtn.className = "secondary"; permBtn.style.cssText = "padding:0.18rem 0.48rem;font-size:0.7rem;";
+            permBtn.textContent = roomsAllowSelfSwitch ? "🔓 Free Switch" : "🔒 Host Only";
+            permBtn.onclick = () => sendSignal({ type: "set_rooms_allow_switch", allow: !roomsAllowSelfSwitch });
+            permRow.appendChild(permNote); permRow.appendChild(permBtn);
+            hub.appendChild(permRow);
+          }
+        }
+        frag.appendChild(hub);
+      }
 
       const shareReqEntries = Object.values(pendingScreenRequests);
       if (isHost && shareReqEntries.length > 0) {
@@ -3318,31 +3464,49 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       }
 
-      const strictHost = Boolean(isHost && currentHostId === clientId);
       const speakingSet = new Set(lkSpeakingIds); if (localMicSpeaking && micEnabled) speakingSet.add("local");
-      const allParticipants = [{ id: clientId, name: getDisplayName(), isSelf: true, isHost: strictHost, isPresenting: isSharingScreen, mic: micEnabled, cam: camEnabled, speaking: speakingSet.has("local") }];
-      for (const [id, name] of Object.entries(peerNames)) {
-        if (filter && !name.toLowerCase().includes(filter)) continue;
-        const s = getRemoteMediaStatus(id);
-        allParticipants.push({ id, name, isSelf: false, isHost: id === currentHostId, isPresenting: id === activeSharer, mic: s.mic, cam: s.cam, speaking: speakingSet.has(id) });
+      const allParticipants = [];
+      const seenPids = new Set();
+      const pushMember = (id, name, subRoomVal) => {
+        if (!id || seenPids.has(id)) return;
+        seenPids.add(id);
+        const isSelf = id === clientId;
+        const inSameRoom = Number(subRoomVal) === currentSubRoom;
+        const s = isSelf ? { mic: micEnabled, cam: camEnabled } : (inSameRoom ? getRemoteMediaStatus(id) : { mic: false, cam: false });
+        allParticipants.push({
+          id, name, isSelf, subRoom: Number(subRoomVal || 0), inSameRoom,
+          isHost: id === currentHostId,
+          isPresenting: isSelf ? isSharingScreen : (inSameRoom && id === activeSharer),
+          mic: s.mic, cam: s.cam,
+          speaking: inSameRoom && speakingSet.has(isSelf ? "local" : id)
+        });
+      };
+
+      pushMember(clientId, getDisplayName(), currentSubRoom);
+      for (const m of Object.values(allMeetingMembers)) {
+        if (m.id !== clientId) pushMember(m.id, m.name || `User ${m.id}`, m.sub_room ?? 0);
       }
-      allParticipants.sort((a, b) => {
-        const score = (x) => (x.isSelf ? 100 : 0) + (x.isHost ? 50 : 0) + (x.isPresenting ? 30 : 0) + (x.speaking ? 20 : 0) + (x.mic ? 10 : 0) + (x.cam ? 5 : 0);
+      for (const [id, name] of Object.entries(peerNames)) {
+        pushMember(id, name, currentSubRoom);
+      }
+
+      const filteredParticipants = allParticipants.filter(p => !filter || p.name.toLowerCase().includes(filter) || getSubRoomLabel(p.subRoom).toLowerCase().includes(filter));
+      filteredParticipants.sort((a, b) => {
+        const score = (x) => (x.inSameRoom ? 500 : 0) + (x.isSelf ? 100 : 0) + (x.isHost ? 50 : 0) + (x.isPresenting ? 30 : 0) + (x.speaking ? 20 : 0) + (x.mic ? 10 : 0) + (x.cam ? 5 : 0);
         return score(b) - score(a);
       });
 
-      const totalMatching = (filter && !getDisplayName().toLowerCase().includes(filter)) ? allParticipants.length - 1 : allParticipants.length;
-      const inHeader = document.createElement("div"); inHeader.className = "p-section-title"; inHeader.innerHTML = `<span>In Meeting (${Object.keys(peerNames).length + 1})</span>`;
+      const inHeader = document.createElement("div"); inHeader.className = "p-section-title";
+      inHeader.innerHTML = `<span>${numRoomsInMeeting > 1 ? `All Members (${allParticipants.length})` : `In Meeting (${allParticipants.length})`}</span>`;
       if (strictHost) {
         const muteAllBtn = document.createElement("button"); muteAllBtn.className = "danger"; muteAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; muteAllBtn.textContent = "🔇 Mute All";
-        muteAllBtn.onclick = () => { sendSignal({ type: "host_mute_all" }); showNoticeBanner("🔇 Muted all members.", "", 2500); };
+        muteAllBtn.onclick = () => { sendSignal({ type: "host_mute_all" }); showNoticeBanner("🔇 Muted all members in this room.", "", 2500); };
         inHeader.appendChild(muteAllBtn);
       }
       frag.appendChild(inHeader);
 
       let renderedCount = 0;
-      for (const p of allParticipants) {
-        if (p.isSelf && filter && !p.name.toLowerCase().includes(filter)) continue;
+      for (const p of filteredParticipants) {
         if (renderedCount >= MAX_PARTICIPANT_ROWS) break;
         renderedCount++;
         const row = document.createElement("div"); row.className = `participant-row${p.speaking ? " speaking" : ""}`; row.dataset.pid = p.id;
@@ -3351,36 +3515,60 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const tags = [];
         if (p.isSelf) tags.push(`<span class="mini-tag">You</span>`);
         if (p.isHost) tags.push(`<span class="mini-tag host">Host</span>`);
+        if (numRoomsInMeeting > 1) tags.push(`<span class="mini-tag room-tag">${escapeHtml(getSubRoomLabel(p.subRoom))}</span>`);
         if (p.isPresenting) tags.push(`<span class="mini-tag screen">Presenting</span>`);
         const nw = document.createElement("div"); nw.className = "participant-name-wrap";
         nw.innerHTML = `<span class="participant-name">${escapeHtml(p.name)}</span>${tags.length ? `<div class="participant-tags">${tags.join("")}</div>` : ""}`;
         left.appendChild(av); left.appendChild(nw);
         const right = document.createElement("div"); right.className = "participant-right";
-        right.innerHTML = `<span>${p.mic ? "🎤" : "🔇"}</span><span>${p.cam ? "📷" : "🚫"}</span>`;
+        if (p.inSameRoom) right.innerHTML = `<span>${p.mic ? "🎤" : "🔇"}</span><span>${p.cam ? "📷" : "🚫"}</span>`;
+
+        if (strictHost && numRoomsInMeeting > 1) {
+          const sel = document.createElement("select");
+          sel.className = "transfer-select";
+          sel.title = `Transfer ${p.name} to another room`;
+          for (let r = 0; r < numRoomsInMeeting; r++) {
+            const opt = document.createElement("option");
+            opt.value = String(r);
+            opt.textContent = r === 0 ? "🏠 Main" : `🚪 Room ${r}`;
+            if (r === p.subRoom) opt.selected = true;
+            sel.appendChild(opt);
+          }
+          sel.onchange = () => {
+            const dest = Number(sel.value);
+            if (p.isSelf) switchToSubRoom(dest);
+            else hostTransferMember(p.id, dest, p.name);
+          };
+          right.appendChild(sel);
+        }
+
         if (!p.isSelf) {
-          if (strictHost) {
+          if (strictHost && p.inSameRoom) {
             const muteBtn = document.createElement("button");
             muteBtn.className = p.mic ? "danger" : "secondary"; muteBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
-            muteBtn.textContent = p.mic ? "🔇 Mute" : "Muted"; muteBtn.disabled = !p.mic;
+            muteBtn.textContent = p.mic ? "🔇" : "Muted"; muteBtn.disabled = !p.mic;
             muteBtn.title = p.mic ? `Mute ${p.name}'s microphone` : `${p.name} is already muted`;
             muteBtn.onclick = () => hostMuteMember(p.id, p.name);
             right.appendChild(muteBtn);
-
+          }
+          if (strictHost) {
             const kickBtn = document.createElement("button");
             kickBtn.className = "danger"; kickBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
-            kickBtn.textContent = "🚫 Kick"; kickBtn.title = `Kick ${p.name} out of this meeting`;
+            kickBtn.textContent = "🚫"; kickBtn.title = `Kick ${p.name} out of this meeting`;
             kickBtn.onclick = () => requestKickMember(p.id, p.name);
             right.appendChild(kickBtn);
           }
-          const dmBtn = document.createElement("button"); dmBtn.className = "secondary"; dmBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;"; dmBtn.textContent = "DM";
-          dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); dmSearch.value = p.name; refreshDmDropdown(); dmTarget.value = p.id; switchChatTab("private"); chatInput.focus(); };
-          right.appendChild(dmBtn);
+          if (p.inSameRoom) {
+            const dmBtn = document.createElement("button"); dmBtn.className = "secondary"; dmBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;"; dmBtn.textContent = "DM";
+            dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); dmSearch.value = p.name; refreshDmDropdown(); dmTarget.value = p.id; switchChatTab("private"); chatInput.focus(); };
+            right.appendChild(dmBtn);
+          }
         }
         row.appendChild(left); row.appendChild(right); frag.appendChild(row);
       }
-      if (totalMatching > MAX_PARTICIPANT_ROWS) {
+      if (filteredParticipants.length > MAX_PARTICIPANT_ROWS) {
         const moreNote = document.createElement("div"); moreNote.className = "meeting-sub"; moreNote.style.cssText = "text-align:center;padding:0.5rem;";
-        moreNote.textContent = `Showing top ${MAX_PARTICIPANT_ROWS} of ${totalMatching} matching participants — use Search above to find anyone.`;
+        moreNote.textContent = `Showing top ${MAX_PARTICIPANT_ROWS} of ${filteredParticipants.length} matching participants — use Search above to find anyone.`;
         frag.appendChild(moreNote);
       }
       participantsList.appendChild(frag);
@@ -3464,7 +3652,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           return;
         } catch {}
       }
-      /* iPhone / iOS Safari fallback: CSS fullscreen preserves pinch-to-zoom, buttons, and timer */
       screenStage.classList.toggle("ios-fullscreen");
       onFullscreenChange();
     }
@@ -3905,7 +4092,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         for (const m of meetings) {
           const item = document.createElement("div"); item.className = "meeting-item";
           const link = getMeetingUrl(m.id);
-          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
+          const rCount = Number(m.num_rooms || 1);
+          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • 🚪 ${rCount} Room${rCount > 1 ? "s" : ""} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
           item.querySelector(".copy-m-btn").onclick = (e) => copyText(link, e.target);
           item.querySelector(".join-m-btn").onclick = () => enterMeetingScreen(m.id, m.title);
           item.querySelector(".del-m-btn").onclick = async () => { await fetch(`/api/meetings/${encodeURIComponent(m.id)}`, { method: "DELETE" }); loadMeetings(); };
@@ -4021,7 +4209,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     instantBtn.onclick = async () => {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before creating a meeting."); return; }
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${getDisplayName()}'s Meeting`, host_name: getDisplayName(), scheduled_at: null, duration_minutes: Number(instantDuration.value || 0), require_join_approval: instantJoinMode.value === "approval", require_screen_approval: instantApprovalChk.checked, record_meeting: instantRecordChk.checked, chat_view_mode: instantChatMode.value, entry_bell_enabled: instantBellChk.checked, entry_bell_ringtone: instantBellRingtone.value }) });
+      const res = await fetch("/api/meetings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: `${getDisplayName()}'s Meeting`,
+          host_name: getDisplayName(),
+          scheduled_at: null,
+          num_rooms: Number(instantNumRooms.value || 1),
+          duration_minutes: Number(instantDuration.value || 0),
+          require_join_approval: instantJoinMode.value === "approval",
+          require_screen_approval: instantApprovalChk.checked,
+          record_meeting: instantRecordChk.checked,
+          chat_view_mode: instantChatMode.value,
+          entry_bell_enabled: instantBellChk.checked,
+          entry_bell_ringtone: instantBellRingtone.value
+        })
+      });
       if (res.status === 401) { currentUser = null; updateLobbyForAuth("Session expired. Please sign in with your email."); return; }
       if (!res.ok) { alert("Could not create meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
@@ -4033,21 +4237,38 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!iso) return "now"; const d = new Date(iso); if (isNaN(d)) return iso;
       return `${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })}`;
     }
-    function buildMeetingInviteText(title, scheduledAt, durationMinutes, url) {
-      return `Hello! I invite you to join my meeting online, this ${formatInviteDateTime(scheduledAt)}.\nMeeting: ${title || "Meeting"}\nDuration: ${formatDurationLabel(durationMinutes)}\nLink: ${url}`;
+    function buildMeetingInviteText(title, scheduledAt, durationMinutes, url, numRooms = 1) {
+      const rTxt = numRooms > 1 ? `\nRooms in link: ${numRooms} Rooms` : "";
+      return `Hello! I invite you to join my meeting online, this ${formatInviteDateTime(scheduledAt)}.\nMeeting: ${title || "Meeting"}\nDuration: ${formatDurationLabel(durationMinutes)}${rTxt}\nLink: ${url}`;
     }
     schedBtn.onclick = async () => {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before scheduling a meeting."); return; }
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, host_name: getDisplayName(), scheduled_at: new Date(dtVal).toISOString(), duration_minutes: Number(schedDuration.value || 0), require_join_approval: schedJoinMode.value === "approval", require_screen_approval: schedApprovalChk.checked, record_meeting: schedRecordChk.checked, chat_view_mode: schedChatMode.value, entry_bell_enabled: schedBellChk.checked, entry_bell_ringtone: schedBellRingtone.value }) });
+      const res = await fetch("/api/meetings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          host_name: getDisplayName(),
+          scheduled_at: new Date(dtVal).toISOString(),
+          num_rooms: Number(schedNumRooms.value || 1),
+          duration_minutes: Number(schedDuration.value || 0),
+          require_join_approval: schedJoinMode.value === "approval",
+          require_screen_approval: schedApprovalChk.checked,
+          record_meeting: schedRecordChk.checked,
+          chat_view_mode: schedChatMode.value,
+          entry_bell_enabled: schedBellChk.checked,
+          entry_bell_ringtone: schedBellRingtone.value
+        })
+      });
       if (res.status === 401) { currentUser = null; updateLobbyForAuth("Session expired. Please sign in with your email."); return; }
       if (!res.ok) { alert("Could not schedule meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
       const meetingUrl = getMeetingUrl(meeting.id);
-      schedLinkBox.textContent = `Scheduled (${formatDurationLabel(meeting.duration_minutes)})! Link: ${meetingUrl}`;
-      schedInviteMsg.value = buildMeetingInviteText(meeting.title, meeting.scheduled_at, meeting.duration_minutes, meetingUrl);
+      schedLinkBox.textContent = `Scheduled (${Number(meeting.num_rooms || 1)} Room${Number(meeting.num_rooms || 1) > 1 ? "s" : ""}, ${formatDurationLabel(meeting.duration_minutes)})! Link: ${meetingUrl}`;
+      schedInviteMsg.value = buildMeetingInviteText(meeting.title, meeting.scheduled_at, meeting.duration_minutes, meetingUrl, Number(meeting.num_rooms || 1));
       schedStartBtn.onclick = () => { history.pushState({}, "", `/room/${encodeURIComponent(meeting.id)}`); enterMeetingScreen(meeting.id, meeting.title); };
       schedCopyInviteBtn.onclick = (e) => copyText(schedInviteMsg.value, e.currentTarget);
       schedCopyBtn.onclick = (e) => copyText(meetingUrl, e.currentTarget);
@@ -4069,8 +4290,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
       const meeting = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json();
       directRoomCard.classList.remove("hidden"); directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
+      const rCount = Number(meeting.num_rooms || 1);
       const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes), ct = meeting.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : "";
-      directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt} • ${jt}${ct}` : `Meeting Code: ${roomId} • Duration: ${dt} • ${jt}${ct}`;
+      const rt = rCount > 1 ? ` • 🚪 ${rCount} Rooms` : "";
+      directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt}${rt} • ${jt}${ct}` : `Meeting Code: ${roomId} • Duration: ${dt}${rt} • ${jt}${ct}`;
       directRoomLink.textContent = getMeetingUrl(roomId);
       directJoinBtn.onclick = () => enterMeetingScreen(roomId, meeting.title);
       directCopyBtn.onclick = (e) => copyText(getMeetingUrl(roomId), e.target);
@@ -4087,20 +4310,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function refreshDmDropdown() {
       const prevSelected = dmTarget.value, query = (dmSearch?.value || "").trim().toLowerCase();
       dmTarget.innerHTML = "";
-      const entries = Object.entries(peerNames);
+      const dmSourceMap = {};
+      for (const [id, name] of Object.entries(peerNames)) dmSourceMap[id] = name;
+      for (const m of Object.values(allMeetingMembers)) {
+        if (m.id && m.id !== clientId && !dmSourceMap[m.id]) dmSourceMap[m.id] = m.name || `User ${m.id}`;
+      }
+      const entries = Object.entries(dmSourceMap);
       if (entries.length === 0) {
-        const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No other participants in room"; dmTarget.appendChild(opt);
+        const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No other participants in meeting"; dmTarget.appendChild(opt);
       } else {
         const frag = document.createDocumentFragment(); let count = 0;
         for (const [id, name] of entries) {
           if (query && !name.toLowerCase().includes(query) && !id.toLowerCase().includes(query)) continue;
           if (count >= MAX_DM_OPTIONS) break;
-          const opt = document.createElement("option"); opt.value = id; opt.textContent = `${name} (${id.slice(0, 4)})`; frag.appendChild(opt); count++;
+          const mem = allMeetingMembers[id];
+          const rTag = (numRoomsInMeeting > 1 && mem) ? ` • ${getSubRoomLabel(mem.sub_room)}` : "";
+          const opt = document.createElement("option"); opt.value = id; opt.textContent = `${name} (${id.slice(0, 4)}${rTag})`; frag.appendChild(opt); count++;
         }
         if (count === 0) { const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No matching participant"; frag.appendChild(opt); }
         else if (entries.length > MAX_DM_OPTIONS && !query) { const hint = document.createElement("option"); hint.disabled = true; hint.textContent = `— Type in filter above (${entries.length} total) —`; frag.appendChild(hint); }
         dmTarget.appendChild(frag);
-        if (prevSelected && peerNames[prevSelected] && Array.from(dmTarget.options).some(o => o.value === prevSelected)) dmTarget.value = prevSelected;
+        if (prevSelected && dmSourceMap[prevSelected] && Array.from(dmTarget.options).some(o => o.value === prevSelected)) dmTarget.value = prevSelected;
       }
       renderDiscordDmSidebar();
       scheduleParticipantsRender();
@@ -4112,7 +4342,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (chatViewMode !== "discord") return;
       const query = (discordDmSearch?.value || "").trim().toLowerCase();
       discordDmList.innerHTML = "";
-      const entries = Object.entries(peerNames);
+      const dmSourceMap = {};
+      for (const [id, name] of Object.entries(peerNames)) dmSourceMap[id] = name;
+      for (const m of Object.values(allMeetingMembers)) {
+        if (m.id && m.id !== clientId && !dmSourceMap[m.id]) dmSourceMap[m.id] = m.name || `User ${m.id}`;
+      }
+      const entries = Object.entries(dmSourceMap);
       if (entries.length === 0) {
         discordDmList.innerHTML = `<div style="font-size:0.74rem;color:#949ba4;padding:0.35rem 0.45rem;">No other users yet</div>`;
         return;
@@ -4150,9 +4385,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (chatViewMode !== "discord") { container.querySelector(".discord-welcome")?.remove(); return; }
       let box = container.querySelector(".discord-welcome");
       const isPub = container === publicMessages;
-      const targetName = (!isPub && dmTarget.value && peerNames[dmTarget.value]) ? peerNames[dmTarget.value] : "Direct Messages";
+      const targetName = (!isPub && dmTarget.value && (peerNames[dmTarget.value] || allMeetingMembers[dmTarget.value]?.name)) ? (peerNames[dmTarget.value] || allMeetingMembers[dmTarget.value].name) : "Direct Messages";
+      const chSlug = numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom).toLowerCase().replace(/\s+/g, "-") : "general";
       const html = isPub
-        ? `<div class="discord-welcome-ico">#</div><h3>Welcome to #general!</h3><p>This is the start of the #general channel for ${escapeHtml(currentMeetingTitle || "this meeting")}.</p>`
+        ? `<div class="discord-welcome-ico">#</div><h3>Welcome to #${escapeHtml(chSlug)}!</h3><p>This is the start of the #${escapeHtml(chSlug)} channel for ${escapeHtml(currentMeetingTitle || "this meeting")}.</p>`
         : `<div class="discord-welcome-ico">@</div><h3>${escapeHtml(targetName)}</h3><p>This is the beginning of your private direct message history with ${escapeHtml(targetName)}.</p>`;
       if (!box) {
         box = document.createElement("div"); box.className = "discord-welcome";
@@ -4164,8 +4400,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function updateDiscordHeaderAndInput() {
       const isDiscord = chatViewMode === "discord";
       const isPub = activeChatTab === "public";
+      const chSlug = numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom).toLowerCase().replace(/\s+/g, "-") : "general";
       if (!isDiscord) {
-        chatInput.placeholder = isPub ? "Message everyone (or Ctrl+V image)..." : "Private message (or Ctrl+V image)...";
+        chatInput.placeholder = isPub ? `Message ${numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom) : "everyone"} (or Ctrl+V image)...` : "Private message (or Ctrl+V image)...";
         return;
       }
       discordServerName.textContent = currentMeetingTitle || "Meeting";
@@ -4175,11 +4412,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       discordChGeneral.classList.toggle("active-ch", isPub);
       if (isPub) {
         discordChannelHash.textContent = "#";
-        discordChannelTitle.textContent = "general";
-        discordChannelTopic.textContent = "Public meeting channel";
-        chatInput.placeholder = "Message #general (or Ctrl+V image)...";
+        discordChannelTitle.textContent = chSlug;
+        discordChannelTopic.textContent = `${getSubRoomLabel(currentSubRoom)} channel`;
+        chatInput.placeholder = `Message #${chSlug} (or Ctrl+V image)...`;
       } else {
-        const targetName = (dmTarget.value && peerNames[dmTarget.value]) ? peerNames[dmTarget.value] : "Select a user";
+        const targetName = (dmTarget.value && (peerNames[dmTarget.value] || allMeetingMembers[dmTarget.value]?.name)) ? (peerNames[dmTarget.value] || allMeetingMembers[dmTarget.value].name) : "Select a user";
         discordChannelHash.textContent = "@";
         discordChannelTitle.textContent = targetName;
         discordChannelTopic.textContent = "Private direct message";
@@ -4353,7 +4590,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const authorIsHost = isSelf ? Boolean(isHost && currentHostId === clientId) : Boolean(senderId && senderId === currentHostId);
         const jumpToDm = () => {
           const targetPeer = senderId || replyToId;
-          if (!isSelf && targetPeer && peerNames[targetPeer]) {
+          if (!isSelf && targetPeer && (peerNames[targetPeer] || allMeetingMembers[targetPeer])) {
             dmTarget.value = targetPeer; switchChatTab("private"); chatInput.focus();
           }
         };
@@ -4401,7 +4638,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const bubble = document.createElement("div"); bubble.className = "msg-bubble";
       if (text) { const textEl = document.createElement("div"); textEl.textContent = text; bubble.appendChild(textEl); }
       if (attWrap) bubble.appendChild(attWrap);
-      if (isDm && !isSelf && replyToId && peerNames[replyToId]) { item.title = "Click to reply privately"; item.onclick = () => { dmSearch.value = peerNames[replyToId]; refreshDmDropdown(); dmTarget.value = replyToId; chatInput.focus(); }; }
+      if (isDm && !isSelf && replyToId && (peerNames[replyToId] || allMeetingMembers[replyToId])) {
+        const rName = peerNames[replyToId] || allMeetingMembers[replyToId]?.name || "User";
+        item.title = "Click to reply privately";
+        item.onclick = () => { dmSearch.value = rName; refreshDmDropdown(); dmTarget.value = replyToId; chatInput.focus(); };
+      }
       item.appendChild(metaEl); item.appendChild(bubble);
       container.appendChild(item); container.scrollTop = container.scrollHeight;
     }
@@ -4409,7 +4650,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function handleIncomingRoomEvent(msg, fromDataChannel = false) {
       if (!msg || !msg.type || (msg.msgId && rememberMsgId(msg.msgId))) return;
       const senderId = msg.sender; if (senderId === clientId) return;
-      const senderName = msg.sender_name || peerNames[senderId] || "Participant";
+      const senderName = msg.sender_name || peerNames[senderId] || allMeetingMembers[senderId]?.name || "Participant";
       if (!fromDataChannel && msg.type === "screen_share_request") {
         if (isHost && currentHostId === clientId && senderId) { pendingScreenRequests[senderId] = { id: senderId, name: senderName }; playWaitingKnockSound(); showHostRequestBanner(senderId, senderName); scheduleParticipantsRender(); }
       } else if (!fromDataChannel && msg.type === "screen_share_approved") {
@@ -4441,7 +4682,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (isSendingChat) return;
       const text = chatInput.value.trim(), filesToSend = [...pendingChatFiles];
       if (!text && filesToSend.length === 0) return;
-      if (activeChatTab === "private" && (!dmTarget.value || !peerNames[dmTarget.value])) return alert("Select a participant to send a personal message.");
+      if (activeChatTab === "private" && (!dmTarget.value || (!peerNames[dmTarget.value] && !allMeetingMembers[dmTarget.value]))) return alert("Select a participant to send a personal message.");
       isSendingChat = true; sendChatBtn.disabled = true;
       let uploadedAttachments = [];
       try {
@@ -4451,8 +4692,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           appendChatMessage({ container: publicMessages, senderId: clientId, senderName: `${getDisplayName()} (You)`, text, attachments: uploadedAttachments, isSelf: true });
         } else {
           const targetId = dmTarget.value;
+          const targetLabelName = peerNames[targetId] || allMeetingMembers[targetId]?.name || "User";
           sendRoomData({ type: "chat_private", text, attachments: uploadedAttachments }, targetId);
-          appendChatMessage({ container: privateMessages, senderId: clientId, senderName: "You", text, attachments: uploadedAttachments, isSelf: true, isDm: true, dmLabel: `To ${peerNames[targetId]}` });
+          appendChatMessage({ container: privateMessages, senderId: clientId, senderName: "You", text, attachments: uploadedAttachments, isSelf: true, isDm: true, dmLabel: `To ${targetLabelName}` });
         }
         chatInput.value = ""; clearPendingAttachments(); emojiPicker.classList.add("hidden");
       } catch (err) {
@@ -4477,14 +4719,78 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (err.name === "NotReadableError" || err.name === "TrackStartError") showNoticeBanner(`⚠️ ${typeLabel} is already in use by another app.`, "denied", 5000);
       else showNoticeBanner(`❌ Could not enable ${typeLabel}: ${err.message}`, "denied", 5000);
     }
+
+    /* --- HD Clear Voice, Anti-Feedback Engine & Live Voice FX --- */
     const VOICE_PRESET_INFO = {
-      none: { label: "Normal (Natural Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass (HD)", defaultPitch: -4.0 },
+      none: { label: "Normal (HD Clear Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass (HD)", defaultPitch: -4.0 },
       anime: { label: "Cute / High (HD)", defaultPitch: 3.5 }, helium: { label: "Chipmunk (HD)", defaultPitch: 6.5 },
       robot: { label: "Robot (Clear)", defaultPitch: -1.0 }, monster: { label: "Monster (Clear)", defaultPitch: -6.0 },
       alien: { label: "Alien (Clear)", defaultPitch: 2.5 }, radio: { label: "Radio / Walkie-Talkie", defaultPitch: 0 },
       echo: { label: "Cavern Echo", defaultPitch: -0.5 }, phone: { label: "Old Phone", defaultPitch: 0 }
     };
     const VOICE_PITCH_WORKLET_CODE = `
+      class AntiFeedbackGateProcessor extends AudioWorkletProcessor {
+        static get parameterDescriptors() {
+          return [
+            { name: "antiFeedback", defaultValue: 1, minValue: 0, maxValue: 1, automationRate: "k-rate" },
+            { name: "remoteLevel", defaultValue: 0, minValue: 0, maxValue: 1, automationRate: "k-rate" },
+            { name: "noiseFloor", defaultValue: 0.0055, minValue: 0.0, maxValue: 0.1, automationRate: "k-rate" }
+          ];
+        }
+        constructor() {
+          super();
+          this.env = 0.0;
+          this.gain = 1.0;
+          this.holdSamples = 0;
+          this.spikeGain = 1.0;
+        }
+        process(inputs, outputs, parameters) {
+          const input = inputs[0]?.[0], output = outputs[0]?.[0];
+          if (!output) return true;
+          if (!input) { output.fill(0); return true; }
+          const antiFb = parameters.antiFeedback[0] >= 0.5;
+          const remoteLvl = parameters.remoteLevel[0];
+          const baseFloor = parameters.noiseFloor[0];
+          const dynamicThresh = antiFb
+            ? (baseFloor + (remoteLvl > 0.012 ? Math.min(0.065, remoteLvl * 0.42) : 0.0))
+            : 0.0;
+          const floorGain = (antiFb && remoteLvl > 0.012) ? 0.06 : (antiFb ? 0.22 : 1.0);
+          for (let i = 0; i < input.length; i++) {
+            const x = input[i];
+            const ax = x < 0 ? -x : x;
+            if (ax > this.env) this.env = this.env * 0.96 + ax * 0.04;
+            else this.env = this.env * 0.9994 + ax * 0.0006;
+
+            if (!antiFb) {
+              output[i] = x;
+              continue;
+            }
+            let targetGain = 1.0;
+            if (this.env >= dynamicThresh) {
+              this.holdSamples = Math.round(sampleRate * 0.24);
+              targetGain = 1.0;
+            } else if (this.holdSamples > 0) {
+              this.holdSamples--;
+              targetGain = 1.0;
+            } else {
+              targetGain = floorGain;
+            }
+            const coeff = targetGain > this.gain ? 0.012 : 0.0018;
+            this.gain += (targetGain - this.gain) * coeff;
+
+            /* Fast acoustic feedback / howl spike limiter */
+            const yRaw = x * this.gain;
+            const ay = yRaw < 0 ? -yRaw : yRaw;
+            if (ay > 0.78) this.spikeGain = Math.max(0.25, 0.78 / ay);
+            else this.spikeGain = Math.min(1.0, this.spikeGain + 0.0008);
+            const y = yRaw * this.spikeGain;
+            output[i] = y > 0.94 ? Math.tanh(y) : (y < -0.94 ? Math.tanh(y) : y);
+          }
+          return true;
+        }
+      }
+      registerProcessor("hd-voice-gate-processor", AntiFeedbackGateProcessor);
+
       class PitchShifterProcessor extends AudioWorkletProcessor {
         static get parameterDescriptors() { return [{ name: "pitchRatio", defaultValue: 1, minValue: 0.25, maxValue: 4.0, automationRate: "k-rate" }]; }
         constructor() {
@@ -4552,8 +4858,77 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       registerProcessor("pitch-shifter-processor", PitchShifterProcessor);
     `;
 
-    function needsVoiceFxPipeline() { return voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf; }
-    function saveVoiceFxPrefs() { try { localStorage.setItem("vc_voice_preset", voicePreset); localStorage.setItem("vc_voice_pitch", String(voicePitch)); } catch {} }
+    function updateRemoteAudioMonitor() {
+      if (!lkRoom || !micEnabled || !antiFeedbackEnabled || speakerMuted) {
+        remoteAudioLevel = 0;
+        if (voiceFxGateNode && voiceFxCtx) voiceFxGateNode.parameters.get("remoteLevel")?.setValueAtTime(0, voiceFxCtx.currentTime);
+        return;
+      }
+      if (!remoteMonitorCtx) {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          remoteMonitorCtx = new AudioCtx({ latencyHint: "interactive" });
+        } catch { return; }
+      }
+      if (remoteMonitorCtx.state === "suspended") remoteMonitorCtx.resume().catch(() => {});
+      const desired = new Map();
+      for (const p of lkRoom.remoteParticipants.values()) {
+        for (const pub of p.trackPublications.values()) {
+          if (pub.isSubscribed && pub.track?.kind === LivekitClient.Track.Kind.Audio && pub.track.mediaStreamTrack) {
+            desired.set(pub.track.mediaStreamTrack.id, pub.track.mediaStreamTrack);
+          }
+        }
+      }
+      for (const [tid, entry] of remoteMonitorSources.entries()) {
+        if (!desired.has(tid)) { try { entry.src.disconnect(); entry.analyser.disconnect(); } catch {} remoteMonitorSources.delete(tid); }
+      }
+      for (const [tid, track] of desired.entries()) {
+        if (!remoteMonitorSources.has(tid)) {
+          try {
+            const src = remoteMonitorCtx.createMediaStreamSource(new MediaStream([track]));
+            const analyser = remoteMonitorCtx.createAnalyser(); analyser.fftSize = 128;
+            src.connect(analyser);
+            remoteMonitorSources.set(tid, { src, analyser, buf: new Uint8Array(analyser.frequencyBinCount) });
+          } catch {}
+        }
+      }
+      let peakRms = 0;
+      for (const entry of remoteMonitorSources.values()) {
+        entry.analyser.getByteTimeDomainData(entry.buf);
+        let sq = 0;
+        for (let i = 0; i < entry.buf.length; i++) { const d = (entry.buf[i] - 128) / 128; sq += d * d; }
+        const rms = Math.sqrt(sq / entry.buf.length);
+        if (rms > peakRms) peakRms = rms;
+      }
+      if (lkSpeakingIds.size > 0 && peakRms < 0.015) peakRms = 0.02;
+      remoteAudioLevel = peakRms;
+      if (voiceFxGateNode && voiceFxCtx) {
+        voiceFxGateNode.parameters.get("remoteLevel")?.setValueAtTime(Math.min(1, peakRms), voiceFxCtx.currentTime);
+      }
+    }
+    function startRemoteAudioMonitor() {
+      if (remoteMonitorTimer) return;
+      remoteMonitorTimer = setInterval(updateRemoteAudioMonitor, 40);
+    }
+    function stopRemoteAudioMonitor() {
+      if (remoteMonitorTimer) { clearInterval(remoteMonitorTimer); remoteMonitorTimer = null; }
+      for (const entry of remoteMonitorSources.values()) { try { entry.src.disconnect(); entry.analyser.disconnect(); } catch {} }
+      remoteMonitorSources.clear();
+      if (remoteMonitorCtx) { remoteMonitorCtx.close().catch(() => {}); remoteMonitorCtx = null; }
+      remoteAudioLevel = 0;
+    }
+
+    function needsVoiceFxPipeline() {
+      return antiFeedbackEnabled || hdVoiceEnabled || voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf;
+    }
+    function saveVoiceFxPrefs() {
+      try {
+        localStorage.setItem("vc_anti_feedback", antiFeedbackEnabled ? "1" : "0");
+        localStorage.setItem("vc_hd_voice", hdVoiceEnabled ? "1" : "0");
+        localStorage.setItem("vc_voice_preset", voicePreset);
+        localStorage.setItem("vc_voice_pitch", String(voicePitch));
+      } catch {}
+    }
     function makeDistortionCurve(amount = 10) {
       const n = 256, curve = new Float32Array(n);
       for (let i = 0; i < n; i++) { const x = (i * 2) / n - 1; curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x)); }
@@ -4573,7 +4948,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function clearVoiceFxGraph() {
       if (voiceFxOscNode) { try { voiceFxOscNode.stop(); } catch {} voiceFxOscNode = null; }
       for (const n of voiceFxActiveNodes) { try { n.disconnect(); } catch {} }
-      voiceFxActiveNodes = []; voiceFxPitchNode = null;
+      voiceFxActiveNodes = []; voiceFxPitchNode = null; voiceFxGateNode = null;
       if (voiceFxSource) { try { voiceFxSource.disconnect(); } catch {} }
     }
     function stopVoiceFxMeter() { if (voiceFxMeterTimer) { clearInterval(voiceFxMeterTimer); voiceFxMeterTimer = null; } if (vfxMeterFill) vfxMeterFill.style.width = "0%"; }
@@ -4587,6 +4962,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }, 60);
     }
     function stopVoiceFxPipeline() {
+      stopRemoteAudioMonitor();
       stopVoiceFxMeter(); clearVoiceFxGraph();
       if (voiceFxMonitorGain) { try { voiceFxMonitorGain.disconnect(); } catch {} voiceFxMonitorGain = null; }
       if (voiceFxDryAnalyser) { try { voiceFxDryAnalyser.disconnect(); } catch {} voiceFxDryAnalyser = null; }
@@ -4598,11 +4974,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function rebuildVoiceFxGraph() {
       if (!rawMicStream || !rawMicStream.active) return null;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!voiceFxCtx || voiceFxCtx.state === "closed") { voiceFxCtx = new AudioCtx({ latencyHint: "interactive" }); voiceFxWorkletLoaded = false; }
+      if (!voiceFxCtx || voiceFxCtx.state === "closed") { voiceFxCtx = new AudioCtx({ latencyHint: "interactive", sampleRate: 48000 }); voiceFxWorkletLoaded = false; }
       if (voiceFxCtx.state === "suspended") await voiceFxCtx.resume().catch(() => {});
       if (!voiceFxDest) voiceFxDest = voiceFxCtx.createMediaStreamDestination();
       if (!voiceFxMonitorGain) { voiceFxMonitorGain = voiceFxCtx.createGain(); voiceFxMonitorGain.connect(voiceFxCtx.destination); }
-      voiceFxMonitorGain.gain.setTargetAtTime(voiceMonitorSelf ? 0.9 : 0.0, voiceFxCtx.currentTime, 0.02);
+      const safeMonitorGain = (voiceMonitorSelf && !antiFeedbackEnabled) ? 0.85 : (voiceMonitorSelf ? 0.55 : 0.0);
+      voiceFxMonitorGain.gain.setTargetAtTime(safeMonitorGain, voiceFxCtx.currentTime, 0.02);
       const micTrack = rawMicStream.getAudioTracks()[0]; if (!micTrack) return null;
       if (!voiceFxSource || voiceFxSource.mediaStream?.getAudioTracks()[0] !== micTrack) {
         if (voiceFxSource) { try { voiceFxSource.disconnect(); } catch {} }
@@ -4612,11 +4989,44 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       clearVoiceFxGraph();
 
       const trackNode = (n) => { voiceFxActiveNodes.push(n); return n; };
-      const preHp = trackNode(voiceFxCtx.createBiquadFilter()); preHp.type = "highpass"; preHp.frequency.value = 80;
+      const preHp = trackNode(voiceFxCtx.createBiquadFilter());
+      preHp.type = "highpass"; preHp.frequency.value = antiFeedbackEnabled ? 95 : 80; preHp.Q.value = 0.75;
       voiceFxSource.connect(preHp);
       let head = preHp;
 
-      if (await ensureVoiceWorklet(voiceFxCtx)) {
+      const workletOk = await ensureVoiceWorklet(voiceFxCtx);
+      if (workletOk && antiFeedbackEnabled) {
+        const gateNode = trackNode(new AudioWorkletNode(voiceFxCtx, "hd-voice-gate-processor"));
+        gateNode.parameters.get("antiFeedback").value = 1;
+        gateNode.parameters.get("remoteLevel").value = remoteAudioLevel;
+        gateNode.parameters.get("noiseFloor").value = 0.0055;
+        voiceFxGateNode = gateNode;
+        head.connect(gateNode);
+        head = gateNode;
+        startRemoteAudioMonitor();
+      } else {
+        stopRemoteAudioMonitor();
+      }
+
+      if (antiFeedbackEnabled) {
+        /* Anti-howling upper band roll-off & de-whistle dip */
+        const deWhistle = trackNode(voiceFxCtx.createBiquadFilter());
+        deWhistle.type = "peaking"; deWhistle.frequency.value = 5800; deWhistle.Q.value = 2.0; deWhistle.gain.value = -2.5;
+        const antiSquealLp = trackNode(voiceFxCtx.createBiquadFilter());
+        antiSquealLp.type = "lowpass"; antiSquealLp.frequency.value = 11500; antiSquealLp.Q.value = 0.7;
+        head.connect(deWhistle); deWhistle.connect(antiSquealLp); head = antiSquealLp;
+      }
+
+      if (hdVoiceEnabled && voicePreset === "none") {
+        /* Studio HD Clear Voice Presence & Warmth EQ */
+        const warmth = trackNode(voiceFxCtx.createBiquadFilter());
+        warmth.type = "peaking"; warmth.frequency.value = 220; warmth.Q.value = 0.9; warmth.gain.value = 2.2;
+        const clarity = trackNode(voiceFxCtx.createBiquadFilter());
+        clarity.type = "peaking"; clarity.frequency.value = 2800; clarity.Q.value = 1.1; clarity.gain.value = 3.2;
+        head.connect(warmth); warmth.connect(clarity); head = clarity;
+      }
+
+      if (workletOk && (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1)) {
         const pitchNode = trackNode(new AudioWorkletNode(voiceFxCtx, "pitch-shifter-processor"));
         pitchNode.parameters.get("pitchRatio").value = Math.pow(2, voicePitch / 12);
         voiceFxPitchNode = pitchNode; head.connect(pitchNode); head = pitchNode;
@@ -4678,8 +5088,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         head.connect(hp); hp.connect(lp); lp.connect(peak); head = peak;
       }
       const comp = trackNode(voiceFxCtx.createDynamicsCompressor());
-      comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.14;
-      const outGain = trackNode(voiceFxCtx.createGain()); outGain.gain.value = 1.05;
+      comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 3.2; comp.attack.value = 0.003; comp.release.value = 0.16;
+      const outGain = trackNode(voiceFxCtx.createGain()); outGain.gain.value = hdVoiceEnabled ? 1.14 : 1.05;
       head.connect(comp); comp.connect(outGain);
       outGain.connect(voiceFxDryAnalyser); outGain.connect(voiceFxDest); outGain.connect(voiceFxMonitorGain);
       startVoiceFxMeter();
@@ -4693,31 +5103,45 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (needsVoiceFxPipeline()) { const processed = await rebuildVoiceFxGraph(); if (processed) nextTrack = processed; }
       else stopVoiceFxPipeline();
       startLocalVoiceMonitor(nextTrack);
+      const micPublishOpts = {
+        source: LivekitClient.Track.Source.Microphone,
+        audioPreset: { maxBitrate: 96_000, priority: "high" },
+        dtx: true,
+        red: true
+      };
       if (lkRoom && lkRoom.state === "connected") {
         const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
         if (pub?.track) {
           if (pub.track.mediaStreamTrack !== nextTrack) {
             const wasRaw = pub.track.mediaStreamTrack === rawTrack;
             try { await lkRoom.localParticipant.unpublishTrack(pub.track, !wasRaw); } catch {}
-            await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 64_000, priority: "high" }, dtx: false, red: false });
+            await lkRoom.localParticipant.publishTrack(nextTrack, micPublishOpts);
           }
         } else {
-          await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Microphone, audioPreset: { maxBitrate: 64_000, priority: "high" }, dtx: false, red: false });
+          await lkRoom.localParticipant.publishTrack(nextTrack, micPublishOpts);
         }
         syncAllAudioToRecorder(); if (captionsEnabled) { startSpeechRecognition(); syncWhisperAudioTracks(); }
       }
       updateControlButtons();
     }
     function updateVoiceFxModalUI() {
-      const active = needsVoiceFxPipeline(), info = VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none;
+      const fxActive = voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf;
+      const info = VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none;
       document.querySelectorAll("#vfx-preset-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.vfx === voicePreset));
+      if (vfxAntiFbChk) vfxAntiFbChk.checked = antiFeedbackEnabled;
+      if (vfxHdVoiceChk) vfxHdVoiceChk.checked = hdVoiceEnabled;
+      if (popoverAntiFbBtn) {
+        popoverAntiFbBtn.textContent = antiFeedbackEnabled ? "🛡️ Anti-Feedback: ON" : "🛡️ Anti-Feedback: OFF";
+        popoverAntiFbBtn.classList.toggle("selected-mic", antiFeedbackEnabled);
+      }
       vfxPitchSlider.value = String(voicePitch); vfxPitchLabel.textContent = `${voicePitch > 0 ? "+" : ""}${voicePitch} st`;
-      vfxMonitorChk.checked = voiceMonitorSelf; vfxStatusPill.textContent = `Preset: ${info.label}`;
-      vfxMicState.textContent = micEnabled ? (active ? "🎙️ FX Live" : "🎤 Mic Live") : "🔇 Mic Off";
+      vfxMonitorChk.checked = voiceMonitorSelf;
+      vfxStatusPill.textContent = `Preset: ${info.label}${antiFeedbackEnabled ? " • 🛡️ Anti-FB" : ""}`;
+      vfxMicState.textContent = micEnabled ? (fxActive ? "🎙️ FX Live" : (hdVoiceEnabled || antiFeedbackEnabled ? "✨ HD Mic Live" : "🎤 Mic Live")) : "🔇 Mic Off";
       vfxEnableMicBtn.classList.toggle("hidden", micEnabled);
-      if (voiceFxBtn) voiceFxBtn.classList.toggle("active", active);
-      if (modalVfxBtn) modalVfxBtn.classList.toggle("active", active);
-      if (popoverVfxBtn) popoverVfxBtn.classList.toggle("selected-mic", active);
+      if (voiceFxBtn) voiceFxBtn.classList.toggle("active", fxActive || antiFeedbackEnabled);
+      if (modalVfxBtn) modalVfxBtn.classList.toggle("active", fxActive);
+      if (popoverVfxBtn) popoverVfxBtn.classList.toggle("selected-mic", fxActive);
     }
     function openVoiceFxModal() { controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); voiceFxModal.classList.remove("hidden"); updateVoiceFxModalUI(); if (micEnabled) startVoiceFxMeter(); }
     if (voiceFxBtn) voiceFxBtn.onclick = openVoiceFxModal; if (modalVfxBtn) modalVfxBtn.onclick = openVoiceFxModal; if (popoverVfxBtn) popoverVfxBtn.onclick = openVoiceFxModal;
@@ -4727,6 +5151,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
     voiceFxModal.onclick = (e) => { if (e.target === voiceFxModal) vfxCloseBtn.click(); };
     vfxEnableMicBtn.onclick = async () => { await enableMicrophone(); };
+    if (vfxAntiFbChk) vfxAntiFbChk.onchange = async () => { antiFeedbackEnabled = vfxAntiFbChk.checked; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
+    if (vfxHdVoiceChk) vfxHdVoiceChk.onchange = async () => { hdVoiceEnabled = vfxHdVoiceChk.checked; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
+    if (popoverAntiFbBtn) {
+      popoverAntiFbBtn.onclick = async () => {
+        antiFeedbackEnabled = !antiFeedbackEnabled;
+        saveVoiceFxPrefs();
+        await syncLiveMicOutput();
+        showNoticeBanner(antiFeedbackEnabled ? "🛡️ Anti-Feedback ON — safe for mic + speaker with HD voice." : "⚠️ Anti-Feedback OFF (recommended only with headphones).", antiFeedbackEnabled ? "approved" : "", 3000);
+      };
+    }
     document.querySelectorAll("#vfx-preset-grid .fx-chip[data-vfx]").forEach(btn => {
       btn.onclick = async () => { voicePreset = btn.dataset.vfx; voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
     });
@@ -4738,10 +5172,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     vfxMonitorChk.onchange = async () => {
       voiceMonitorSelf = vfxMonitorChk.checked;
       if (voiceMonitorSelf && !micEnabled) await enableMicrophone();
-      else if (voiceFxMonitorGain && voiceFxCtx) { voiceFxMonitorGain.gain.setTargetAtTime(voiceMonitorSelf ? 0.9 : 0.0, voiceFxCtx.currentTime, 0.02); updateVoiceFxModalUI(); }
-      else await syncLiveMicOutput();
+      else if (voiceFxMonitorGain && voiceFxCtx) {
+        const g = (voiceMonitorSelf && !antiFeedbackEnabled) ? 0.85 : (voiceMonitorSelf ? 0.55 : 0.0);
+        voiceFxMonitorGain.gain.setTargetAtTime(g, voiceFxCtx.currentTime, 0.02); updateVoiceFxModalUI();
+      } else await syncLiveMicOutput();
     };
-    vfxResetBtn.onclick = async () => { voicePreset = "none"; voicePitch = 0; voiceMonitorSelf = false; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
+    vfxResetBtn.onclick = async () => { voicePreset = "none"; voicePitch = 0; voiceMonitorSelf = false; antiFeedbackEnabled = true; hdVoiceEnabled = true; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
 
     async function enableMicrophone() {
       if (!(await checkDeviceExists("audioinput"))) { showNoticeBanner("❌ No microphone found on this device. Using Computer Speaker Only.", "denied"); return false; }
@@ -4766,6 +5202,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       stopVoiceFxPipeline(); stopRawMicStream();
       if (captionsEnabled) startWhisperCaptions(); syncWhisperAudioTracks(); updateVoiceFxModalUI(); updateControlButtons(); updateMediaSession();
     }
+
     function needsFxPipeline() { return camBgMode !== "none" || camStyle !== "none" || camEffect !== "none" || camMirror; }
     function needsSegmentation() { return camBgMode !== "none"; }
     function saveCamFxPrefs() {
@@ -5125,10 +5562,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!speakerMuted) audioEl.play().catch(() => showUnlockAudioBanner());
       if (track.mediaStreamTrack) attachAudioTrackToRecorder(track.mediaStreamTrack);
       syncWhisperAudioTracks();
+      updateRemoteAudioMonitor();
     }
     async function connectLiveKit(url, token) {
       if (typeof LivekitClient === "undefined") { showNoticeBanner("❌ LiveKit client script failed to load.", "denied", 0); return; }
       if (lkRoom) { try { await lkRoom.disconnect(); } catch {} lkRoom = null; }
+      audioContainer.innerHTML = "";
       appliedTrackQuality.clear();
       clearInterval(realtimeSyncTimer); realtimeSyncTimer = null;
 
@@ -5138,8 +5577,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         audioCaptureDefaults: MIC_CONSTRAINTS,
         videoCaptureDefaults: { resolution: LivekitClient.VideoPresets.h1080.resolution, frameRate: 30, facingMode: "user" },
         publishDefaults: {
-          audioPreset: { maxBitrate: 64_000, priority: "high" },
-          dtx: false, red: false, ...CAM_PUBLISH_DEFAULTS,
+          audioPreset: { maxBitrate: 96_000, priority: "high" },
+          dtx: true, red: true, ...CAM_PUBLISH_DEFAULTS,
           screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30, priority: "high" }
         }
       });
@@ -5174,7 +5613,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (activeScreenPublication && pub.trackSid === activeScreenPublication.trackSid) { try { pub.track?.detach(screenStageVideo); } catch {} await hideScreenStage(); }
         }
         delete peerNames[pid]; delete peerAvatarVers[pid]; delete pendingScreenRequests[pid]; lkSpeakingIds.delete(pid); audioLastSpokeAt.delete(pid);
-        document.getElementById(`req-${pid}`)?.remove(); removeVideoTile(pid); scheduleDmRefresh(); syncWhisperAudioTracks();
+        document.getElementById(`req-${pid}`)?.remove(); removeVideoTile(pid); scheduleDmRefresh(); syncWhisperAudioTracks(); updateRemoteAudioMonitor();
       });
       lkRoom.on(LivekitClient.RoomEvent.DataReceived, (payload, participant) => {
         if (!participant?.identity || participant.identity === clientId) return;
@@ -5210,10 +5649,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lkRoom.on(LivekitClient.RoomEvent.TrackUnsubscribed, async (track, publication, participant) => {
         if (publication?.trackSid) appliedTrackQuality.delete(publication.trackSid);
         if (track.kind === LivekitClient.Track.Kind.Audio) {
-          track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
+          track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks(); updateRemoteAudioMonitor();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
-        } else if (publication.source === LivekitClient.Track.Kind.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
-        else if (publication.source === LivekitClient.Track.Kind.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
+        } else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackPublished, () => { scheduleSubscriptionSync(); scheduleParticipantsRender(); });
@@ -5283,9 +5722,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
-      micMainBtn.innerHTML = micEnabled ? (needsVoiceFxPipeline() ? '🎙️ <span class="hide-sm">Mic FX</span> ▾' : '🎤 <span class="hide-sm">Mic</span> ▾') : '🔇 <span class="hide-sm">Speaker</span> ▾';
+      micMainBtn.innerHTML = micEnabled
+        ? (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1
+            ? '🎙️ <span class="hide-sm">Mic FX</span> ▾'
+            : (antiFeedbackEnabled ? '🎤 <span class="hide-sm">HD Mic</span> ▾' : '🎤 <span class="hide-sm">Mic</span> ▾'))
+        : '🔇 <span class="hide-sm">Speaker</span> ▾';
       micMainBtn.classList.toggle("active", micEnabled); micMainBtn.classList.toggle("meet-blue", !micEnabled);
-      micMainBtn.title = micEnabled ? "Microphone On (tap for Speaker Only or Voice Changer)" : "Speaker Only / Mic Off (tap to enable Microphone)";
+      micMainBtn.title = micEnabled ? "HD Anti-Feedback Microphone On (tap for options)" : "Speaker Only / Mic Off (tap to enable Microphone)";
       muteSpeakerBtn.textContent = speakerMuted ? "🔇" : "🔊"; muteSpeakerBtn.title = speakerMuted ? "Speaker Muted (tap to unmute)" : "Mute Speaker Audio";
       muteSpeakerBtn.classList.toggle("danger", speakerMuted);
       wakeLockBtn.textContent = keepAwakeEnabled ? "🔆 Awake: On" : "🌙 Awake: Off"; wakeLockBtn.classList.toggle("active", keepAwakeEnabled); wakeLockBtn.classList.toggle("secondary", !keepAwakeEnabled);
@@ -5293,7 +5736,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       camBtn.disabled = false; camBtn.textContent = "📷"; camBtn.title = camEnabled ? "Turn Off Camera" : "Turn On Camera"; camBtn.classList.toggle("active", camEnabled);
       modalCamBtn.textContent = camEnabled ? "📷 Disable Camera" : "📷 Enable Camera"; modalCamBtn.classList.toggle("active", camEnabled); modalCamBtn.classList.toggle("secondary", !camEnabled);
       ccBtn.textContent = captionsEnabled ? "💬 CC: On" : "💬 CC: Off"; ccBtn.classList.toggle("active", captionsEnabled); ccBtn.classList.toggle("secondary", !captionsEnabled);
-      hostBadge.classList.toggle("hidden", !strictHost); hostRecordBtn.classList.toggle("hidden", !strictHost);
+      hostBadge.classList.toggle("hidden", !strictHost);
+      roomBadgePill.classList.toggle("hidden", numRoomsInMeeting <= 1 && !strictHost);
+      roomBadgePill.textContent = currentSubRoom === 0 ? `🏠 Main${numRoomsInMeeting > 1 ? ` / ${numRoomsInMeeting}` : ""}` : `🚪 Room ${currentSubRoom}`;
+      hostRecordBtn.classList.toggle("hidden", !strictHost);
       extendTimeBtn.classList.toggle("hidden", !(strictHost && meetingEndsAtMs));
       if (strictHost) { hostRecordBtn.textContent = isRecordingLocally ? "⏹ Stop Recording" : "🔴 Record"; hostRecordBtn.classList.toggle("danger", isRecordingLocally); hostRecordBtn.classList.toggle("secondary", !isRecordingLocally); }
       hostLockRoomBtn.classList.toggle("hidden", !strictHost);
@@ -5304,6 +5750,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (strictHost) { hostPolicyBtn.textContent = requireScreenApproval ? "Screen: Approval Req." : "Screen: Anyone"; hostPolicyBtn.classList.toggle("warning", requireScreenApproval); hostPolicyBtn.classList.toggle("active", !requireScreenApproval); }
       hostChatModeBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) { hostChatModeBtn.textContent = chatViewMode === "discord" ? "🎮 Chat: Discord" : "💬 Chat: Standard"; hostChatModeBtn.classList.toggle("active", chatViewMode === "discord"); hostChatModeBtn.classList.toggle("secondary", chatViewMode !== "discord"); }
+      hostRoomsSwitchBtn.classList.toggle("hidden", !(strictHost && numRoomsInMeeting > 1));
+      if (strictHost && numRoomsInMeeting > 1) {
+        hostRoomsSwitchBtn.textContent = roomsAllowSelfSwitch ? "🚪 Rooms: Free Switch" : "🚪 Rooms: Host Moves";
+        hostRoomsSwitchBtn.classList.toggle("active", roomsAllowSelfSwitch);
+        hostRoomsSwitchBtn.classList.toggle("secondary", !roomsAllowSelfSwitch);
+      }
+      hostAddRoomBtn.classList.toggle("hidden", !(strictHost && numRoomsInMeeting < 20));
       hostBellBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) {
         hostBellBtn.textContent = entryBellEnabled ? "🔔 Entry Bell: On" : "🔕 Entry Bell: Off";
@@ -5346,6 +5799,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     cancelWaitingBtn.onclick = () => { performLeaveMeeting(); };
     hostPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_screen_policy", require_approval: !requireScreenApproval }); };
     hostChatModeBtn.onclick = () => { if (isHost) sendSignal({ type: "set_chat_view_mode", chat_view_mode: chatViewMode === "discord" ? "standard" : "discord" }); };
+    hostRoomsSwitchBtn.onclick = () => { if (isHost && currentHostId === clientId) sendSignal({ type: "set_rooms_allow_switch", allow: !roomsAllowSelfSwitch }); };
+    hostAddRoomBtn.onclick = () => {
+      if (isHost && currentHostId === clientId && numRoomsInMeeting < 20) {
+        sendSignal({ type: "set_num_rooms", num_rooms: numRoomsInMeeting + 1 });
+        showNoticeBanner(`🚪 Added Room ${numRoomsInMeeting}! Open 👥 Participants to transfer members.`, "approved", 3200);
+      }
+      controlsDock.classList.remove("more-open");
+    };
     hostBellBtn.onclick = () => {
       if (!isHost || currentHostId !== clientId) return;
       sendSignal({ type: "set_bell_policy", enabled: !entryBellEnabled });
@@ -5386,6 +5847,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function enterMeetingScreen(roomId, title) {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email to enter this meeting."); return; }
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
+      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {};
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); kickedModal.classList.add("hidden"); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
@@ -5478,12 +5940,71 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           delete waitingUsers[msg.sender]; waitingCount = Object.keys(waitingUsers).length; document.getElementById(`wait-${msg.sender}`)?.remove(); scheduleParticipantsRender();
         } else if (msg.type === "waiting_count_update") {
           waitingCount = msg.waiting_count || 0; scheduleParticipantsRender();
+        } else if (msg.type === "all_members_update") {
+          if (Array.isArray(msg.all_members)) {
+            allMeetingMembers = {};
+            for (const m of msg.all_members) {
+              allMeetingMembers[m.id] = m;
+              if (m.avatar_v && m.id !== clientId) peerAvatarVers[m.id] = m.avatar_v;
+            }
+          }
+          refreshDmDropdown();
+          scheduleParticipantsRender();
+        } else if (msg.type === "room_switched") {
+          if (isSharingScreen) await stopScreenShare(false);
+          else await hideScreenStage();
+          currentSubRoom = Number(msg.sub_room || 0);
+          numRoomsInMeeting = Math.max(1, Number(msg.num_rooms || numRoomsInMeeting));
+          roomsAllowSelfSwitch = Boolean(msg.rooms_allow_switch);
+          activeSharer = msg.active_sharer || null;
+          activeSharerName = msg.active_sharer_name || null;
+          screenRequestPending = false; screenShareApproved = false;
+          wbOpen = Boolean(msg.whiteboard_open); wbLocked = Boolean(msg.whiteboard_locked);
+          wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : [];
+          redrawWhiteboard();
+
+          if (Array.isArray(msg.all_members)) {
+            allMeetingMembers = {};
+            for (const m of msg.all_members) {
+              allMeetingMembers[m.id] = m;
+              if (m.avatar_v && m.id !== clientId) peerAvatarVers[m.id] = m.avatar_v;
+            }
+          }
+
+          peerNames = {}; tileOrder = ["local"]; pinnedTileId = null; lastActiveSpeakerTileId = null; lkSpeakingIds.clear();
+          for (const u of (msg.users || [])) {
+            peerNames[u.id] = u.name;
+            peerAvatarVers[u.id] = u.avatar_v || peerAvatarVers[u.id] || "";
+            if (!tileOrder.includes(u.id)) tileOrder.push(u.id);
+          }
+          for (const child of Array.from(videoGrid.children)) {
+            const tid = child.id.replace("tile-", "");
+            if (tid !== "local") { detachTileVideoElement(child); child.remove(); }
+          }
+          renderVisibleTiles();
+          refreshDmDropdown();
+          updateControlButtons();
+          updateDiscordHeaderAndInput();
+
+          const destLabel = getSubRoomLabel(currentSubRoom);
+          playChime([[523.25, 0.1], [659.25, 0.18]]);
+          if (msg.transferred_by) {
+            showNoticeBanner(`🔀 ${msg.transferred_by} transferred you to ${destLabel}.`, "approved", 4500);
+          } else {
+            showNoticeBanner(`🚪 Switched to ${destLabel}.`, "approved", 3000);
+          }
+          if (msg.livekit_url && msg.livekit_token) {
+            await connectLiveKit(msg.livekit_url, msg.livekit_token);
+          }
         } else if (msg.type === "all_users") {
           waitingRoomOverlay.classList.add("hidden");
           if (msg.rejoin_token) rejoinToken = msg.rejoin_token;
           if (msg.upload_token) uploadToken = msg.upload_token;
           isHost = Boolean(msg.is_host); currentHostId = msg.host_id || null;
           if (isHost && msg.host_secret) { try { sessionStorage.setItem(`vc_host_key_${currentRoomId}`, msg.host_secret); } catch {} }
+          numRoomsInMeeting = Math.max(1, Number(msg.num_rooms || 1));
+          currentSubRoom = Number(msg.sub_room || 0);
+          roomsAllowSelfSwitch = Boolean(msg.rooms_allow_switch);
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked); autoRecordOnJoin = Boolean(msg.auto_record);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 500;
           syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
@@ -5499,9 +6020,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             unreadPublic = 0; unreadPrivate = 0; updateUnreadBadges();
           }
 
-          peerNames = {}; peerAvatarVers = {}; tileOrder = ["local"];
+          allMeetingMembers = {};
+          if (Array.isArray(msg.all_members)) {
+            for (const m of msg.all_members) {
+              allMeetingMembers[m.id] = m;
+              if (m.avatar_v && m.id !== clientId) peerAvatarVers[m.id] = m.avatar_v;
+            }
+          }
+
+          peerNames = {}; peerAvatarVers = peerAvatarVers || {}; tileOrder = ["local"];
           for (const user of msg.users) {
-            peerNames[user.id] = user.name; peerAvatarVers[user.id] = user.avatar_v || "";
+            peerNames[user.id] = user.name; peerAvatarVers[user.id] = user.avatar_v || peerAvatarVers[user.id] || "";
             if (!tileOrder.includes(user.id)) tileOrder.push(user.id);
           }
           renderVisibleTiles(); scheduleDmRefresh(); updateControlButtons(); updateDiscordHeaderAndInput();
@@ -5509,6 +6038,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         } else if (msg.type === "room_policy") {
           const prevSharer = activeSharer;
           isHost = msg.host_id === clientId; currentHostId = msg.host_id || null;
+          if (typeof msg.num_rooms === "number") numRoomsInMeeting = Math.max(1, msg.num_rooms);
+          if (typeof msg.rooms_allow_switch === "boolean") roomsAllowSelfSwitch = msg.rooms_allow_switch;
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count ?? waitingCount;
           if (prevSharer && !activeSharer && !isSharingScreen) { try { activeScreenPublication?.track?.detach(screenStageVideo); } catch {} hideScreenStage(); }
@@ -5540,7 +6071,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const isNew = !peerNames[msg.user.id];
           peerNames[msg.user.id] = msg.user.name; peerAvatarVers[msg.user.id] = msg.user.avatar_v || "";
           ensureVideoTile(msg.user.id); scheduleDmRefresh();
-          if (isNew && Object.keys(peerNames).length < 60) { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined the meeting.`, "", 2600); }
+          if (isNew && Object.keys(peerNames).length < 60) { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined ${numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom) : "the meeting"}.`, "", 2600); }
         } else if (msg.type === "users_joined_batch") {
           const users = Array.isArray(msg.users) ? msg.users : [];
           for (const u of users) {
@@ -5548,9 +6079,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (!tileOrder.includes(u.id)) tileOrder.push(u.id);
           }
           renderVisibleTiles(); scheduleDmRefresh(); scheduleParticipantsRender();
-          if (users.length > 0) { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined the meeting.`, "", 3000); }
+          if (users.length > 0) { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined.`, "", 3000); }
         } else if (msg.type === "user_left") {
-          delete peerNames[msg.sender]; delete peerAvatarVers[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
+          delete peerNames[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
           document.getElementById(`req-${msg.sender}`)?.remove();
           removeVideoTile(msg.sender); scheduleDmRefresh();
         }
@@ -5580,6 +6111,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       stopFxPipeline(); stopRawCamStream(); stopVoiceFxPipeline(); stopRawMicStream();
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) { lv.srcObject.getTracks().forEach(t => t.stop()); lv.srcObject = null; }
+      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {};
       peerNames = {}; peerAvatarVers = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = ""; uploadToken = ""; roomLocked = false; audioLastSpokeAt.clear();
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1; currentVisibleTileIds = new Set(["local"]);
@@ -5853,7 +6385,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         pulseElement(box);
         const labels = {
           instant: "Instant Meetings", schedule: "Meeting Scheduler", join: "Join by Code",
-          camfx: "AI Cam FX", voicefx: "Live Voice Changer", whiteboard: "Whiteboard & Chat"
+          camfx: "AI Cam FX", voicefx: "HD Voice & Anti-Feedback", whiteboard: "Whiteboard & Chat"
         };
         showAuthNotice(`Sign in below to launch ${labels[fnName] || "Fire-Hub"}!`);
         return;
@@ -5904,7 +6436,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.getElementById("legal-close-btn")?.addEventListener("click", () => legalModal.classList.add("hidden"));
     legalModal?.addEventListener("click", (e) => { if (e.target === legalModal) legalModal.classList.add("hidden"); });
 
-    /* --- In-App Floating Marker (Web Version of host_marker.pyw) --- */
+    /* --- In-App Floating Marker --- */
     const appInkCanvas = document.getElementById("app-ink-canvas");
     const appInkCtx = appInkCanvas?.getContext("2d");
     const appMarkerBar = document.getElementById("app-marker-bar");
@@ -6196,7 +6728,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       amState.history = []; redrawAppMarker(); syncAppMarkerUI();
       return await _origLeaveWithMarker();
     };
-async function launchDesktopMarkerAboveAll() {
+    async function launchDesktopMarkerAboveAll() {
       controlsDock.classList.remove("more-open");
       if (typeof setAppDrawMode === "function") setAppDrawMode(false);
       try {
@@ -6250,7 +6782,8 @@ def init_db():
                 chat_view_mode TEXT NOT NULL DEFAULT 'standard',
                 host_email TEXT,
                 entry_bell_enabled INTEGER NOT NULL DEFAULT 1,
-                entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic'
+                entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic',
+                num_rooms INTEGER NOT NULL DEFAULT 1
             )
         """)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
@@ -6272,6 +6805,8 @@ def init_db():
             conn.execute("ALTER TABLE meetings ADD COLUMN entry_bell_enabled INTEGER NOT NULL DEFAULT 1")
         if "entry_bell_ringtone" not in cols:
             conn.execute("ALTER TABLE meetings ADD COLUMN entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic'")
+        if "num_rooms" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN num_rooms INTEGER NOT NULL DEFAULT 1")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY,
@@ -6311,7 +6846,7 @@ def _db_get_meeting_row(meeting_id: str) -> dict | None:
 def _db_insert_meeting(values: tuple):
     with _connect_db() as conn:
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             values,
         )
 
@@ -6320,7 +6855,7 @@ def _db_list_meetings() -> list[dict]:
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone "
+            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms "
             "FROM meetings ORDER BY COALESCE(scheduled_at, created_at) ASC"
         ).fetchall()
     return [
@@ -6333,6 +6868,7 @@ def _db_list_meetings() -> list[dict]:
             "chat_view_mode": "discord" if r["chat_view_mode"] == "discord" else "standard",
             "entry_bell_enabled": bool(r["entry_bell_enabled"]) if r["entry_bell_enabled"] is not None else True,
             "entry_bell_ringtone": r["entry_bell_ringtone"] if r["entry_bell_ringtone"] in VALID_BELL_RINGTONES else "classic",
+            "num_rooms": max(1, min(MAX_SUB_ROOMS, int(r["num_rooms"] or 1))),
         }
         for r in rows
     ]
@@ -6343,22 +6879,23 @@ def _db_delete_meeting(meeting_id: str) -> int:
         return conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount
 
 
-def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str):
+def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str, num_rooms: int):
     cvm = "discord" if chat_view_mode == "discord" else "standard"
     bell_rt = entry_bell_ringtone if entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
+    n_rooms = max(1, min(MAX_SUB_ROOMS, int(num_rooms or 1)))
     with _connect_db() as conn:
         existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (room_id,)).fetchone()
         if existing:
             conn.execute(
-                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, entry_bell_enabled = ?, entry_bell_ringtone = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
-                (int(require_join), int(require_screen), cvm, int(entry_bell_enabled), bell_rt, host_secret, room_id),
+                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, entry_bell_enabled = ?, entry_bell_ringtone = ?, num_rooms = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
+                (int(require_join), int(require_screen), cvm, int(entry_bell_enabled), bell_rt, n_rooms, host_secret, room_id),
             )
         else:
             conn.execute(
-                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     room_id, f"Room {room_id}", "Host", None, datetime.now(timezone.utc).isoformat(),
-                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, int(entry_bell_enabled), bell_rt,
+                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, int(entry_bell_enabled), bell_rt, n_rooms,
                 ),
             )
 
@@ -6379,6 +6916,7 @@ async def upsert_meeting_policy(room_id: str, meta: dict):
         meta.get("chat_view_mode", "standard"),
         bool(meta.get("entry_bell_enabled", True)),
         meta.get("entry_bell_ringtone", "classic"),
+        int(meta.get("num_rooms", 1)),
     )
 
 
@@ -6451,7 +6989,13 @@ def sanitize_attachments(room_id: str, raw_atts) -> list[dict]:
     return clean
 
 
-def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool) -> str:
+def get_lk_room_name(room_id: str, sub_room: int = 0) -> str:
+    sr = max(0, int(sub_room or 0))
+    return room_id if sr == 0 else f"{room_id}__r{sr}"
+
+
+def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool, sub_room: int = 0) -> str:
+    lk_room_name = get_lk_room_name(room_id, sub_room)
     return (
         lk_api.AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET)
         .with_identity(client_id)
@@ -6459,7 +7003,7 @@ def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool) -
         .with_grants(
             lk_api.VideoGrants(
                 room_join=True,
-                room=room_id,
+                room=lk_room_name,
                 can_publish=True,
                 can_subscribe=True,
                 can_publish_data=True,
@@ -6526,6 +7070,7 @@ class MeetingCreate(BaseModel):
     chat_view_mode: str = "standard"
     entry_bell_enabled: bool = True
     entry_bell_ringtone: str = "classic"
+    num_rooms: int = 1
 
 
 def _find_favicon() -> tuple[Path | None, str]:
@@ -7159,6 +7704,8 @@ async def launch_desktop_marker(request: Request):
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     subprocess.Popen([runner, str(marker_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
     return {"launched": True}
+
+
 @app.get("/api/owner-status")
 async def owner_status(request: Request):
     return {"is_main_host": is_main_host_request(request)}
@@ -7197,13 +7744,14 @@ async def create_meeting(payload: MeetingCreate, request: Request):
     chat_view_mode = "discord" if payload.chat_view_mode == "discord" else "standard"
     entry_bell_enabled = bool(payload.entry_bell_enabled)
     entry_bell_ringtone = payload.entry_bell_ringtone if payload.entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
+    num_rooms = max(1, min(MAX_SUB_ROOMS, int(payload.num_rooms or 1)))
     await asyncio.to_thread(
         _db_insert_meeting,
         (
             meeting_id, title, host_name, scheduled_at, created_at, host_key,
             int(payload.require_screen_approval), int(payload.record_meeting),
             int(payload.require_join_approval), duration_minutes, chat_view_mode, user["email"],
-            int(entry_bell_enabled), entry_bell_ringtone,
+            int(entry_bell_enabled), entry_bell_ringtone, num_rooms,
         ),
     )
     return {
@@ -7211,7 +7759,7 @@ async def create_meeting(payload: MeetingCreate, request: Request):
         "host_key": host_key, "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
         "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes,
         "chat_view_mode": chat_view_mode, "entry_bell_enabled": entry_bell_enabled,
-        "entry_bell_ringtone": entry_bell_ringtone, "link": f"/room/{meeting_id}",
+        "entry_bell_ringtone": entry_bell_ringtone, "num_rooms": num_rooms, "link": f"/room/{meeting_id}",
     }
 
 
@@ -7230,7 +7778,7 @@ async def get_meeting(meeting_id: str):
             "id": meeting_id, "title": f"Room {meeting_id}", "host_name": None, "scheduled_at": None,
             "require_screen_approval": True, "record_meeting": False, "require_join_approval": False,
             "duration_minutes": 0, "chat_view_mode": "standard",
-            "entry_bell_enabled": True, "entry_bell_ringtone": "classic",
+            "entry_bell_enabled": True, "entry_bell_ringtone": "classic", "num_rooms": 1,
         }
     return {
         "id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"],
@@ -7239,6 +7787,7 @@ async def get_meeting(meeting_id: str):
         "chat_view_mode": "discord" if row.get("chat_view_mode") == "discord" else "standard",
         "entry_bell_enabled": bool(row.get("entry_bell_enabled", 1)),
         "entry_bell_ringtone": row["entry_bell_ringtone"] if row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES else "classic",
+        "num_rooms": max(1, min(MAX_SUB_ROOMS, int(row.get("num_rooms") or 1))),
     }
 
 
@@ -7419,9 +7968,7 @@ async def get_recording_file(filename: str, request: Request, download: int = 0)
         return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type="video/webm")
     headers["Content-Length"] = str(file_size)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type="video/webm")
-
-
-# --- Non-blocking WebSocket Queue Fan-Out ---
+    # --- Non-blocking WebSocket Queue Fan-Out ---
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
@@ -7474,14 +8021,33 @@ async def close_conn_gracefully(conn: dict | None, close_ws: bool = True):
             pass
 
 
-def broadcast_room(room_id: str, payload: dict, exclude_id: str | None = None, critical: bool = True):
+def broadcast_room(room_id: str, payload: dict, exclude_id: str | None = None, critical: bool = True, sub_room: int | None = None):
     peers = list(rooms.get(room_id, {}).items())
     if not peers:
         return
     text = json.dumps(payload, separators=(",", ":"))
     for uid, conn in peers:
-        if uid != exclude_id:
-            enqueue_ws(conn, text, critical=critical)
+        if uid == exclude_id:
+            continue
+        if sub_room is not None and conn.get("sub_room", 0) != sub_room:
+            continue
+        enqueue_ws(conn, text, critical=critical)
+
+
+def get_all_members_list(room_id: str) -> list[dict]:
+    return [
+        {
+            "id": uid,
+            "name": info["name"],
+            "avatar_v": info["avatar_v"],
+            "sub_room": int(info.get("sub_room", 0)),
+        }
+        for uid, info in rooms.get(room_id, {}).items()
+    ]
+
+
+def broadcast_all_members(room_id: str):
+    broadcast_room(room_id, {"type": "all_members_update", "all_members": get_all_members_list(room_id)}, critical=True)
 
 
 def broadcast_waiting_count(room_id: str):
@@ -7533,30 +8099,49 @@ async def run_meeting_timer(room_id: str):
         pass
 
 
-async def _remove_from_livekit(room_id: str, identity: str):
+async def _remove_from_livekit(room_id: str, identity: str, sub_room: int = 0):
     try:
         lk_http = LIVEKIT_URL.replace("wss://", "https://", 1).replace("ws://", "http://", 1)
+        lk_room_name = get_lk_room_name(room_id, sub_room)
         async with lk_api.LiveKitAPI(url=lk_http, api_key=LIVEKIT_API_KEY, api_secret=LIVEKIT_API_SECRET) as lkapi:
-            await lkapi.room.remove_participant(lk_api.RoomParticipantIdentity(room=room_id, identity=identity))
+            await lkapi.room.remove_participant(lk_api.RoomParticipantIdentity(room=lk_room_name, identity=identity))
     except Exception:
         pass
 
 
-def build_policy_payload(room_id: str) -> dict:
+def get_sub_wb(meta: dict, sub_room: int) -> dict:
+    sub_wbs = meta.setdefault("sub_whiteboards", {})
+    if sub_room not in sub_wbs:
+        sub_wbs[sub_room] = {"open": False, "locked": False, "strokes": []}
+    return sub_wbs[sub_room]
+
+
+def get_sub_sharer(meta: dict, sub_room: int) -> tuple[str | None, str | None]:
+    sharer = meta.get("sub_sharers", {}).get(sub_room)
+    if sharer:
+        return sharer[0], sharer[1]
+    return None, None
+
+
+def build_policy_payload(room_id: str, sub_room: int = 0) -> dict:
     meta = room_meta[room_id]
+    sharer_id, sharer_name = get_sub_sharer(meta, sub_room)
+    wb = get_sub_wb(meta, sub_room)
     return {
         "type": "room_policy",
         "host_id": meta["host_id"],
+        "num_rooms": meta.get("num_rooms", 1),
+        "rooms_allow_switch": meta.get("rooms_allow_switch", False),
         "require_screen_approval": meta["require_screen_approval"],
         "require_join_approval": meta["require_join_approval"],
         "room_locked": meta["room_locked"],
-        "active_sharer": meta["active_sharer"],
-        "active_sharer_name": meta["active_sharer_name"],
+        "active_sharer": sharer_id,
+        "active_sharer_name": sharer_name,
         "is_recording": meta["is_recording"],
         "recording_by": meta["recording_by"],
         "waiting_count": len(waiting_rooms.get(room_id, {})),
-        "whiteboard_open": meta["whiteboard_open"],
-        "whiteboard_locked": meta["whiteboard_locked"],
+        "whiteboard_open": wb["open"],
+        "whiteboard_locked": wb["locked"],
         "chat_view_mode": meta.get("chat_view_mode", "standard"),
         "entry_bell_enabled": meta.get("entry_bell_enabled", True),
         "entry_bell_ringtone": meta.get("entry_bell_ringtone", "classic"),
@@ -7564,6 +8149,20 @@ def build_policy_payload(room_id: str) -> dict:
         "ends_at": meta["ends_at"].isoformat() if meta.get("ends_at") else None,
         "server_now": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def broadcast_policy_per_subroom(room_id: str, exclude_id: str | None = None):
+    peers = list(rooms.get(room_id, {}).items())
+    if not peers:
+        return
+    cache: dict[int, str] = {}
+    for uid, conn in peers:
+        if uid == exclude_id:
+            continue
+        sr = int(conn.get("sub_room", 0))
+        if sr not in cache:
+            cache[sr] = json.dumps(build_policy_payload(room_id, sr), separators=(",", ":"))
+        enqueue_ws(conn, cache[sr], critical=True)
 
 
 async def admit_user_to_room(
@@ -7576,25 +8175,37 @@ async def admit_user_to_room(
     meta = room_meta[room_id]
     name = conn["name"]
     avatar_v = conn["avatar_v"]
+    sub_room = max(0, min(meta.get("num_rooms", 1) - 1, int(conn.get("sub_room", 0))))
+    conn["sub_room"] = sub_room
+
+    already_in_room = uid in rooms[room_id]
+    if already_in_room and rooms[room_id][uid]["ws"] is not conn["ws"]:
+        sub_room = max(0, min(meta.get("num_rooms", 1) - 1, int(rooms[room_id][uid].get("sub_room", sub_room))))
+        conn["sub_room"] = sub_room
+        await close_conn_gracefully(rooms[room_id][uid], close_ws=True)
+
     existing_users = [
         {"id": eid, "name": info["name"], "avatar_v": info["avatar_v"]}
         for eid, info in rooms[room_id].items()
-        if eid != uid
+        if eid != uid and int(info.get("sub_room", 0)) == sub_room
     ]
-    already_in_room = uid in rooms[room_id]
-    if already_in_room and rooms[room_id][uid]["ws"] is not conn["ws"]:
-        await close_conn_gracefully(rooms[room_id][uid], close_ws=True)
 
     rooms[room_id][uid] = conn
     rejoin_token = secrets.token_urlsafe(16)
     upload_token = secrets.token_urlsafe(16)
     meta["rejoin_tokens"][uid] = rejoin_token
     meta["upload_tokens"][uid] = upload_token
-    lk_token = mint_livekit_token(room_id, uid, name, is_host)
+    lk_token = mint_livekit_token(room_id, uid, name, is_host, sub_room=sub_room)
+    sharer_id, sharer_name = get_sub_sharer(meta, sub_room)
+    wb = get_sub_wb(meta, sub_room)
 
     payload = {
         "type": "all_users",
         "users": existing_users,
+        "all_members": get_all_members_list(room_id),
+        "num_rooms": meta.get("num_rooms", 1),
+        "sub_room": sub_room,
+        "rooms_allow_switch": meta.get("rooms_allow_switch", False),
         "is_host": is_host,
         "host_id": meta["host_id"],
         "require_screen_approval": meta["require_screen_approval"],
@@ -7603,12 +8214,12 @@ async def admit_user_to_room(
         "auto_record": meta["auto_record"],
         "is_recording": meta["is_recording"],
         "recording_by": meta["recording_by"],
-        "active_sharer": meta["active_sharer"],
-        "active_sharer_name": meta["active_sharer_name"],
+        "active_sharer": sharer_id,
+        "active_sharer_name": sharer_name,
         "waiting_count": len(waiting_rooms.get(room_id, {})),
-        "whiteboard_open": meta["whiteboard_open"],
-        "whiteboard_locked": meta["whiteboard_locked"],
-        "whiteboard_strokes": meta["whiteboard_strokes"],
+        "whiteboard_open": wb["open"],
+        "whiteboard_locked": wb["locked"],
+        "whiteboard_strokes": wb["strokes"],
         "chat_view_mode": meta.get("chat_view_mode", "standard"),
         "entry_bell_enabled": meta.get("entry_bell_enabled", True),
         "entry_bell_ringtone": meta.get("entry_bell_ringtone", "classic"),
@@ -7627,10 +8238,11 @@ async def admit_user_to_room(
 
     user_summary = {"id": uid, "name": name, "avatar_v": avatar_v}
     if broadcast_join and not already_in_room:
-        broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid)
+        broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid, sub_room=sub_room)
+    broadcast_all_members(room_id)
 
     if is_host:
-        broadcast_room(room_id, build_policy_payload(room_id), exclude_id=uid)
+        broadcast_policy_per_subroom(room_id, exclude_id=uid)
         if waiting_rooms.get(room_id):
             enqueue_ws(
                 conn,
@@ -7643,13 +8255,72 @@ async def admit_user_to_room(
                 }, separators=(",", ":")),
                 critical=True,
             )
-        for req_id, req_name in list(meta.get("pending_screen_requests", {}).items()):
+        for req_id, req_info in list(meta.get("pending_screen_requests", {}).items()):
+            req_name = req_info[0] if isinstance(req_info, tuple) else req_info
             enqueue_ws(
                 conn,
                 json.dumps({"type": "screen_share_request", "sender": req_id, "sender_name": req_name}, separators=(",", ":")),
                 critical=True,
             )
     return user_summary if not already_in_room else None
+
+
+async def switch_user_sub_room(room_id: str, uid: str, target_sub_room: int, transferred_by: str | None = None):
+    meta = room_meta.get(room_id)
+    if not meta or uid not in rooms.get(room_id, {}):
+        return
+    num_rooms = meta.get("num_rooms", 1)
+    target_sub = max(0, min(num_rooms - 1, int(target_sub_room)))
+    conn = rooms[room_id][uid]
+    old_sub = int(conn.get("sub_room", 0))
+    if old_sub == target_sub:
+        return
+
+    sharer_id, _ = get_sub_sharer(meta, old_sub)
+    if sharer_id == uid:
+        meta.get("sub_sharers", {}).pop(old_sub, None)
+
+    meta.get("approved_sharers", set()).discard(uid)
+    meta.get("pending_screen_requests", {}).pop(uid, None)
+
+    conn["sub_room"] = target_sub
+    broadcast_room(room_id, {"type": "user_left", "sender": uid}, exclude_id=uid, sub_room=old_sub)
+    if sharer_id == uid:
+        broadcast_room(room_id, build_policy_payload(room_id, old_sub), sub_room=old_sub)
+
+    asyncio.create_task(_remove_from_livekit(room_id, uid, old_sub))
+
+    user_summary = {"id": uid, "name": conn["name"], "avatar_v": conn["avatar_v"]}
+    broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid, sub_room=target_sub)
+
+    same_room_users = [
+        {"id": eid, "name": info["name"], "avatar_v": info["avatar_v"]}
+        for eid, info in rooms[room_id].items()
+        if eid != uid and int(info.get("sub_room", 0)) == target_sub
+    ]
+    is_host_user = (uid == meta.get("host_id"))
+    lk_token = mint_livekit_token(room_id, uid, conn["name"], is_host_user, sub_room=target_sub)
+    new_sharer_id, new_sharer_name = get_sub_sharer(meta, target_sub)
+    wb = get_sub_wb(meta, target_sub)
+
+    switch_payload = {
+        "type": "room_switched",
+        "sub_room": target_sub,
+        "num_rooms": num_rooms,
+        "rooms_allow_switch": meta.get("rooms_allow_switch", False),
+        "users": same_room_users,
+        "all_members": get_all_members_list(room_id),
+        "active_sharer": new_sharer_id,
+        "active_sharer_name": new_sharer_name,
+        "whiteboard_open": wb["open"],
+        "whiteboard_locked": wb["locked"],
+        "whiteboard_strokes": wb["strokes"],
+        "livekit_url": resolve_livekit_url_for_ws(conn["ws"]),
+        "livekit_token": lk_token,
+        "transferred_by": transferred_by,
+    }
+    enqueue_ws(conn, json.dumps(switch_payload, separators=(",", ":")), critical=True)
+    broadcast_all_members(room_id)
 
 
 async def admit_all_waiting_users(room_id: str):
@@ -7660,6 +8331,7 @@ async def admit_all_waiting_users(room_id: str):
     for wid, w_conn in list(waiting_rooms[room_id].items()):
         waiting_rooms[room_id].pop(wid, None)
         if len(rooms[room_id]) < MAX_USERS_PER_ROOM:
+            w_conn["sub_room"] = 0
             summary = await admit_user_to_room(room_id, wid, w_conn, False, broadcast_join=False)
             if summary:
                 admitted_summaries.append(summary)
@@ -7672,8 +8344,9 @@ async def admit_all_waiting_users(room_id: str):
     if admitted_summaries:
         batch_text = json.dumps({"type": "users_joined_batch", "users": admitted_summaries}, separators=(",", ":"))
         for uid, peer_conn in list(rooms.get(room_id, {}).items()):
-            if uid not in admitted_ids:
+            if uid not in admitted_ids and int(peer_conn.get("sub_room", 0)) == 0:
                 enqueue_ws(peer_conn, batch_text, critical=True)
+        broadcast_all_members(room_id)
     broadcast_waiting_count(room_id)
 
 
@@ -7693,11 +8366,14 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
     if room_id not in rooms:
         duration_mins = int(meeting_row["duration_minutes"] or 0) if meeting_row else 0
         ends_at = (datetime.now(timezone.utc) + timedelta(minutes=duration_mins)) if duration_mins > 0 else None
+        num_rooms = max(1, min(MAX_SUB_ROOMS, int(meeting_row.get("num_rooms") or 1))) if meeting_row else 1
         rooms[room_id] = {}
         waiting_rooms[room_id] = {}
         room_meta[room_id] = {
             "host_id": None,
             "host_secret": meeting_row.get("host_key") if meeting_row else None,
+            "num_rooms": num_rooms,
+            "rooms_allow_switch": False,
             "require_screen_approval": bool(meeting_row["require_screen_approval"]) if meeting_row else True,
             "require_join_approval": bool(meeting_row["require_join_approval"]) if meeting_row else False,
             "room_locked": False,
@@ -7710,15 +8386,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "avatars": {},
             "chat_files": {},
             "chat_bytes": 0,
-            "active_sharer": None,
-            "active_sharer_name": None,
+            "sub_sharers": {},
             "approved_sharers": set(),
             "pending_screen_requests": {},
             "is_recording": False,
             "recording_by": None,
-            "whiteboard_open": False,
-            "whiteboard_locked": False,
-            "whiteboard_strokes": [],
+            "sub_whiteboards": {},
             "chat_view_mode": "discord" if (meeting_row and meeting_row.get("chat_view_mode") == "discord") else "standard",
             "entry_bell_enabled": bool(meeting_row["entry_bell_enabled"]) if (meeting_row and meeting_row.get("entry_bell_enabled") is not None) else True,
             "entry_bell_ringtone": meeting_row["entry_bell_ringtone"] if (meeting_row and meeting_row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES) else "classic",
@@ -7731,7 +8404,15 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
     user_name = (name or auth_user.get("name") or "Guest").strip()[:60] or "Guest"
     out_queue: asyncio.Queue = asyncio.Queue(maxsize=WS_OUTBOUND_QUEUE_MAX)
     sender_task = asyncio.create_task(_ws_sender_loop(websocket, out_queue))
-    conn = {"ws": websocket, "name": user_name, "email": auth_user["email"], "avatar_v": "", "queue": out_queue, "sender_task": sender_task}
+    conn = {
+        "ws": websocket,
+        "name": user_name,
+        "email": auth_user["email"],
+        "avatar_v": "",
+        "sub_room": 0,
+        "queue": out_queue,
+        "sender_task": sender_task,
+    }
 
     is_host = False
     joined_or_waiting = False
@@ -7856,7 +8537,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             elif msg_type == "set_room_locked":
                 if client_id == meta["host_id"]:
                     meta["room_locked"] = bool(message.get("locked", False))
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "set_join_policy":
                 if client_id == meta["host_id"]:
@@ -7865,7 +8546,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     await upsert_meeting_policy(room_id, meta)
                     if not new_val and waiting_rooms.get(room_id):
                         await admit_all_waiting_users(room_id)
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "extend_meeting":
                 if client_id == meta["host_id"] and meta.get("ends_at"):
@@ -7874,53 +8555,107 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     except (TypeError, ValueError):
                         add_mins = 15
                     meta["ends_at"] = meta["ends_at"] + timedelta(minutes=add_mins)
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_policy_per_subroom(room_id)
                     broadcast_room(room_id, {"type": "meeting_extended", "minutes": add_mins, "by": user_name})
 
             elif client_id not in rooms.get(room_id, {}):
                 continue
 
+            elif msg_type == "switch_sub_room":
+                if client_id == meta["host_id"] or meta.get("rooms_allow_switch", False):
+                    try:
+                        dest = int(message.get("sub_room", 0))
+                    except (TypeError, ValueError):
+                        dest = 0
+                    await switch_user_sub_room(room_id, client_id, dest, transferred_by=None)
+
+            elif msg_type == "host_transfer_member":
+                if client_id == meta["host_id"] and target and target in rooms.get(room_id, {}):
+                    try:
+                        dest = int(message.get("sub_room", 0))
+                    except (TypeError, ValueError):
+                        dest = 0
+                    await switch_user_sub_room(room_id, target, dest, transferred_by=user_name)
+
+            elif msg_type == "host_transfer_all_main":
+                if client_id == meta["host_id"]:
+                    for uid, uconn in list(rooms.get(room_id, {}).items()):
+                        if int(uconn.get("sub_room", 0)) != 0:
+                            await switch_user_sub_room(room_id, uid, 0, transferred_by=user_name if uid != client_id else None)
+
+            elif msg_type == "set_rooms_allow_switch":
+                if client_id == meta["host_id"]:
+                    meta["rooms_allow_switch"] = bool(message.get("allow", False))
+                    broadcast_policy_per_subroom(room_id)
+
+            elif msg_type == "set_num_rooms":
+                if client_id == meta["host_id"]:
+                    try:
+                        new_count = max(1, min(MAX_SUB_ROOMS, int(message.get("num_rooms", 1))))
+                    except (TypeError, ValueError):
+                        new_count = meta.get("num_rooms", 1)
+                    meta["num_rooms"] = new_count
+                    for uid, uconn in list(rooms.get(room_id, {}).items()):
+                        if int(uconn.get("sub_room", 0)) >= new_count:
+                            await switch_user_sub_room(room_id, uid, 0, transferred_by=user_name if uid != client_id else None)
+                    await upsert_meeting_policy(room_id, meta)
+                    broadcast_policy_per_subroom(room_id)
+                    broadcast_all_members(room_id)
+
             elif msg_type == "wb_toggle":
-                meta["whiteboard_open"] = bool(message.get("open", False))
-                broadcast_room(room_id, {"type": "wb_toggle", "open": meta["whiteboard_open"], "by": user_name}, exclude_id=client_id)
+                sender_sub = int(conn.get("sub_room", 0))
+                wb = get_sub_wb(meta, sender_sub)
+                wb["open"] = bool(message.get("open", False))
+                broadcast_room(room_id, {"type": "wb_toggle", "open": wb["open"], "by": user_name}, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "wb_lock":
                 if client_id == meta["host_id"]:
-                    meta["whiteboard_locked"] = bool(message.get("locked", False))
-                    broadcast_room(room_id, {"type": "wb_lock", "locked": meta["whiteboard_locked"]})
+                    sender_sub = int(conn.get("sub_room", 0))
+                    wb = get_sub_wb(meta, sender_sub)
+                    wb["locked"] = bool(message.get("locked", False))
+                    broadcast_room(room_id, {"type": "wb_lock", "locked": wb["locked"]}, sub_room=sender_sub)
 
             elif msg_type == "wb_live":
-                if not meta["whiteboard_locked"] or client_id == meta["host_id"]:
+                sender_sub = int(conn.get("sub_room", 0))
+                wb = get_sub_wb(meta, sender_sub)
+                if not wb["locked"] or client_id == meta["host_id"]:
                     message["sender"] = client_id
-                    broadcast_room(room_id, message, exclude_id=client_id, critical=False)
+                    broadcast_room(room_id, message, exclude_id=client_id, critical=False, sub_room=sender_sub)
 
             elif msg_type == "wb_commit":
-                if not meta["whiteboard_locked"] or client_id == meta["host_id"]:
+                sender_sub = int(conn.get("sub_room", 0))
+                wb = get_sub_wb(meta, sender_sub)
+                if not wb["locked"] or client_id == meta["host_id"]:
                     stroke = message.get("stroke")
                     if isinstance(stroke, dict) and len(json.dumps(stroke)) <= 120_000:
                         stroke["sender"] = client_id
-                        meta["whiteboard_strokes"].append(stroke)
-                        if len(meta["whiteboard_strokes"]) > MAX_WB_STROKES:
-                            meta["whiteboard_strokes"] = meta["whiteboard_strokes"][-MAX_WB_STROKES:]
-                        broadcast_room(room_id, {"type": "wb_commit", "stroke": stroke}, exclude_id=client_id)
+                        wb["strokes"].append(stroke)
+                        if len(wb["strokes"]) > MAX_WB_STROKES:
+                            wb["strokes"] = wb["strokes"][-MAX_WB_STROKES:]
+                        broadcast_room(room_id, {"type": "wb_commit", "stroke": stroke}, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "wb_undo":
                 stroke_id = message.get("stroke_id")
+                sender_sub = int(conn.get("sub_room", 0))
+                wb = get_sub_wb(meta, sender_sub)
                 if stroke_id:
-                    before = len(meta["whiteboard_strokes"])
-                    meta["whiteboard_strokes"] = [
-                        s for s in meta["whiteboard_strokes"]
+                    before = len(wb["strokes"])
+                    wb["strokes"] = [
+                        s for s in wb["strokes"]
                         if not (s.get("id") == stroke_id and (s.get("sender") == client_id or client_id == meta["host_id"]))
                     ]
-                    if len(meta["whiteboard_strokes"]) != before:
-                        broadcast_room(room_id, {"type": "wb_undo", "stroke_id": stroke_id}, exclude_id=client_id)
+                    if len(wb["strokes"]) != before:
+                        broadcast_room(room_id, {"type": "wb_undo", "stroke_id": stroke_id}, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "wb_clear":
-                if not meta["whiteboard_locked"] or client_id == meta["host_id"]:
-                    meta["whiteboard_strokes"].clear()
-                    broadcast_room(room_id, {"type": "wb_clear", "by": user_name}, exclude_id=client_id)
+                sender_sub = int(conn.get("sub_room", 0))
+                wb = get_sub_wb(meta, sender_sub)
+                if not wb["locked"] or client_id == meta["host_id"]:
+                    wb["strokes"].clear()
+                    broadcast_room(room_id, {"type": "wb_clear", "by": user_name}, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "chat_public":
+                sender_sub = int(conn.get("sub_room", 0))
                 clean_msg = {
                     "type": "chat_public",
                     "msgId": str(message.get("msgId", ""))[:64],
@@ -7930,9 +8665,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     "attachments": sanitize_attachments(room_id, message.get("attachments")),
                 }
                 if clean_msg["text"] or clean_msg["attachments"]:
-                    broadcast_room(room_id, clean_msg, exclude_id=client_id)
+                    broadcast_room(room_id, clean_msg, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "reaction":
+                sender_sub = int(conn.get("sub_room", 0))
                 emoji = str(message.get("emoji") or "")[:16]
                 if emoji:
                     broadcast_room(
@@ -7940,9 +8676,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         {"type": "reaction", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "emoji": emoji},
                         exclude_id=client_id,
                         critical=False,
+                        sub_room=sender_sub,
                     )
 
             elif msg_type == "caption":
+                sender_sub = int(conn.get("sub_room", 0))
                 cap_text = str(message.get("text") or "")[:500]
                 if cap_text:
                     broadcast_room(
@@ -7950,6 +8688,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         {"type": "caption", "msgId": str(message.get("msgId", ""))[:64], "sender": client_id, "sender_name": user_name, "text": cap_text, "is_final": bool(message.get("is_final"))},
                         exclude_id=client_id,
                         critical=False,
+                        sub_room=sender_sub,
                     )
 
             elif msg_type == "chat_private":
@@ -7986,16 +8725,18 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         meta["approved_sharers"].clear()
                         meta["pending_screen_requests"].clear()
                     await upsert_meeting_policy(room_id, meta)
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "screen_share_request":
-                if meta["active_sharer"] and meta["active_sharer"] != client_id:
-                    enqueue_ws(conn, json.dumps({"type": "screen_share_denied", "reason": f"{meta['active_sharer_name']} is already sharing their screen."}), critical=True)
+                sender_sub = int(conn.get("sub_room", 0))
+                sharer_id, sharer_name = get_sub_sharer(meta, sender_sub)
+                if sharer_id and sharer_id != client_id:
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_denied", "reason": f"{sharer_name} is already sharing their screen."}), critical=True)
                 elif not meta["require_screen_approval"] or client_id == meta["host_id"]:
                     meta["approved_sharers"].add(client_id)
                     enqueue_ws(conn, json.dumps({"type": "screen_share_approved"}), critical=True)
                 else:
-                    meta["pending_screen_requests"][client_id] = user_name
+                    meta["pending_screen_requests"][client_id] = (user_name, sender_sub)
                     host_id = meta["host_id"]
                     if host_id and host_id in rooms.get(room_id, {}):
                         enqueue_ws(
@@ -8010,10 +8751,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             elif msg_type == "screen_share_decision":
                 if client_id == meta["host_id"] and target in rooms.get(room_id, {}):
                     meta["pending_screen_requests"].pop(target, None)
+                    t_sub = int(rooms[room_id][target].get("sub_room", 0))
+                    sharer_id, sharer_name = get_sub_sharer(meta, t_sub)
                     approved = bool(message.get("approved"))
                     if approved:
-                        if meta["active_sharer"] and meta["active_sharer"] != target:
-                            enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_denied", "reason": f"{meta['active_sharer_name']} is currently sharing."}), critical=True)
+                        if sharer_id and sharer_id != target:
+                            enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_denied", "reason": f"{sharer_name} is currently sharing."}), critical=True)
                         else:
                             meta["approved_sharers"].add(target)
                             enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_approved"}), critical=True)
@@ -8022,32 +8765,35 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_denied", "reason": "The meeting host declined your screen share request."}), critical=True)
 
             elif msg_type == "screen_share_started":
-                if meta["active_sharer"] and meta["active_sharer"] != client_id:
-                    enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": f"{meta['active_sharer_name']} is already sharing their screen."}), critical=True)
+                sender_sub = int(conn.get("sub_room", 0))
+                sharer_id, sharer_name = get_sub_sharer(meta, sender_sub)
+                if sharer_id and sharer_id != client_id:
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": f"{sharer_name} is already sharing their screen."}), critical=True)
                 elif meta["require_screen_approval"] and client_id != meta["host_id"] and client_id not in meta["approved_sharers"]:
                     enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": "Host approval is required to share your screen."}), critical=True)
                 else:
                     meta["approved_sharers"].discard(client_id)
                     meta["pending_screen_requests"].pop(client_id, None)
-                    meta["active_sharer"] = client_id
-                    meta["active_sharer_name"] = user_name
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    meta.setdefault("sub_sharers", {})[sender_sub] = (client_id, user_name)
+                    broadcast_room(room_id, build_policy_payload(room_id, sender_sub), sub_room=sender_sub)
 
             elif msg_type == "screen_share_stopped":
-                if meta["active_sharer"] == client_id:
-                    meta["active_sharer"] = None
-                    meta["active_sharer_name"] = None
+                sender_sub = int(conn.get("sub_room", 0))
+                sharer_id, _ = get_sub_sharer(meta, sender_sub)
+                if sharer_id == client_id:
+                    meta.get("sub_sharers", {}).pop(sender_sub, None)
                     await asyncio.sleep(0)
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_room(room_id, build_policy_payload(room_id, sender_sub), sub_room=sender_sub)
 
             elif msg_type == "host_stop_share":
-                if client_id == meta["host_id"] and meta["active_sharer"]:
-                    sharer_id = meta["active_sharer"]
-                    meta["active_sharer"] = None
-                    meta["active_sharer_name"] = None
-                    if sharer_id in rooms.get(room_id, {}):
-                        enqueue_ws(rooms[room_id][sharer_id], json.dumps({"type": "screen_share_revoked", "reason": "The meeting host stopped your screen share."}), critical=True)
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                if client_id == meta["host_id"]:
+                    sender_sub = int(conn.get("sub_room", 0))
+                    sharer_id, _ = get_sub_sharer(meta, sender_sub)
+                    if sharer_id:
+                        meta.get("sub_sharers", {}).pop(sender_sub, None)
+                        if sharer_id in rooms.get(room_id, {}):
+                            enqueue_ws(rooms[room_id][sharer_id], json.dumps({"type": "screen_share_revoked", "reason": "The meeting host stopped your screen share."}), critical=True)
+                        broadcast_room(room_id, build_policy_payload(room_id, sender_sub), sub_room=sender_sub)
 
             elif msg_type == "host_mute_member":
                 if client_id == meta["host_id"] and target and target != client_id and target in rooms.get(room_id, {}):
@@ -8055,13 +8801,14 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
             elif msg_type == "host_mute_all":
                 if client_id == meta["host_id"]:
-                    broadcast_room(room_id, {"type": "muted_by_host", "by": user_name}, exclude_id=client_id)
+                    sender_sub = int(conn.get("sub_room", 0))
+                    broadcast_room(room_id, {"type": "muted_by_host", "by": user_name}, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "set_chat_view_mode":
                 if client_id == meta["host_id"]:
                     meta["chat_view_mode"] = "discord" if message.get("chat_view_mode") == "discord" else "standard"
                     await upsert_meeting_policy(room_id, meta)
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "set_bell_policy":
                 if client_id == meta["host_id"]:
@@ -8072,7 +8819,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         if rt in VALID_BELL_RINGTONES:
                             meta["entry_bell_ringtone"] = rt
                     await upsert_meeting_policy(room_id, meta)
-                    broadcast_room(room_id, build_policy_payload(room_id))
+                    broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "host_kick_member":
                 if client_id == meta["host_id"] and target and target != client_id:
@@ -8095,6 +8842,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         broadcast_waiting_count(room_id)
                     elif target in rooms.get(room_id, {}):
                         t_conn = rooms[room_id].pop(target)
+                        t_sub = int(t_conn.get("sub_room", 0))
                         if t_conn.get("email"):
                             meta.setdefault("kicked_emails", set()).add(t_conn["email"])
                         t_name = t_conn["name"]
@@ -8104,20 +8852,21 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         meta["approved_sharers"].discard(target)
                         meta["pending_screen_requests"].pop(target, None)
                         policy_changed = False
-                        if meta["active_sharer"] == target:
-                            meta["active_sharer"] = None
-                            meta["active_sharer_name"] = None
+                        sharer_id, _ = get_sub_sharer(meta, t_sub)
+                        if sharer_id == target:
+                            meta.get("sub_sharers", {}).pop(t_sub, None)
                             policy_changed = True
                         try:
                             await asyncio.wait_for(t_conn["ws"].send_text(kick_payload), timeout=1.5)
                         except Exception:
                             pass
                         await close_conn_gracefully(t_conn, close_ws=True)
-                        broadcast_room(room_id, {"type": "user_left", "sender": target})
+                        broadcast_room(room_id, {"type": "user_left", "sender": target}, sub_room=t_sub)
                         broadcast_room(room_id, {"type": "member_kicked", "target": target, "name": t_name, "by": user_name})
+                        broadcast_all_members(room_id)
                         if policy_changed and rooms.get(room_id):
-                            broadcast_room(room_id, build_policy_payload(room_id))
-                        asyncio.create_task(_remove_from_livekit(room_id, target))
+                            broadcast_room(room_id, build_policy_payload(room_id, t_sub), sub_room=t_sub)
+                        asyncio.create_task(_remove_from_livekit(room_id, target, t_sub))
 
     except (WebSocketDisconnect, Exception):
         pass
@@ -8133,6 +8882,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             broadcast_waiting_count(room_id)
 
         if room_id in rooms and client_id in rooms[room_id] and rooms[room_id][client_id]["ws"] is websocket:
+            left_sub = int(rooms[room_id][client_id].get("sub_room", 0))
             del rooms[room_id][client_id]
             meta["rejoin_tokens"].pop(client_id, None)
             meta["upload_tokens"].pop(client_id, None)
@@ -8140,25 +8890,29 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             meta["approved_sharers"].discard(client_id)
             meta["pending_screen_requests"].pop(client_id, None)
 
-            policy_changed = False
+            sharer_changed = False
+            host_changed = False
             recording_stopped = False
-            if meta["active_sharer"] == client_id:
-                meta["active_sharer"] = None
-                meta["active_sharer_name"] = None
-                policy_changed = True
+            sharer_id, _ = get_sub_sharer(meta, left_sub)
+            if sharer_id == client_id:
+                meta.get("sub_sharers", {}).pop(left_sub, None)
+                sharer_changed = True
             if meta["host_id"] == client_id:
                 if meta["is_recording"]:
                     meta["is_recording"] = False
                     meta["recording_by"] = None
                     recording_stopped = True
                 meta["host_id"] = None
-                policy_changed = True
+                host_changed = True
 
-            broadcast_room(room_id, {"type": "user_left", "sender": client_id})
+            broadcast_room(room_id, {"type": "user_left", "sender": client_id}, sub_room=left_sub)
+            broadcast_all_members(room_id)
             if recording_stopped and rooms[room_id]:
                 broadcast_room(room_id, {"type": "recording_status", "is_recording": False})
-            if policy_changed and rooms[room_id]:
-                broadcast_room(room_id, build_policy_payload(room_id))
+            if host_changed and rooms[room_id]:
+                broadcast_policy_per_subroom(room_id)
+            elif sharer_changed and rooms[room_id]:
+                broadcast_room(room_id, build_policy_payload(room_id, left_sub), sub_room=left_sub)
 
         if room_id in rooms and not rooms[room_id] and not waiting_rooms.get(room_id):
             cleanup_room_resources(room_id)
