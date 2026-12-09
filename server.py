@@ -3895,10 +3895,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       card.querySelector(".dismiss-btn").onclick = () => card.remove();
       bannerContainer.appendChild(card);
     }
+    let recAudioSyncTimer = null, recVideoTrack = null, recCtx = null;
+
     function attachAudioTrackToRecorder(mediaStreamTrack) {
       if (!isRecordingLocally || !recAudioCtx || !recAudioDest || !mediaStreamTrack || recConnectedTrackIds.has(mediaStreamTrack.id)) return;
-      try { recAudioCtx.createMediaStreamSource(new MediaStream([mediaStreamTrack])).connect(recAudioDest); recConnectedTrackIds.add(mediaStreamTrack.id); } catch {}
+      try {
+        recAudioCtx.createMediaStreamSource(new MediaStream([mediaStreamTrack])).connect(recAudioDest);
+        recConnectedTrackIds.add(mediaStreamTrack.id);
+      } catch {}
     }
+
     function syncAllAudioToRecorder() {
       if (!isRecordingLocally || !lkRoom) return;
       const lm = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
@@ -3906,102 +3912,350 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const lsa = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio);
       if (lsa?.track?.mediaStreamTrack) attachAudioTrackToRecorder(lsa.track.mediaStreamTrack);
       for (const p of lkRoom.remoteParticipants.values()) {
-        for (const pub of p.trackPublications.values()) { if (pub.isSubscribed && pub.track?.kind === LivekitClient.Track.Kind.Audio && pub.track.mediaStreamTrack) attachAudioTrackToRecorder(pub.track.mediaStreamTrack); }
+        for (const pub of p.trackPublications.values()) {
+          if (pub.isSubscribed && pub.track?.kind === LivekitClient.Track.Kind.Audio && pub.track.mediaStreamTrack) {
+            attachAudioTrackToRecorder(pub.track.mediaStreamTrack);
+          }
+        }
       }
     }
+
     function drawRecorderFrame(ctx) {
-      ctx.fillStyle = "#202124"; ctx.fillRect(0, 0, recCanvas.width, recCanvas.height);
-      if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
-        drawContained(ctx, screenStageVideo, 0, 0, recCanvas.width, recCanvas.height);
-        return;
+      const stageEl = document.getElementById("stage");
+      const stageRect = stageEl?.getBoundingClientRect();
+      const sw = Math.max(640, Math.round(stageRect?.width || 1280));
+      const sh = Math.max(360, Math.round(stageRect?.height || 720));
+      const w = recCanvas.width, h = recCanvas.height;
+      const scale = Math.min(w / sw, h / sh);
+      const ox = (w - sw * scale) / 2, oy = (h - sh * scale) / 2;
+
+      const cs = getComputedStyle(document.documentElement);
+      const bgPage = cs.getPropertyValue("--bg-page").trim() || "#202124";
+      const bgSurf = cs.getPropertyValue("--bg-surface").trim() || "#3c4043";
+      const textMuted = cs.getPropertyValue("--text-muted").trim() || "#9aa0a6";
+
+      ctx.fillStyle = bgPage;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.scale(scale, scale);
+
+      const rel = (el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          x: r.left - (stageRect?.left || 0),
+          y: r.top - (stageRect?.top || 0),
+          w: r.width,
+          h: r.height
+        };
+      };
+
+      if (!screenStage.classList.contains("hidden")) {
+        const sr = rel(screenStage);
+        if (sr.w > 4 && sr.h > 4) {
+          ctx.save();
+          drawRoundedRectPath(ctx, sr.x, sr.y, sr.w, sr.h, 14);
+          ctx.clip();
+          ctx.fillStyle = "#17181b";
+          ctx.fillRect(sr.x, sr.y, sr.w, sr.h);
+          ctx.fillStyle = "#8ab4f8";
+          ctx.font = "600 13px system-ui, sans-serif";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(screenStageLabel.textContent || "Screen Share", sr.x + 12, sr.y + 8);
+          const vid = !screenStageVideo.classList.contains("hidden") ? screenStageVideo : localScreenMirrorVideo;
+          if (vid && vid.readyState >= 2 && vid.videoWidth > 0) {
+            const vr = !screenStageVideo.classList.contains("hidden")
+              ? rel(screenStageVideo)
+              : { x: sr.x + 10, y: sr.y + 30, w: sr.w - 20, h: sr.h - 38 };
+            drawContained(ctx, vid, vr.x, vr.y, Math.max(10, vr.w), Math.max(10, vr.h));
+          }
+          ctx.restore();
+        }
       }
-      if (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) {
-        drawContained(ctx, localScreenMirrorVideo, 0, 0, recCanvas.width, recCanvas.height);
-        return;
+
+      if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
+        const wr = rel(wbCanvas);
+        if (wr.w > 4 && wr.h > 4) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(wr.x, wr.y, wr.w, wr.h);
+          ctx.drawImage(wbCanvas, wr.x, wr.y, wr.w, wr.h);
+        }
       }
-      if (wbOpen && !whiteboardStage.classList.contains("hidden")) { drawContained(ctx, wbCanvas, 0, 0, recCanvas.width, recCanvas.height); return; }
-      const tiles = Array.from(videoGrid.querySelectorAll(".video-tile")), count = Math.max(1, tiles.length), cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols), cellW = recCanvas.width / cols, cellH = recCanvas.height / rows;
-      tiles.forEach((tile, i) => {
-        const x = (i % cols) * cellW, y = Math.floor(i / cols) * cellH;
-        ctx.fillStyle = "#3c4043"; ctx.fillRect(x + 4, y + 4, cellW - 8, cellH - 8);
+
+      for (const tile of Array.from(videoGrid.querySelectorAll(".video-tile"))) {
+        const r = rel(tile);
+        if (r.w <= 4 || r.h <= 4 || r.y + r.h < 0 || r.y > sh) continue;
+        const isSpeaking = tile.classList.contains("speaking");
+
+        ctx.save();
+        drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12);
+        ctx.clip();
+        ctx.fillStyle = bgSurf;
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+
         const vid = tile.querySelector("video"), ph = tile.querySelector(".placeholder");
-        if (vid && !(ph && !ph.classList.contains("hidden")) && vid.videoWidth > 0) drawContained(ctx, vid, x + 4, y + 4, cellW - 8, cellH - 8);
-        else { ctx.fillStyle = "#9aa0a6"; ctx.font = "20px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText(ph?.querySelector(".ph-text")?.textContent || "Camera Off", x + cellW / 2, y + cellH / 2); }
-        ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(x + 12, y + cellH - 36, Math.min(cellW - 24, 240), 26);
-        ctx.fillStyle = "#fff"; ctx.font = "14px system-ui, sans-serif"; ctx.textAlign = "left";
-        ctx.fillText(tile.querySelector(".label")?.textContent || "", x + 18, y + cellH - 18);
-      });
+        if (vid && ph && ph.classList.contains("hidden") && vid.readyState >= 2 && vid.videoWidth > 0) {
+          drawCovered(ctx, vid, r.x, r.y, r.w, r.h);
+        } else {
+          const avImg = ph?.querySelector(".avatar-circle img");
+          const avText = ph?.querySelector(".avatar-circle")?.textContent?.trim() || "U";
+          const phText = ph?.querySelector(".ph-text")?.textContent?.trim() || "Camera Off";
+
+          if (avImg && avImg.complete && avImg.naturalWidth > 0) {
+            const sq = Math.min(r.w * 0.92, r.h * 0.88);
+            drawCovered(ctx, avImg, r.x + (r.w - sq) / 2, r.y + (r.h - sq) / 2, sq, sq);
+            ctx.font = "500 11px system-ui, sans-serif";
+            const pw = ctx.measureText(phText).width + 14;
+            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+            drawRoundedRectPath(ctx, r.x + r.w - pw - 10, r.y + r.h - 27, pw, 20, 6);
+            ctx.fill();
+            ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(phText, r.x + r.w - pw / 2 - 10, r.y + r.h - 17);
+          } else {
+            const rad = Math.min(48, Math.max(20, Math.min(r.w, r.h) * 0.16));
+            const cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 10;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.fillStyle = "#1a73e8";
+            ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = `700 ${Math.round(rad * 0.68)}px system-ui, sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(avText.slice(0, 2).toUpperCase(), cx, cy);
+            ctx.restore();
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(138, 180, 248, 0.7)";
+            ctx.stroke();
+
+            ctx.fillStyle = textMuted;
+            ctx.font = "500 12px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            ctx.fillText(phText, cx, cy + rad + 8);
+          }
+        }
+
+        const labelText = tile.querySelector(".label")?.textContent?.trim() || "";
+        if (labelText) {
+          ctx.font = "500 12px system-ui, sans-serif";
+          const tw = Math.min(r.w - 24, ctx.measureText(labelText).width + 16);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+          drawRoundedRectPath(ctx, r.x + 10, r.y + r.h - 28, tw, 21, 6);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(labelText, r.x + 18, r.y + r.h - 17.5, Math.max(20, tw - 16));
+        }
+
+        const tileReact = tile.querySelector(".tile-reaction")?.textContent?.trim();
+        if (tileReact) {
+          ctx.font = "22px system-ui, sans-serif";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(tileReact, r.x + 12, r.y + 10);
+        }
+        ctx.restore();
+
+        drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12);
+        ctx.lineWidth = isSpeaking ? 3 : 1;
+        ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "transparent";
+        ctx.stroke();
+      }
+
+      if (!captionBar.classList.contains("hidden")) {
+        const cr = rel(captionBar);
+        if (cr.w > 10 && cr.h > 10) {
+          ctx.fillStyle = "rgba(32, 33, 36, 0.9)";
+          drawRoundedRectPath(ctx, cr.x, cr.y, cr.w, cr.h, 10);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "500 14px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`${captionSpeaker.textContent} ${captionText.textContent}`.trim(), cr.x + cr.w / 2, cr.y + cr.h / 2, cr.w - 16);
+        }
+      }
+
+      ctx.restore();
+      try { recVideoTrack?.requestFrame?.(); } catch {}
     }
+
     function fixWebmSeekable(rawBlob, durationMs) {
       return new Promise((resolve) => {
         if (typeof ysFixWebmDuration === "function") { try { ysFixWebmDuration(rawBlob, durationMs, (b) => resolve(b || rawBlob), { logger: false }); return; } catch {} }
         resolve(rawBlob);
       });
     }
+
     async function startHostRecording() {
       if (!isHost || currentHostId !== clientId) { showNoticeBanner("🔒 Only the meeting host can record this meeting.", "denied", 3500); return; }
       if (isRecordingLocally) return;
       const saveRoomId = currentRoomId || "meeting";
       try {
-        recCanvas = document.createElement("canvas"); recCanvas.width = 1280; recCanvas.height = 720;
-        const ctx = recCanvas.getContext("2d", { alpha: false, desynchronized: true });
+        recCanvas = document.createElement("canvas");
+        recCanvas.width = 1280;
+        recCanvas.height = 720;
+        recCtx = recCanvas.getContext("2d", { alpha: false, desynchronized: true });
+
         recAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
         if (recAudioCtx.state === "suspended") await recAudioCtx.resume();
         recAudioDest = recAudioCtx.createMediaStreamDestination();
         recSilentOsc = recAudioCtx.createOscillator();
-        const sg = recAudioCtx.createGain(); sg.gain.value = 0; recSilentOsc.connect(sg); sg.connect(recAudioDest); recSilentOsc.start();
-        isRecordingLocally = true; recConnectedTrackIds = new Set(); syncAllAudioToRecorder(); drawRecorderFrame(ctx);
+        const sg = recAudioCtx.createGain();
+        sg.gain.value = 0.0001;
+        recSilentOsc.connect(sg);
+        sg.connect(recAudioDest);
+        recSilentOsc.start();
+
+        isRecordingLocally = true;
+        recConnectedTrackIds = new Set();
+        syncAllAudioToRecorder();
+        recAudioSyncTimer = setInterval(syncAllAudioToRecorder, 1000);
+
+        const canvasStream = recCanvas.captureStream(30);
+        recVideoTrack = canvasStream.getVideoTracks()[0] || null;
+        drawRecorderFrame(recCtx);
+
         try {
           const workerCode = `let t=null; self.onmessage=(e)=>{ if(e.data==="start"){clearInterval(t);t=setInterval(()=>self.postMessage(0),33);} else if(e.data==="stop"){clearInterval(t);t=null;} };`;
           recWorkerUrl = URL.createObjectURL(new Blob([workerCode], { type: "application/javascript" }));
-          recWorker = new Worker(recWorkerUrl); recWorker.onmessage = () => drawRecorderFrame(ctx); recWorker.postMessage("start");
-        } catch { recDrawTimer = setInterval(() => drawRecorderFrame(ctx), 33); }
-        const canvasStream = recCanvas.captureStream(30), combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...recAudioDest.stream.getAudioTracks()]);
+          recWorker = new Worker(recWorkerUrl);
+          recWorker.onmessage = () => { if (recCtx) drawRecorderFrame(recCtx); };
+          recWorker.postMessage("start");
+        } catch {
+          recDrawTimer = setInterval(() => { if (recCtx) drawRecorderFrame(recCtx); }, 33);
+        }
+
+        const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...recAudioDest.stream.getAudioTracks()]);
         let mimeType = "";
-        for (const c of ["video/webm;codecs=h264,opus", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"]) { if (MediaRecorder.isTypeSupported(c)) { mimeType = c; break; } }
+        for (const c of [
+          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+          "video/mp4;codecs=avc1,mp4a.40.2",
+          "video/mp4;codecs=h264,aac",
+          "video/mp4",
+          "video/webm;codecs=vp8,opus",
+          "video/webm;codecs=vp9,opus",
+          "video/webm"
+        ]) {
+          if (MediaRecorder.isTypeSupported(c)) { mimeType = c; break; }
+        }
+        const isNativeMp4 = mimeType.includes("mp4");
         recordedChunks = [];
-        try { mediaRecorder = mimeType ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 3_500_000 }) : new MediaRecorder(combinedStream); }
-        catch { mediaRecorder = new MediaRecorder(combinedStream); }
-        mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
+        try {
+          mediaRecorder = mimeType
+            ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 3_500_000, audioBitsPerSecond: 128_000 })
+            : new MediaRecorder(combinedStream);
+        } catch {
+          mediaRecorder = new MediaRecorder(combinedStream);
+        }
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+
         recStopPromise = new Promise((resolve) => {
           mediaRecorder.onstop = async () => {
             const totalDurationMs = Math.max(500, Date.now() - recStartTime);
+            clearInterval(recAudioSyncTimer); recAudioSyncTimer = null;
             if (recWorker) { recWorker.postMessage("stop"); recWorker.terminate(); recWorker = null; }
             if (recWorkerUrl) { URL.revokeObjectURL(recWorkerUrl); recWorkerUrl = null; }
             if (recDrawTimer) { clearInterval(recDrawTimer); recDrawTimer = null; }
             canvasStream.getTracks().forEach(t => t.stop());
+            recVideoTrack = null; recCtx = null;
             if (recSilentOsc) { try { recSilentOsc.stop(); } catch {} recSilentOsc = null; }
             if (recAudioCtx) { recAudioCtx.close().catch(() => {}); recAudioCtx = null; }
             recAudioDest = null; recConnectedTrackIds.clear();
-            if (recordedChunks.length === 0) { showNoticeBanner("⚠️ Recording stopped but captured 0 bytes.", "denied", 4500); resolve(); return; }
-            const rawBlob = new Blob(recordedChunks, { type: mediaRecorder?.mimeType || mimeType || "video/webm" }); recordedChunks = [];
-            const fixedBlob = await fixWebmSeekable(rawBlob, totalDurationMs);
-            let serverSavedMsg = "";
+
+            if (recordedChunks.length === 0) {
+              showNoticeBanner("⚠️ Recording stopped but captured 0 bytes.", "denied", 4500);
+              resolve();
+              return;
+            }
+
+            const actualMime = mediaRecorder?.mimeType || mimeType || (isNativeMp4 ? "video/mp4" : "video/webm");
+            const actualIsMp4 = actualMime.includes("mp4");
+            const rawBlob = new Blob(recordedChunks, { type: actualMime });
+            recordedChunks = [];
+
+            const finalBlob = actualIsMp4 ? rawBlob : await fixWebmSeekable(rawBlob, totalDurationMs);
+            const ext = actualIsMp4 ? "mp4" : "webm";
+            let serverRecInfo = null;
             try {
               const hk = localStorage.getItem(`vc_host_key_${saveRoomId}`) || sessionStorage.getItem(`vc_host_key_${saveRoomId}`) || "";
-              const resp = await fetch(`/api/recordings/${encodeURIComponent(saveRoomId)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Host-Key": hk }, body: fixedBlob });
-              if (resp.ok) serverSavedMsg = `Saved to recordings/${(await resp.json()).filename} & Downloads!`;
+              const resp = await fetch(`/api/recordings/${encodeURIComponent(saveRoomId)}`, {
+                method: "POST",
+                headers: { "Content-Type": actualMime, "X-Rec-Ext": ext, "X-Host-Key": hk },
+                body: finalBlob
+              });
+              if (resp.ok) serverRecInfo = await resp.json();
             } catch {}
-            const url = URL.createObjectURL(fixedBlob), a = document.createElement("a");
-            a.href = url; a.download = `meeting-${saveRoomId}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.webm`;
-            document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-            showNoticeBanner(`💾 ${serverSavedMsg || "Seekable recording saved to your Downloads folder!"}`, "approved", 6000);
+
+            const dlHref = serverRecInfo?.url ? `${serverRecInfo.url}?download=1` : URL.createObjectURL(finalBlob);
+            const dlName = serverRecInfo?.filename || `meeting-${saveRoomId}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext}`;
+            const a = document.createElement("a");
+            a.href = dlHref;
+            a.download = dlName;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (!serverRecInfo?.url) setTimeout(() => URL.revokeObjectURL(dlHref), 5000);
+
+            showNoticeBanner(
+              serverRecInfo?.filename
+                ? `💾 Saved ${serverRecInfo.filename} to recordings/ & Downloads!`
+                : `💾 Recording saved (${dlName})!`,
+              "approved",
+              6000
+            );
             if (isMainHostServer) loadRecordings();
             resolve();
           };
         });
-        recStartTime = Date.now(); mediaRecorder.start(2000); isMeetingRecording = true;
-        sendSignal({ type: "recording_started" }); updateRecordingUI(true, getDisplayName()); updateControlButtons();
-      } catch (err) { isRecordingLocally = false; showNoticeBanner(`❌ Could not start recording: ${err.message}`, "denied"); }
+
+        recStartTime = Date.now();
+        mediaRecorder.start(250);
+        isMeetingRecording = true;
+        sendSignal({ type: "recording_started" });
+        updateRecordingUI(true, getDisplayName());
+        updateControlButtons();
+        showNoticeBanner(`🔴 Recording started (${isNativeMp4 ? "MP4" : "HD Video"})...`, "approved", 2500);
+      } catch (err) {
+        isRecordingLocally = false;
+        clearInterval(recAudioSyncTimer); recAudioSyncTimer = null;
+        showNoticeBanner(`❌ Could not start recording: ${err.message}`, "denied");
+      }
     }
+
     async function stopHostRecording(notifyServer = true) {
       if (!isRecordingLocally) return;
-      isRecordingLocally = false; isMeetingRecording = false;
+      isRecordingLocally = false;
+      isMeetingRecording = false;
       if (notifyServer) sendSignal({ type: "recording_stopped" });
-      updateRecordingUI(false); updateControlButtons();
-      if (mediaRecorder && mediaRecorder.state !== "inactive") { try { mediaRecorder.requestData(); } catch {} mediaRecorder.stop(); if (recStopPromise) await recStopPromise; }
-      mediaRecorder = null; recStopPromise = null;
+      updateRecordingUI(false);
+      updateControlButtons();
+      const elapsed = Date.now() - recStartTime;
+      if (elapsed < 450) await new Promise(r => setTimeout(r, 450 - elapsed));
+      if (recCtx) drawRecorderFrame(recCtx);
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        try { mediaRecorder.requestData(); } catch {}
+        await new Promise(r => setTimeout(r, 120));
+        mediaRecorder.stop();
+        if (recStopPromise) await recStopPromise;
+      }
+      mediaRecorder = null;
+      recStopPromise = null;
     }
+
     function drawContained(ctx, sourceEl, dx, dy, dw, dh) {
       const vw = sourceEl.videoWidth || sourceEl.width, vh = sourceEl.videoHeight || sourceEl.height;
       if (!vw || !vh) return null;
@@ -4009,6 +4263,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       ctx.drawImage(sourceEl, x, y, w, h);
       return { x, y, w, h };
     }
+
     function updateRecordingUI(recording, byName = "Host") {
       isMeetingRecording = recording; recordingPill.classList.toggle("hidden", !recording);
       recordingPill.textContent = "● REC"; recordingPill.title = recording ? `Recording by ${byName}` : "";
@@ -7949,6 +8204,34 @@ async def get_chat_file(room_id: str, file_id: str, token: str = "", download: i
     )
 
 
+def _convert_webm_to_mp4(src_webm: Path, dst_mp4: Path) -> bool:
+    import shutil
+    ffmpeg_exe = shutil.which("ffmpeg")
+    if not ffmpeg_exe:
+        try:
+            import imageio_ffmpeg
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            ffmpeg_exe = None
+    if not ffmpeg_exe:
+        return False
+    try:
+        proc = subprocess.run(
+            [
+                ffmpeg_exe, "-y", "-i", str(src_webm),
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+                str(dst_mp4),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=180,
+        )
+        return proc.returncode == 0 and dst_mp4.exists() and dst_mp4.stat().st_size > 0
+    except Exception:
+        return False
+
+
 @app.post("/api/recordings/{room_id}")
 async def save_recording(room_id: str, request: Request):
     validate_safe_id(room_id, "room ID")
@@ -7967,17 +8250,40 @@ async def save_recording(room_id: str, request: Request):
     if len(data) > MAX_RECORDING_BYTES:
         raise HTTPException(status_code=413, detail="Recording exceeds 250 MB limit.")
     safe_room = "".join(c for c in room_id if c.isalnum() or c in "-_") or "meeting"
-    filename = f"meeting-{safe_room}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.webm"
-    file_path = RECORDINGS_DIR / filename
-    await asyncio.to_thread(file_path.write_bytes, data)
-    return {"saved": True, "filename": filename, "path": str(file_path), "url": f"/recordings/{filename}"}
+    ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    req_ext = (request.headers.get("x-rec-ext") or "").strip().lower()
+    ct = (request.headers.get("content-type") or "").lower()
+    is_mp4 = req_ext == "mp4" or "mp4" in ct
+
+    if is_mp4:
+        filename = f"meeting-{safe_room}-{ts}.mp4"
+        file_path = RECORDINGS_DIR / filename
+        await asyncio.to_thread(file_path.write_bytes, data)
+        return {"saved": True, "filename": filename, "path": str(file_path), "url": f"/recordings/{filename}"}
+
+    tmp_webm = RECORDINGS_DIR / f"meeting-{safe_room}-{ts}.webm"
+    await asyncio.to_thread(tmp_webm.write_bytes, data)
+    mp4_name = f"meeting-{safe_room}-{ts}.mp4"
+    mp4_path = RECORDINGS_DIR / mp4_name
+    converted = await asyncio.to_thread(_convert_webm_to_mp4, tmp_webm, mp4_path)
+    if converted:
+        try:
+            tmp_webm.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return {"saved": True, "filename": mp4_name, "path": str(mp4_path), "url": f"/recordings/{mp4_name}"}
+    return {"saved": True, "filename": tmp_webm.name, "path": str(tmp_webm), "url": f"/recordings/{tmp_webm.name}"}
 
 
 @app.get("/api/recordings")
 async def list_recordings(request: Request):
     require_main_host(request)
     def _scan():
-        files = sorted(RECORDINGS_DIR.glob("*.webm"), key=lambda p: p.stat().st_mtime, reverse=True)
+        files = sorted(
+            [p for p in RECORDINGS_DIR.iterdir() if p.is_file() and p.suffix.lower() in (".mp4", ".webm")],
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
         return [{"filename": f.name, "size_mb": round(f.stat().st_size / (1024 * 1024), 2), "url": f"/recordings/{f.name}"} for f in files]
     return await asyncio.to_thread(_scan)
 
@@ -8015,13 +8321,15 @@ def _iter_file_range(file_path: Path, start: int, end: int, chunk_size: int = 25
 async def get_recording_file(filename: str, request: Request, download: int = 0):
     require_main_host(request)
     safe_name = Path(filename).name
-    if safe_name != filename or not safe_name.endswith(".webm"):
+    ext = Path(safe_name).suffix.lower()
+    if safe_name != filename or ext not in (".mp4", ".webm"):
         raise HTTPException(status_code=404, detail="Recording not found")
     file_path = RECORDINGS_DIR / safe_name
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Recording not found")
+    mime = "video/mp4" if ext == ".mp4" else "video/webm"
     if download:
-        return FileResponse(file_path, media_type="video/webm", filename=safe_name)
+        return FileResponse(file_path, media_type=mime, filename=safe_name)
     file_size = file_path.stat().st_size
     range_header = request.headers.get("range")
     headers = {"Accept-Ranges": "bytes"}
@@ -8029,9 +8337,9 @@ async def get_recording_file(filename: str, request: Request, download: int = 0)
         start, end = _parse_range_header(range_header, file_size)
         headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
         headers["Content-Length"] = str(end - start + 1)
-        return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type="video/webm")
+        return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type=mime)
     headers["Content-Length"] = str(file_size)
-    return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type="video/webm")
+    return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type=mime)
     # --- Non-blocking WebSocket Queue Fan-Out ---
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
