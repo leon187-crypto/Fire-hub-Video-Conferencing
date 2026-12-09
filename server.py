@@ -41,7 +41,6 @@ CHAT_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 MAX_USERS_PER_ROOM = 500
 MAX_WAITING_PER_ROOM = 500
 MAX_WB_STROKES = 2500
-MAX_SA_STROKES = 1000
 MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024
 MAX_CHAT_FILES_PER_ROOM = 100
 MAX_CHAT_ROOM_BYTES = 250 * 1024 * 1024
@@ -485,25 +484,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .screen-stage-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; flex-shrink: 0; z-index: 2; flex-wrap: wrap; }
     #screen-stage-label { font-size: 0.84rem; color: var(--link-color); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
     .screen-hdr-btn { padding: 0.28rem 0.6rem; font-size: 0.78rem; border-radius: 999px; flex-shrink: 0; }
-    #screen-mark-btn.active { background: #1e8e3e; color: #fff; }
-    .screen-annotate-bar { width: 100%; display: flex; align-items: center; gap: 0.38rem; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 0.35rem 0.45rem; margin-bottom: 0.4rem; background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 10px; flex-shrink: 0; z-index: 3; }
-    .screen-annotate-bar button { padding: 0.3rem 0.55rem; font-size: 0.76rem; white-space: nowrap; flex-shrink: 0; }
-    .screen-annotate-bar button.sa-tool-active { background: #1a73e8; color: #fff; outline: 2px solid #8ab4f8; }
-    .sa-swatch { width: 20px; height: 20px; min-width: 20px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.28); }
-    .sa-swatch.active-swatch { border-color: #8ab4f8; transform: scale(1.18); box-shadow: 0 0 0 2px #fff; }
     #screen-video-wrap { width: 100%; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; background: #000; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; position: relative; }
     #screen-zoom-stage { position: relative; display: flex; align-items: center; justify-content: center; transform-origin: center center; -webkit-transform-origin: center center; will-change: transform; touch-action: none; max-width: 100%; max-height: 100%; }
     #screen-stage video { width: 100%; height: 100%; max-height: 46dvh; max-width: 100%; display: block; border-radius: 10px; background: #000; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
-    #screen-annotate-canvas, #screen-annotate-preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; touch-action: none; border-radius: 10px; }
-    #screen-annotate-canvas.sa-drawing-active { pointer-events: auto; cursor: crosshair; }
     .screen-warning-popup { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 25; background: #2d2612; color: #fde68a; border: 1px solid #f59e0b; border-radius: 12px; padding: 0.6rem 0.95rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; max-width: min(94%, 460px); box-shadow: 0 10px 28px rgba(0,0,0,0.65); animation: popIn 0.2s ease-out; font-size: 0.86rem; }
     #screen-stage:fullscreen, #screen-stage:-webkit-full-screen, #screen-stage.ios-fullscreen { max-height: 100vh; max-height: 100dvh; width: 100vw; height: 100vh; height: 100dvh; margin: 0; border-radius: 0; padding: calc(0.45rem + env(safe-area-inset-top)) 0.75rem calc(0.45rem + env(safe-area-inset-bottom)); background: #000; justify-content: flex-start; }
     #screen-stage.ios-fullscreen { position: fixed !important; inset: 0 !important; z-index: 60 !important; }
     #screen-stage:fullscreen .screen-stage-header, #screen-stage:-webkit-full-screen .screen-stage-header, #screen-stage.ios-fullscreen .screen-stage-header { margin-bottom: 0.35rem; }
     #screen-stage:fullscreen #screen-video-wrap, #screen-stage:-webkit-full-screen #screen-video-wrap, #screen-stage.ios-fullscreen #screen-video-wrap { flex: 1; min-height: 0; width: 100%; height: 100%; border-radius: 0; }
     #screen-stage:fullscreen video, #screen-stage:-webkit-full-screen video, #screen-stage.ios-fullscreen video { max-height: none; border-radius: 0; }
-    #screen-stage:fullscreen #screen-annotate-canvas, #screen-stage:-webkit-full-screen #screen-annotate-canvas, #screen-stage.ios-fullscreen #screen-annotate-canvas,
-    #screen-stage:fullscreen #screen-annotate-preview, #screen-stage:-webkit-full-screen #screen-annotate-preview, #screen-stage.ios-fullscreen #screen-annotate-preview { border-radius: 0; }
 
     #whiteboard-stage { background: var(--bg-drawer); margin: 10px 16px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.55rem 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 0.45rem; max-height: 64dvh; flex-shrink: 0; position: relative; }
     .wb-toolbar { width: 100%; display: flex; align-items: center; gap: 0.4rem; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; flex-shrink: 0; }
@@ -1196,43 +1185,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       justify-content: center;
       padding: 1rem;
     }
-
-    #host-floating-marker {
-      position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 55;
-      max-width: 96vw;
-      background: #111827;
-      border: 1px solid rgba(138, 180, 248, 0.45);
-      border-radius: 10px;
-      padding: 5px 8px;
-      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
-      color: #f8fafc;
-      user-select: none; -webkit-user-select: none;
-    }
-    .hfm-drag {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 4px 6px; font-size: 0.78rem; font-weight: 700; color: #94a3b8;
-      cursor: grab; touch-action: none; border-radius: 6px;
-    }
-    .hfm-drag:hover { background: #1e293b; color: #f8fafc; }
-    .hfm-drag:active { cursor: grabbing; }
-    .hfm-body { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-    .hfm-btn {
-      padding: 4px 8px; font-size: 0.76rem; font-weight: 700; border-radius: 6px;
-      background: #1e293b; color: #f8fafc; border: none; white-space: nowrap;
-    }
-    .hfm-btn.active, .hfm-btn.hfm-tool-active { background: #1a73e8; color: #fff; }
-    .hfm-btn.draw-on { background: #16a34a; color: #fff; }
-    .hfm-btn.danger { background: #dc2626; color: #fff; }
-    .hfm-btn.min-btn { background: #0284c7; color: #fff; }
-    .hfm-btn.hide-btn { background: #475569; color: #fff; }
-    .hfm-swatch {
-      width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 4px;
-      border: 1px solid rgba(255,255,255,0.28);
-    }
-    .hfm-swatch.active-swatch { border: 2px solid #ffffff; box-shadow: 0 0 0 2px #1a73e8; transform: scale(1.1); }
-    .hfm-sz { padding: 4px 6px; font-size: 0.72rem; font-weight: 700; border-radius: 5px; background: #1e293b; color: #f8fafc; }
-    .hfm-sz.hfm-sz-active { background: #1a73e8; color: #fff; }
   </style>
 </head>
 <body>
@@ -1466,7 +1418,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
       <div class="about-grid">
         <div class="card stat-card"><div class="stat-num">500</div><div class="meeting-title">Users Per Room</div><div class="meeting-sub">Selective HD &amp; audio prioritization keeps huge calls smooth.</div></div>
-        <div class="card stat-card"><div class="stat-num">1080p</div><div class="meeting-title">Screen Share + Audio</div><div class="meeting-sub">Pinch-to-zoom, live pen marking, fullscreen timer, and crisp tab/system audio.</div></div>
+        <div class="card stat-card"><div class="stat-num">1080p</div><div class="meeting-title">Screen Share + Audio</div><div class="meeting-sub">Pinch-to-zoom, fullscreen timer, and crisp tab/system audio.</div></div>
         <div class="card stat-card"><div class="stat-num">AI FX</div><div class="meeting-title">Zero Green Screen</div><div class="meeting-sub">Built-in background blur, custom scenes, and live voice changer.</div></div>
         <div class="card stat-card"><div class="stat-num">24/7</div><div class="meeting-title">Browser Ready</div><div class="meeting-sub">Desktop, iPhone &amp; Android support with Picture-in-Picture &amp; Wake Lock.</div></div>
       </div>
@@ -1511,8 +1463,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
         <div class="card feature-card" data-fn="whiteboard">
           <div class="feature-icon">🎨</div>
-          <h2>Whiteboard &amp; Screen Pen</h2>
-          <div class="meeting-sub">Mark directly on shared screens, draw together on whiteboard, or switch to Discord-style chat.</div>
+          <h2>Whiteboard &amp; Discord Chat</h2>
+          <div class="meeting-sub">Draw together on the collaborative whiteboard or switch to Discord-style channels &amp; DMs.</div>
           <div class="feature-cta">Use in Any Meeting →</div>
         </div>
       </div>
@@ -1714,35 +1666,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <div id="call-view" class="hidden">
     <div id="banner-container"></div>
 
-    <div id="host-floating-marker" class="hidden" role="region" aria-label="Host Floating Marker">
-      <div id="hfm-drag-handle" class="hfm-drag" title="Drag bar anywhere">⠿</div>
-      <button id="hfm-draw-btn" class="hfm-btn" type="button">⛶ Draw: OFF</button>
-      <div id="hfm-body" class="hfm-body">
-        <button class="hfm-btn hfm-tool hfm-tool-active" type="button" data-hfmtool="pen">✏️ Pen</button>
-        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="highlighter" title="Marker">🖍️</button>
-        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="arrow" title="Arrow">➡️</button>
-        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="circle" title="Circle">⭕</button>
-        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="rect" title="Box">⬜</button>
-        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="eraser" title="Eraser">🧹</button>
-        <button type="button" class="hfm-swatch active-swatch" data-hfmcolor="#ef4444" style="background:#ef4444;" title="Red"></button>
-        <button type="button" class="hfm-swatch" data-hfmcolor="#facc15" style="background:#facc15;" title="Yellow"></button>
-        <button type="button" class="hfm-swatch" data-hfmcolor="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
-        <button type="button" class="hfm-swatch" data-hfmcolor="#22c55e" style="background:#22c55e;" title="Green"></button>
-        <button type="button" class="hfm-swatch" data-hfmcolor="#ffffff" style="background:#ffffff;" title="White"></button>
-        <button type="button" class="hfm-swatch" data-hfmcolor="#111827" style="background:#111827;" title="Black"></button>
-        <button type="button" class="hfm-sz" data-hfmsize="3">S</button>
-        <button type="button" class="hfm-sz hfm-sz-active" data-hfmsize="6">M</button>
-        <button type="button" class="hfm-sz" data-hfmsize="12">L</button>
-        <button id="hfm-undo-btn" class="hfm-btn" type="button">↩️ Undo</button>
-        <button id="hfm-clear-btn" class="hfm-btn danger" type="button">🗑️ Clear</button>
-        <button id="hfm-fs-btn" class="hfm-btn" type="button" title="Fullscreen entire meeting window">⛶ Full</button>
-        <button id="hfm-popout-btn" class="hfm-btn" type="button" title="Always-on-Top window">🪟 Float</button>
-        <button id="hfm-dl-desktop-btn" class="hfm-btn" type="button" title="Download Windows Desktop Floating Bar (double-click to run)">💻 Win</button>
-      </div>
-      <button id="hfm-collapse-btn" class="hfm-btn min-btn" type="button" title="Minimize / Expand Bar">🗕 Min</button>
-      <button id="hfm-hide-btn" class="hfm-btn hide-btn" type="button" title="Hide Bar">🙈 Hide</button>
-      <button id="hfm-close-btn" class="hfm-btn danger" type="button" title="Turn Off Floating Marker">✕</button>
-    </div>
     <video id="pip-video" autoplay playsinline muted style="position:fixed;width:16px;height:16px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;"></video>
     <div id="call-body">
       <div id="stage">
@@ -1757,39 +1680,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <div id="screen-stage-label">Screen Share</div>
             <div class="row" style="gap:5px;flex-wrap:nowrap;">
               <span id="screen-fs-timer" class="timer-pill hidden">⏱️ 00:00</span>
-              <button id="screen-mark-btn" class="secondary screen-hdr-btn hidden" type="button" title="Draw or mark on shared screen (Host)">✏️ Mark Screen</button>
               <button id="screen-zoom-out-btn" class="secondary screen-hdr-btn hidden" type="button" title="Zoom Out">➖</button>
               <button id="screen-zoom-reset-btn" class="secondary screen-hdr-btn hidden" type="button" title="Reset Zoom">🔍 1.0x</button>
               <button id="screen-zoom-in-btn" class="secondary screen-hdr-btn hidden" type="button" title="Zoom In">➕</button>
               <button id="screen-fullscreen-btn" class="secondary screen-hdr-btn hidden" type="button">⛶ Fullscreen</button>
             </div>
           </div>
-          <div id="screen-annotate-bar" class="screen-annotate-bar hidden">
-            <button class="secondary sa-tool sa-tool-active" type="button" data-satool="pen">✏️ Pen</button>
-            <button class="secondary sa-tool" type="button" data-satool="highlighter">🖍️ Marker</button>
-            <button class="secondary sa-tool" type="button" data-satool="arrow">➡️ Arrow</button>
-            <button class="secondary sa-tool" type="button" data-satool="circle">⭕ Circle</button>
-            <button class="secondary sa-tool" type="button" data-satool="rect">⬜ Box</button>
-            <button class="secondary sa-tool" type="button" data-satool="eraser">🧹 Eraser</button>
-            <div class="wb-colors">
-              <button type="button" class="sa-swatch active-swatch" data-sacolor="#ef4444" style="background:#ef4444;" title="Red"></button>
-              <button type="button" class="sa-swatch" data-sacolor="#facc15" style="background:#facc15;" title="Yellow"></button>
-              <button type="button" class="sa-swatch" data-sacolor="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
-              <button type="button" class="sa-swatch" data-sacolor="#22c55e" style="background:#22c55e;" title="Green"></button>
-              <button type="button" class="sa-swatch" data-sacolor="#ffffff" style="background:#ffffff;" title="White"></button>
-              <button type="button" class="sa-swatch" data-sacolor="#111827" style="background:#111827;" title="Black"></button>
-            </div>
-            <select id="sa-size" style="width:auto; padding:0.25rem 0.45rem; font-size:0.75rem;"><option value="3">Thin</option><option value="6" selected>Med</option><option value="12">Thick</option></select>
-            <button id="sa-undo-btn" class="secondary" type="button">↩️ Undo</button>
-            <button id="sa-clear-btn" class="danger" type="button">🗑️ Clear</button>
-            <button id="sa-done-btn" class="active" type="button">✓ Done</button>
-          </div>
           <div id="screen-warning-popup" class="screen-warning-popup hidden"></div>
           <div id="screen-video-wrap">
             <div id="screen-zoom-stage">
               <video id="screen-stage-video" autoplay playsinline muted title="Double-tap or double-click to zoom"></video>
-              <canvas id="screen-annotate-canvas" width="1600" height="900"></canvas>
-              <canvas id="screen-annotate-preview" width="1600" height="900"></canvas>
             </div>
           </div>
         </div>
@@ -1909,7 +1809,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-chat-mode-btn" class="secondary hidden"></button>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
-        <button id="host-float-marker-btn" class="secondary hidden" type="button">✏️ Floating Marker: Off</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
@@ -2088,8 +1987,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const screenStage = document.getElementById("screen-stage");
     const screenStageLabel = document.getElementById("screen-stage-label");
     const screenFsTimer = document.getElementById("screen-fs-timer");
-    const screenMarkBtn = document.getElementById("screen-mark-btn");
-    const screenAnnotateBar = document.getElementById("screen-annotate-bar");
     const screenZoomOutBtn = document.getElementById("screen-zoom-out-btn");
     const screenZoomResetBtn = document.getElementById("screen-zoom-reset-btn");
     const screenZoomInBtn = document.getElementById("screen-zoom-in-btn");
@@ -2097,14 +1994,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const screenVideoWrap = document.getElementById("screen-video-wrap");
     const screenZoomStage = document.getElementById("screen-zoom-stage");
     const screenStageVideo = document.getElementById("screen-stage-video");
-    const saCanvas = document.getElementById("screen-annotate-canvas");
-    const saPreviewCanvas = document.getElementById("screen-annotate-preview");
-    const saCtx = saCanvas.getContext("2d");
-    const saPreviewCtx = saPreviewCanvas.getContext("2d");
-    const saSizeSelect = document.getElementById("sa-size");
-    const saUndoBtn = document.getElementById("sa-undo-btn");
-    const saClearBtn = document.getElementById("sa-clear-btn");
-    const saDoneBtn = document.getElementById("sa-done-btn");
     const screenFullscreenBtn = document.getElementById("screen-fullscreen-btn");
     const whiteboardStage = document.getElementById("whiteboard-stage");
     const wbCanvas = document.getElementById("wb-canvas");
@@ -2212,8 +2101,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let activeSharer = null, activeSharerName = null, screenRequestPending = false, screenShareApproved = false;
 
     let screenZoomScale = 1, screenZoomTx = 0, screenZoomTy = 0;
-    let screenAnnotateMode = false, saTool = "pen", saColor = "#ef4444", saHistory = [];
-    let saIsDrawing = false, saCurrentStroke = null, saLastPoint = null, saLastLiveSentAt = 0;
 
     let camBgMode = localStorage.getItem("vc_cam_bg_mode") || "none";
     let camBgColor = localStorage.getItem("vc_cam_bg_color") || "#1e3a8a";
@@ -2524,11 +2411,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       let drewMedia = false, statusLabel = `${currentMeetingTitle || "Meeting"} • ${Object.keys(peerNames).length + 1}/${maxUsersInRoom}`;
       if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
         drawContained(ctx, screenStageVideo, 0, 0, w, h);
-        if (saHistory.length > 0) drawContained(ctx, saCanvas, 0, 0, w, h);
         drewMedia = true; statusLabel = screenStageLabel.textContent || "Screen Share";
       } else if (isSharingScreen && localScreenMirrorVideo?.videoWidth > 0) {
         drawContained(ctx, localScreenMirrorVideo, 0, 0, w, h);
-        if (saHistory.length > 0) drawContained(ctx, saCanvas, 0, 0, w, h);
         drewMedia = true; statusLabel = "Sharing your screen";
       } else if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
         drawContained(ctx, wbCanvas, 0, 0, w, h); drewMedia = true; statusLabel = "Whiteboard";
@@ -2740,7 +2625,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (vid && vid.readyState >= 2 && vid.videoWidth > 0) {
             const vr = !screenStageVideo.classList.contains("hidden") ? rel(screenStageVideo) : { x: sr.x + 10, y: sr.y + 30, w: sr.w - 20, h: sr.h - 38 };
             drawContained(ctx, vid, vr.x, vr.y, Math.max(10, vr.w), Math.max(10, vr.h));
-            if (saHistory.length > 0) drawContained(ctx, saCanvas, vr.x, vr.y, Math.max(10, vr.w), Math.max(10, vr.h));
           }
         }
       }
@@ -3006,7 +2890,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       if (removed) renderVisibleTiles();
     }
-
     function getPageSize() { return currentViewMode === "compact" ? 24 : 12; }
     function updateGridCols(visibleCount) {
       lastVisibleTileCount = Math.max(1, visibleCount || 1);
@@ -3452,7 +3335,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     imgLightboxClose.onclick = () => { imgLightboxImg.removeAttribute("src"); imgLightbox.classList.add("hidden"); };
     imgLightbox.onclick = (e) => { if (e.target === imgLightbox) imgLightboxClose.click(); };
 
-    /* --- Screen Share Fullscreen, iPhone/Android/Desktop Zoom & Host Pen Marking --- */
+    /* --- Screen Share Fullscreen, iPhone/Android/Desktop Zoom --- */
     function isScreenFullscreen() {
       const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
       return fsEl === screenStage || fsEl === screenStageVideo || screenStage.classList.contains("ios-fullscreen");
@@ -3504,7 +3387,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           return;
         } catch {}
       }
-      /* iPhone / iOS Safari fallback: CSS fullscreen preserves pinch-to-zoom, buttons, timer, and host pen markings */
+      /* iPhone / iOS Safari fallback: CSS fullscreen preserves pinch-to-zoom, buttons, and timer */
       screenStage.classList.toggle("ios-fullscreen");
       onFullscreenChange();
     }
@@ -3550,14 +3433,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       screenZoomInBtn.classList.toggle("hidden", !showZoomBtns);
       screenZoomOutBtn.disabled = screenZoomScale <= 1.02;
       screenZoomInBtn.disabled = screenZoomScale >= 3.98;
-      screenVideoWrap.style.cursor = (screenAnnotateMode && canAnnotateScreen()) ? "crosshair" : (screenZoomScale > 1.02 ? "grab" : "default");
+      screenVideoWrap.style.cursor = screenZoomScale > 1.02 ? "grab" : "default";
     }
     function resetScreenZoom() { screenZoomScale = 1; screenZoomTx = 0; screenZoomTy = 0; applyScreenZoom(); }
     screenZoomResetBtn.onclick = resetScreenZoom;
     screenZoomInBtn.onclick = () => { screenZoomScale = Math.min(4, Number((screenZoomScale + 0.5).toFixed(2))); applyScreenZoom(); };
     screenZoomOutBtn.onclick = () => { screenZoomScale = Math.max(1, Number((screenZoomScale - 0.5).toFixed(2))); applyScreenZoom(); };
     screenVideoWrap.ondblclick = () => {
-      if (screenStageVideo.classList.contains("hidden") || (screenAnnotateMode && canAnnotateScreen())) return;
+      if (screenStageVideo.classList.contains("hidden")) return;
       if (screenZoomScale > 1.05) resetScreenZoom(); else { screenZoomScale = 2.2; applyScreenZoom(); }
     };
     screenVideoWrap.addEventListener("wheel", (e) => {
@@ -3576,12 +3459,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (screenStageVideo.classList.contains("hidden")) return;
       if (e.touches.length === 2) {
         e.preventDefault();
-        if (saIsDrawing) { saIsDrawing = false; saCurrentStroke = null; saLastPoint = null; saPreviewCtx.clearRect(0, 0, saPreviewCanvas.width, saPreviewCanvas.height); }
         sPinchUsingTouch = true;
         sPinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
         sPinchStartScale = screenZoomScale;
       } else if (e.touches.length === 1) {
-        if (screenAnnotateMode && canAnnotateScreen()) return;
         const now = Date.now();
         if (now - sLastTapAt < 280) { e.preventDefault(); sLastTapAt = 0; if (screenZoomScale > 1.05) resetScreenZoom(); else { screenZoomScale = 2.2; applyScreenZoom(); } return; }
         sLastTapAt = now;
@@ -3596,7 +3477,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         screenZoomScale = Math.max(1, Math.min(4, sPinchStartScale * (dist / sPinchStartDist)));
         applyScreenZoom();
-      } else if (e.touches.length === 1 && screenZoomScale > 1.02 && !(screenAnnotateMode && canAnnotateScreen())) {
+      } else if (e.touches.length === 1 && screenZoomScale > 1.02) {
         e.preventDefault();
         screenZoomTx = sPanOrigTx + (e.touches[0].clientX - sPanStartX);
         screenZoomTy = sPanOrigTy + (e.touches[0].clientY - sPanStartY);
@@ -3605,7 +3486,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }, { passive: false });
     screenVideoWrap.addEventListener("touchend", (e) => {
       if (e.touches.length < 2) sPinchUsingTouch = false;
-      if (e.touches.length === 1 && screenZoomScale > 1.02 && !(screenAnnotateMode && canAnnotateScreen())) {
+      if (e.touches.length === 1 && screenZoomScale > 1.02) {
         sPanStartX = e.touches[0].clientX; sPanStartY = e.touches[0].clientY; sPanOrigTx = screenZoomTx; sPanOrigTy = screenZoomTy;
       }
     }, { passive: true });
@@ -3626,7 +3507,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!screenStageVideo.classList.contains("hidden")) e.preventDefault();
     }, { passive: false });
     screenVideoWrap.addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || screenStageVideo.classList.contains("hidden") || screenZoomScale <= 1.02 || (screenAnnotateMode && canAnnotateScreen())) return;
+      if (e.button !== 0 || screenStageVideo.classList.contains("hidden") || screenZoomScale <= 1.02) return;
       sMousePanning = true; sPanStartX = e.clientX; sPanStartY = e.clientY; sPanOrigTx = screenZoomTx; sPanOrigTy = screenZoomTy;
       screenVideoWrap.style.cursor = "grabbing";
     });
@@ -3639,156 +3520,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!sMousePanning) return; sMousePanning = false; applyScreenZoom();
     });
 
-    /* --- Host Screen Share Pen Marking (Visible to Everyone) --- */
-    function canAnnotateScreen() { return Boolean(isHost && currentHostId === clientId && !screenStage.classList.contains("hidden")); }
-    function updateScreenAnnotateUI() {
-      const hostCanMark = canAnnotateScreen();
-      screenMarkBtn.classList.toggle("hidden", !hostCanMark);
-      screenMarkBtn.classList.toggle("active", hostCanMark && screenAnnotateMode);
-      screenMarkBtn.textContent = screenAnnotateMode ? "✏️ Marking On" : "✏️ Mark Screen";
-      screenAnnotateBar.classList.toggle("hidden", !(hostCanMark && screenAnnotateMode));
-      saCanvas.classList.toggle("sa-drawing-active", hostCanMark && screenAnnotateMode);
-      if (isSharingScreen) {
-        if (hostCanMark && screenAnnotateMode) {
-          const track = lkRoom?.localParticipant?.getTrackPublication(LivekitClient.Track.Source.ScreenShare)?.track?.mediaStreamTrack || localScreenMirrorVideo?.srcObject?.getVideoTracks?.()[0];
-          if (track && (!screenStageVideo.srcObject || screenStageVideo.srcObject.getVideoTracks()[0] !== track)) {
-            screenStageVideo.srcObject = new MediaStream([track]);
-          }
-          screenStageVideo.classList.remove("hidden"); screenFullscreenBtn.classList.remove("hidden");
-          screenStageVideo.play().catch(() => {});
-          requestAnimationFrame(syncScreenStageSize);
-        } else {
-          exitScreenFullscreenIfActive();
-          screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
-          screenStageVideo.srcObject = null;
-          resetScreenZoom();
-        }
-      } else {
-        applyScreenZoom();
-      }
-      requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
-    }
-    function drawSaStroke(ctx, stroke) {
-      const w = saCanvas.width, h = saCanvas.height;
-      ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
-      const tool = stroke.tool || "pen", baseSize = Number(stroke.size || 6);
-      if (tool === "eraser") {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.strokeStyle = "rgba(0,0,0,1)"; ctx.fillStyle = "rgba(0,0,0,1)"; ctx.lineWidth = baseSize * 4.5;
-      } else if (tool === "highlighter") {
-        ctx.strokeStyle = stroke.color || "#facc15"; ctx.fillStyle = stroke.color || "#facc15";
-        ctx.globalAlpha = 0.4; ctx.lineWidth = baseSize * 3.5;
-      } else {
-        ctx.strokeStyle = stroke.color || "#ef4444"; ctx.fillStyle = stroke.color || "#ef4444";
-        ctx.lineWidth = baseSize;
-      }
-      if (tool === "pen" || tool === "highlighter" || tool === "eraser") {
-        const pts = stroke.points || [];
-        if (pts.length === 1) { ctx.beginPath(); ctx.arc(pts[0][0] * w, pts[0][1] * h, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); }
-        else if (pts.length > 1) { ctx.beginPath(); ctx.moveTo(pts[0][0] * w, pts[0][1] * h); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * w, pts[i][1] * h); ctx.stroke(); }
-      } else if (tool === "arrow") {
-        const x1 = stroke.x1 * w, y1 = stroke.y1 * h, x2 = stroke.x2 * w, y2 = stroke.y2 * h;
-        const headLen = Math.max(16, baseSize * 3.4), angle = Math.atan2(y2 - y1, x2 - x1);
-        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(x2, y2); ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
-        ctx.moveTo(x2, y2); ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
-        ctx.stroke();
-      } else if (tool === "rect") {
-        ctx.strokeRect(Math.min(stroke.x1, stroke.x2) * w, Math.min(stroke.y1, stroke.y2) * h, Math.abs(stroke.x2 - stroke.x1) * w, Math.abs(stroke.y2 - stroke.y1) * h);
-      } else if (tool === "circle") {
-        ctx.beginPath();
-        ctx.ellipse(((stroke.x1 + stroke.x2) / 2) * w, ((stroke.y1 + stroke.y2) / 2) * h, Math.max(1, Math.abs(stroke.x2 - stroke.x1) * w / 2), Math.max(1, Math.abs(stroke.y2 - stroke.y1) * h / 2), 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    function redrawScreenAnnotations() {
-      saCtx.clearRect(0, 0, saCanvas.width, saCanvas.height);
-      for (const s of saHistory) drawSaStroke(saCtx, s);
-    }
-    function getSaNormalizedPoint(e) {
-      const r = saCanvas.getBoundingClientRect();
-      return [
-        Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))),
-        Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)))
-      ];
-    }
-    document.querySelectorAll(".sa-tool").forEach(btn => {
-      btn.onclick = () => {
-        saTool = btn.dataset.satool;
-        document.querySelectorAll(".sa-tool").forEach(b => b.classList.remove("sa-tool-active"));
-        btn.classList.add("sa-tool-active");
-      };
-    });
-    document.querySelectorAll(".sa-swatch").forEach(btn => {
-      btn.onclick = () => {
-        saColor = btn.dataset.sacolor;
-        document.querySelectorAll(".sa-swatch").forEach(b => b.classList.remove("active-swatch"));
-        btn.classList.add("active-swatch");
-        if (saTool === "eraser") document.querySelector('.sa-tool[data-satool="pen"]')?.click();
-      };
-    });
-    saCanvas.addEventListener("pointerdown", (e) => {
-      if (!canAnnotateScreen() || !screenAnnotateMode || !e.isPrimary) return;
-      e.preventDefault(); e.stopPropagation();
-      const [nx, ny] = getSaNormalizedPoint(e), size = Number(saSizeSelect.value || 6);
-      saCanvas.setPointerCapture?.(e.pointerId); saIsDrawing = true; saLastPoint = [nx, ny];
-      const strokeId = `${clientId}-sa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      if (saTool === "pen" || saTool === "highlighter" || saTool === "eraser") {
-        saCurrentStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, points: [[nx, ny]] };
-        drawSaStroke(saCtx, saCurrentStroke);
-      } else {
-        saCurrentStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, x1: nx, y1: ny, x2: nx, y2: ny };
-      }
-    });
-    saCanvas.addEventListener("pointermove", (e) => {
-      if (!saIsDrawing || !saCurrentStroke || !e.isPrimary) return;
-      e.preventDefault(); e.stopPropagation();
-      const [nx, ny] = getSaNormalizedPoint(e);
-      if (saCurrentStroke.points) {
-        const prev = saLastPoint; saCurrentStroke.points.push([nx, ny]);
-        drawSaStroke(saCtx, { tool: saCurrentStroke.tool, color: saCurrentStroke.color, size: saCurrentStroke.size, points: [prev, [nx, ny]] });
-        saLastPoint = [nx, ny];
-        const now = Date.now();
-        if (now - saLastLiveSentAt > 35) {
-          saLastLiveSentAt = now;
-          sendSignal({ type: "sa_live", tool: saCurrentStroke.tool, color: saCurrentStroke.color, size: saCurrentStroke.size, x1: prev[0], y1: prev[1], x2: nx, y2: ny });
-        }
-      } else {
-        saCurrentStroke.x2 = nx; saCurrentStroke.y2 = ny;
-        saPreviewCtx.clearRect(0, 0, saPreviewCanvas.width, saPreviewCanvas.height);
-        drawSaStroke(saPreviewCtx, saCurrentStroke);
-      }
-    });
-    function finishScreenAnnotateStroke() {
-      if (!saIsDrawing || !saCurrentStroke) return;
-      saIsDrawing = false;
-      saPreviewCtx.clearRect(0, 0, saPreviewCanvas.width, saPreviewCanvas.height);
-      saHistory.push(saCurrentStroke);
-      redrawScreenAnnotations();
-      sendSignal({ type: "sa_commit", stroke: saCurrentStroke });
-      saCurrentStroke = null; saLastPoint = null;
-    }
-    saCanvas.addEventListener("pointerup", finishScreenAnnotateStroke);
-    saCanvas.addEventListener("pointercancel", finishScreenAnnotateStroke);
-    saUndoBtn.onclick = () => {
-      if (!canAnnotateScreen() || saHistory.length === 0) return;
-      const rm = saHistory.pop(); redrawScreenAnnotations();
-      sendSignal({ type: "sa_undo", stroke_id: rm.id });
-    };
-    saClearBtn.onclick = () => {
-      if (!canAnnotateScreen()) return;
-      saHistory = []; redrawScreenAnnotations();
-      sendSignal({ type: "sa_clear" });
-    };
-    screenMarkBtn.onclick = () => {
-      if (!canAnnotateScreen()) return;
-      screenAnnotateMode = !screenAnnotateMode;
-      updateScreenAnnotateUI();
-      if (screenAnnotateMode && isSharingScreen) showNoticeBanner("✏️ Screen marking enabled — draw directly on the screen preview below!", "approved", 3200);
-    };
-    saDoneBtn.onclick = () => { screenAnnotateMode = false; updateScreenAnnotateUI(); };
     function showNoticeBanner(text, variant = "", durationMs = 4500) {
       while (bannerContainer.children.length > 5) bannerContainer.firstElementChild?.remove();
       const card = document.createElement("div"); card.className = `banner-card ${variant}`;
@@ -3843,13 +3574,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function drawRecorderFrame(ctx) {
       ctx.fillStyle = "#202124"; ctx.fillRect(0, 0, recCanvas.width, recCanvas.height);
       if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
-        const box = drawContained(ctx, screenStageVideo, 0, 0, recCanvas.width, recCanvas.height);
-        if (box && saHistory.length > 0) ctx.drawImage(saCanvas, box.x, box.y, box.w, box.h);
+        drawContained(ctx, screenStageVideo, 0, 0, recCanvas.width, recCanvas.height);
         return;
       }
       if (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) {
-        const box = drawContained(ctx, localScreenMirrorVideo, 0, 0, recCanvas.width, recCanvas.height);
-        if (box && saHistory.length > 0) ctx.drawImage(saCanvas, box.x, box.y, box.w, box.h);
+        drawContained(ctx, localScreenMirrorVideo, 0, 0, recCanvas.width, recCanvas.height);
         return;
       }
       if (wbOpen && !whiteboardStage.classList.contains("hidden")) { drawContained(ctx, wbCanvas, 0, 0, recCanvas.width, recCanvas.height); return; }
@@ -5248,8 +4977,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       screenStageLabel.textContent = hasAudio ? `🖥️ ${presenterName} is presenting (1080p HD + 🔊 Audio)` : `🖥️ ${presenterName} is presenting (1080p HD • 🔇 No screen audio shared)`;
     }
     function showRemoteScreenStage(presenterName, track, publication) {
-      activeScreenPublication = publication || null; tuneLowLatencyTrack(track); resetScreenZoom();
+      activeScreenPublication = publication || null; tuneLowLatencyTrack(track);
       screenStage.classList.remove("hidden"); screenStageVideo.classList.remove("hidden"); screenFullscreenBtn.classList.remove("hidden");
+      resetScreenZoom();
       onFullscreenChange();
       const sharerParticipant = publication?.participant || (activeSharer ? lkRoom?.remoteParticipants?.get(activeSharer) : null);
       if (sharerParticipant) updateRemoteScreenAudioLabel(sharerParticipant, presenterName);
@@ -5257,18 +4987,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       screenStageVideo.muted = true; screenStageVideo.playsInline = true;
       track.attach(screenStageVideo); screenStageVideo.play().catch(() => {});
       applyHighQualityScreenShare();
-      updateScreenAnnotateUI();
       requestAnimationFrame(() => { syncScreenStageSize(); updateGridCols(lastVisibleTileCount); });
     }
     async function hideScreenStage() {
-      activeScreenPublication = null; screenAnnotateMode = false; saHistory = []; redrawScreenAnnotations();
-      saPreviewCtx.clearRect(0, 0, saPreviewCanvas.width, saPreviewCanvas.height);
-      await exitScreenFullscreenIfActive(); resetScreenZoom();
+      activeScreenPublication = null;
+      await exitScreenFullscreenIfActive();
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden");
       screenStage.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden"); screenStageVideo.classList.remove("hidden"); screenStageVideo.srcObject = null;
+      resetScreenZoom();
       screenZoomStage.style.width = ""; screenZoomStage.style.height = "";
       if (localScreenMirrorVideo) { localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo = null; }
-      updateScreenAnnotateUI();
       requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     async function stopScreenShare(notifyServer = true) {
@@ -5289,16 +5017,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       if (!started) return;
       isSharingScreen = true; screenShareApproved = false; screenRequestPending = false;
-      screenAnnotateMode = false; saHistory = []; redrawScreenAnnotations();
       sendSignal({ type: "screen_share_started" });
       const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShare);
       if (pub?.track?.mediaStreamTrack) { localScreenMirrorVideo = document.createElement("video"); localScreenMirrorVideo.muted = true; localScreenMirrorVideo.autoplay = true; localScreenMirrorVideo.playsInline = true; localScreenMirrorVideo.srcObject = new MediaStream([pub.track.mediaStreamTrack]); localScreenMirrorVideo.play().catch(() => {}); }
       const hasScreenAudio = Boolean(lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio)?.track);
-      resetScreenZoom();
       screenStage.classList.remove("hidden"); screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
+      resetScreenZoom();
       screenStageLabel.textContent = hasScreenAudio ? "🖥️ You are sharing your screen (1080p HD + Audio)" : "🖥️ You are sharing your screen in 1080p HD (No Audio)";
       if (!hasScreenAudio) showNoticeBanner("ℹ️ No screen sound was shared — choose a Browser Tab and check 'Share tab audio' (or 'Share system audio').", "", 5000);
-      updateScreenAnnotateUI();
       requestAnimationFrame(() => updateGridCols(lastVisibleTileCount)); updateControlButtons();
     }
     function applySpeakerMuteState() { audioContainer.querySelectorAll("audio").forEach((el) => { el.muted = speakerMuted; }); }
@@ -5409,8 +5135,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (track.kind === LivekitClient.Track.Kind.Audio) {
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
-        } else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
-        else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
+        } else if (publication.source === LivekitClient.Track.Kind.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
+        else if (publication.source === LivekitClient.Track.Kind.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
         scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackPublished, () => { scheduleSubscriptionSync(); scheduleParticipantsRender(); });
@@ -5524,7 +5250,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (requireScreenApproval && !strictHost && !screenShareApproved) { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Request Screen Share"; screenBtn.classList.add("warning"); }
       else if (screenShareApproved) { screenBtn.disabled = false; screenBtn.classList.remove("icon-only"); screenBtn.textContent = "🖥️ Share"; screenBtn.title = "Approved — Share Screen Now"; screenBtn.classList.add("active"); }
       else { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Present / Share Screen"; }
-      updateScreenAnnotateUI(); updateWhiteboardUI(); updateFxModalUI(); updateVoiceFxModalUI(); scheduleParticipantsRender();
+      updateWhiteboardUI(); updateFxModalUI(); updateVoiceFxModalUI(); scheduleParticipantsRender();
     }
     hostRecordBtn.onclick = async () => { if (!isHost || currentHostId !== clientId) return; controlsDock.classList.remove("more-open"); if (isRecordingLocally) await stopHostRecording(true); else await startHostRecording(); };
     hostLockRoomBtn.onclick = () => { if (isHost && currentHostId === clientId) sendSignal({ type: "set_room_locked", locked: !roomLocked }); };
@@ -5589,7 +5315,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       delete publicMessages.dataset.lastSender; delete privateMessages.dataset.lastSender;
       applyChatViewMode("standard");
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
-      screenAnnotateMode = false; saHistory = []; redrawScreenAnnotations();
       syncMeetingCountdown(null, null);
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard();
@@ -5686,7 +5411,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 500;
           syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           wbOpen = Boolean(msg.whiteboard_open); wbLocked = Boolean(msg.whiteboard_locked); wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : []; redrawWhiteboard();
-          saHistory = Array.isArray(msg.screen_annotations) ? msg.screen_annotations : []; redrawScreenAnnotations();
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (msg.is_recording && !isReconnect) showNoticeBanner("🔴 Notice: This meeting is currently being recorded by the host.", "denied", 6000);
 
@@ -5720,11 +5444,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (!requireScreenApproval) { screenRequestPending = false; screenShareApproved = false; pendingScreenRequests = {}; }
           updateControlButtons();
-        } else if (msg.type === "sa_live") { drawSaStroke(saCtx, { tool: msg.tool, color: msg.color, size: msg.size, points: [[msg.x1, msg.y1], [msg.x2, msg.y2]] }); }
-        else if (msg.type === "sa_commit") { if (msg.stroke) { saHistory.push(msg.stroke); redrawScreenAnnotations(); } }
-        else if (msg.type === "sa_undo") { saHistory = saHistory.filter(s => s.id !== msg.stroke_id); redrawScreenAnnotations(); }
-        else if (msg.type === "sa_clear") { saHistory = []; redrawScreenAnnotations(); }
-        else if (msg.type === "wb_toggle") { wbOpen = Boolean(msg.open); updateWhiteboardUI(); if (wbOpen) { redrawWhiteboard(); showNoticeBanner(`🎨 ${msg.by || "Someone"} opened the whiteboard.`, "", 2500); } }
+        } else if (msg.type === "wb_toggle") { wbOpen = Boolean(msg.open); updateWhiteboardUI(); if (wbOpen) { redrawWhiteboard(); showNoticeBanner(`🎨 ${msg.by || "Someone"} opened the whiteboard.`, "", 2500); } }
         else if (msg.type === "wb_lock") { wbLocked = Boolean(msg.locked); updateWhiteboardUI(); }
         else if (msg.type === "wb_live") { drawSingleStroke(wbCtx, { tool: msg.tool, color: msg.color, size: msg.size, points: [[msg.x1, msg.y1], [msg.x2, msg.y2]] }); }
         else if (msg.type === "wb_commit") { if (msg.stroke) { wbHistory.push(msg.stroke); redrawWhiteboard(); } }
@@ -5771,7 +5491,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       delete publicMessages.dataset.lastSender; delete privateMessages.dataset.lastSender;
       applyChatViewMode("standard");
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
-      screenAnnotateMode = false; saHistory = []; redrawScreenAnnotations();
       syncMeetingCountdown(null, null);
       await exitFloatingPip(); stopPipStream(); stopBackgroundKeepalive(); await releaseWakeLock();
       clearTimeout(participantsRenderTimer); participantsRenderTimer = null; clearTimeout(dmRefreshTimer); dmRefreshTimer = null;
@@ -6108,471 +5827,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.getElementById("legal-close-btn")?.addEventListener("click", () => legalModal.classList.add("hidden"));
     legalModal?.addEventListener("click", (e) => { if (e.target === legalModal) legalModal.classList.add("hidden"); });
 
-    
-    const hostFloatMarkerBtn = document.getElementById("host-float-marker-btn");
-    const hostFloatingMarker = document.getElementById("host-floating-marker");
-    const hfmDragHandle = document.getElementById("hfm-drag-handle");
-    const hfmCollapseBtn = document.getElementById("hfm-collapse-btn");
-    const hfmHideBtn = document.getElementById("hfm-hide-btn");
-    const hfmCloseBtn = document.getElementById("hfm-close-btn");
-    const hfmBody = document.getElementById("hfm-body");
-    const hfmDrawBtn = document.getElementById("hfm-draw-btn");
-    const hfmPopoutBtn = document.getElementById("hfm-popout-btn");
-    const hfmFsBtn = document.getElementById("hfm-fs-btn");
-    const hfmDlDesktopBtn = document.getElementById("hfm-dl-desktop-btn");
-    const hfmUndoBtn = document.getElementById("hfm-undo-btn");
-    const hfmClearBtn = document.getElementById("hfm-clear-btn");
-
-    let hostFloatingMarkerEnabled = false;
-    let hfmCollapsed = false, hfmHidden = false;
-    let hfmPipWin = null, hfmPipTimer = null, hfmPipCanvas = null, hfmPipCtx = null;
-    let hfmPipLastBox = null, hfmPipDrawing = false, hfmPipStroke = null, hfmPipLastPt = null, hfmPipLastLiveAt = 0;
-    let hfmPipMinimized = false, hfmPipMaximized = false, hfmPipShowSelfScreen = "auto";
-
-    function isStrictHostNow() {
-      return Boolean(hasJoinedRoom && isHost && currentHostId === clientId);
-    }
-
-    function syncHfmToolAndColorUI() {
-      document.querySelectorAll(".hfm-tool").forEach(b => b.classList.toggle("hfm-tool-active", b.dataset.hfmtool === saTool));
-      document.querySelectorAll(".hfm-swatch").forEach(b => b.classList.toggle("active-swatch", b.dataset.hfmcolor === saColor));
-      document.querySelectorAll(".hfm-sz").forEach(b => b.classList.toggle("hfm-sz-active", b.dataset.hfmsize === String(saSizeSelect.value)));
-      if (hfmPipWin && !hfmPipWin.closed) {
-        hfmPipWin.document.querySelectorAll("[data-piptool]").forEach(b => b.classList.toggle("active-t", b.dataset.piptool === saTool));
-        hfmPipWin.document.querySelectorAll("[data-pipcolor]").forEach(b => b.classList.toggle("active-c", b.dataset.pipcolor === saColor));
-        const pSel = hfmPipWin.document.getElementById("pip-sa-size");
-        if (pSel) pSel.value = saSizeSelect.value;
-      }
-    }
-
-    function updateHostFloatingMarkerUI() {
-      const strictHost = isStrictHostNow();
-      if (!strictHost) {
-        hostFloatingMarkerEnabled = false;
-        hfmHidden = false;
-        closeHostMarkerPip();
-      }
-      if (hostFloatMarkerBtn) {
-        hostFloatMarkerBtn.classList.toggle("hidden", !strictHost);
-        if (strictHost) {
-          hostFloatMarkerBtn.textContent = !hostFloatingMarkerEnabled ? "✏️ Floating Marker: Off" : (hfmHidden ? "✏️ Marker: Hidden (Show)" : "✏️ Floating Marker: On");
-          hostFloatMarkerBtn.classList.toggle("active", hostFloatingMarkerEnabled);
-          hostFloatMarkerBtn.classList.toggle("secondary", !hostFloatingMarkerEnabled);
-        }
-      }
-      if (hostFloatingMarker) {
-        hostFloatingMarker.classList.toggle("hidden", !(strictHost && hostFloatingMarkerEnabled && !hfmHidden));
-      }
-      if (hfmBody && hfmCollapseBtn) {
-        hfmBody.classList.toggle("hidden", hfmCollapsed);
-        hfmCollapseBtn.textContent = hfmCollapsed ? "🗖 Expand" : "🗕 Min";
-      }
-      if (hfmDrawBtn) {
-        const activeDraw = canAnnotateScreen() && screenAnnotateMode;
-        hfmDrawBtn.textContent = activeDraw ? "⛶ Draw: ON" : "⛶ Draw: OFF";
-        hfmDrawBtn.classList.toggle("draw-on", activeDraw);
-      }
-      if (hfmPopoutBtn) {
-        const pipOpen = Boolean(hfmPipWin && !hfmPipWin.closed);
-        hfmPopoutBtn.textContent = pipOpen ? "🪟 Floating" : "🪟 Float";
-        hfmPopoutBtn.classList.toggle("active", pipOpen);
-      }
-      if (hfmFsBtn) {
-        const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || screenStage.classList.contains("ios-fullscreen"));
-        hfmFsBtn.textContent = inFs ? "✕ Exit" : "⛶ Full";
-        hfmFsBtn.classList.toggle("active", inFs);
-      }
-      syncHfmToolAndColorUI();
-    }
-
-    function keepFloatingMarkerVisibleInFullscreen() {
-      if (!hostFloatingMarker) return;
-      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-      if (fsEl && fsEl !== document.documentElement) {
-        if (hostFloatingMarker.parentElement !== fsEl) fsEl.appendChild(hostFloatingMarker);
-      } else if (hostFloatingMarker.parentElement !== callView) {
-        callView.appendChild(hostFloatingMarker);
-      }
-      updateHostFloatingMarkerUI();
-    }
-    document.addEventListener("fullscreenchange", keepFloatingMarkerVisibleInFullscreen);
-    document.addEventListener("webkitfullscreenchange", keepFloatingMarkerVisibleInFullscreen);
-
-    async function toggleTrueFullscreenForMarker() {
-      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-      if (fsEl) {
-        try {
-          if (document.exitFullscreen) await document.exitFullscreen();
-          else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
-        } catch {}
-        updateHostFloatingMarkerUI();
-        return;
-      }
-      try {
-        if (callView.requestFullscreen) await callView.requestFullscreen();
-        else if (callView.webkitRequestFullscreen) await callView.webkitRequestFullscreen();
-      } catch {}
-      keepFloatingMarkerVisibleInFullscreen();
-    }
-
-    function closeHostMarkerPip() {
-      if (hfmPipTimer) { clearInterval(hfmPipTimer); hfmPipTimer = null; }
-      if (hfmPipWin && !hfmPipWin.closed) {
-        try { hfmPipWin.close(); } catch {}
-      }
-      hfmPipWin = null; hfmPipCanvas = null; hfmPipCtx = null; hfmPipLastBox = null;
-      hfmPipDrawing = false; hfmPipStroke = null; hfmPipLastPt = null;
-      hfmPipMinimized = false; hfmPipMaximized = false; hfmPipShowSelfScreen = "auto";
-    }
-
-    function computeContainedBox(srcW, srcH, dstW, dstH) {
-      if (!srcW || !srcH || !dstW || !dstH) return null;
-      const scale = Math.min(dstW / srcW, dstH / srcH);
-      const w = srcW * scale, h = srcH * scale;
-      return { x: (dstW - w) / 2, y: (dstH - h) / 2, w, h };
-    }
-
-    function renderHostMarkerPipFrame() {
-      if (!hfmPipWin || hfmPipWin.closed || !hfmPipCanvas || !hfmPipCtx || hfmPipMinimized) return;
-      const wrap = hfmPipWin.document.getElementById("pip-canvas-wrap");
-      if (!wrap) return;
-      const dpr = Math.min(2, hfmPipWin.devicePixelRatio || 1);
-      const cw = Math.max(240, Math.round(wrap.clientWidth * dpr));
-      const ch = Math.max(120, Math.round(wrap.clientHeight * dpr));
-      if (hfmPipCanvas.width !== cw || hfmPipCanvas.height !== ch) {
-        hfmPipCanvas.width = cw;
-        hfmPipCanvas.height = ch;
-      }
-      const ctx = hfmPipCtx;
-      ctx.fillStyle = "#0b1220";
-      ctx.fillRect(0, 0, cw, ch);
-
-      const screenActive = !screenStage.classList.contains("hidden");
-      if (!screenActive) {
-        hfmPipLastBox = null;
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = `600 ${Math.round(14 * dpr)}px system-ui, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Share a screen in Fire-Hub to mark on it", cw / 2, ch / 2);
-        return;
-      }
-
-      let selfVideoReady = Boolean(isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0);
-      let selfSurface = "";
-      if (selfVideoReady) {
-        try {
-          const stTrack = lkRoom?.localParticipant?.getTrackPublication(LivekitClient.Track.Source.ScreenShare)?.track?.mediaStreamTrack || localScreenMirrorVideo.srcObject?.getVideoTracks?.()[0];
-          selfSurface = stTrack?.getSettings?.()?.displaySurface || "";
-        } catch {}
-      }
-      const wantSelfVideo = selfVideoReady && (hfmPipShowSelfScreen === true || (hfmPipShowSelfScreen === "auto" && selfSurface !== "monitor"));
-
-      const scrBtnEl = hfmPipWin.document.getElementById("pip-scr-btn");
-      if (scrBtnEl) {
-        const onNow = !isSharingScreen || wantSelfVideo;
-        scrBtnEl.textContent = onNow ? "👁️ Screen: On" : "👁️ Screen: Off";
-        scrBtnEl.classList.toggle("active-t", onNow);
-      }
-
-      if (!isSharingScreen && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
-        hfmPipLastBox = drawContained(ctx, screenStageVideo, 0, 0, cw, ch);
-      } else if (wantSelfVideo) {
-        hfmPipLastBox = drawContained(ctx, localScreenMirrorVideo, 0, 0, cw, ch);
-      } else {
-        let aspectW = 16, aspectH = 9;
-        if (localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) {
-          aspectW = localScreenMirrorVideo.videoWidth;
-          aspectH = localScreenMirrorVideo.videoHeight;
-        }
-        const pad = Math.round(10 * dpr);
-        const rawBox = computeContainedBox(aspectW, aspectH, Math.max(40, cw - pad * 2), Math.max(40, ch - pad * 2));
-        const box = rawBox ? { x: rawBox.x + pad, y: rawBox.y + pad, w: rawBox.w, h: rawBox.h } : { x: pad, y: pad, w: cw - pad * 2, h: ch - pad * 2 };
-        hfmPipLastBox = box;
-        ctx.fillStyle = "#111827";
-        ctx.fillRect(box.x, box.y, box.w, box.h);
-        ctx.save();
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
-        ctx.lineWidth = 1;
-        for (let gx = 1; gx < 8; gx++) { const x = box.x + (box.w * gx) / 8; ctx.beginPath(); ctx.moveTo(x, box.y); ctx.lineTo(x, box.y + box.h); ctx.stroke(); }
-        for (let gy = 1; gy < 5; gy++) { const y = box.y + (box.h * gy) / 5; ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w, y); ctx.stroke(); }
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
-        ctx.lineWidth = Math.max(1.5, 1.5 * dpr);
-        ctx.setLineDash([6 * dpr, 4 * dpr]);
-        ctx.strokeRect(box.x, box.y, box.w, box.h);
-        ctx.restore();
-        ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
-        ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, sans-serif`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        ctx.fillText("Clean Host Marker Pad (shown live on shared screen)", box.x + 10 * dpr, box.y + 8 * dpr);
-      }
-
-      if (hfmPipLastBox) {
-        ctx.drawImage(saCanvas, hfmPipLastBox.x, hfmPipLastBox.y, hfmPipLastBox.w, hfmPipLastBox.h);
-        if (hfmPipStroke && !hfmPipStroke.points) {
-          ctx.save();
-          ctx.translate(hfmPipLastBox.x, hfmPipLastBox.y);
-          ctx.scale(hfmPipLastBox.w / saCanvas.width, hfmPipLastBox.h / saCanvas.height);
-          drawSaStroke(ctx, hfmPipStroke);
-          ctx.restore();
-        }
-      }
-    }
-
-    async function openHostMarkerPip() {
-      if (!isStrictHostNow()) return;
-      if (hfmPipWin && !hfmPipWin.closed) {
-        closeHostMarkerPip();
-        updateHostFloatingMarkerUI();
-        return;
-      }
-      if (!window.documentPictureInPicture?.requestWindow) {
-        showNoticeBanner("⚠️ Always-on-Top window requires desktop Chrome, Edge, or Brave. Use 💻 Win for Windows desktop bar!", "denied", 4500);
-        return;
-      }
-      try {
-        hfmPipMinimized = false; hfmPipMaximized = false; hfmPipShowSelfScreen = "auto";
-        const pipWin = await window.documentPictureInPicture.requestWindow({ width: 660, height: 420 });
-        hfmPipWin = pipWin;
-        const pDoc = pipWin.document;
-        pDoc.title = "Fire-Hub Host Marker";
-        const st = pDoc.createElement("style");
-        st.textContent = `
-          * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-          body { margin: 0; background: #0f172a; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-          .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: #111827; border-bottom: 1px solid #334155; flex-shrink: 0; }
-          button { padding: 4px 8px; border: none; border-radius: 6px; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-          button:hover { opacity: 0.92; }
-          button.active-t { background: #1a73e8; outline: 2px solid #8ab4f8; }
-          button.min-btn { background: #0284c7; }
-          button.full-btn { background: #0f766e; }
-          button.danger { background: #dc2626; }
-          .sw { width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 4px; border: 1px solid rgba(255,255,255,0.3); }
-          .sw.active-c { border: 2px solid #fff; box-shadow: 0 0 0 2px #1a73e8; transform: scale(1.1); }
-          select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 3px 6px; font-size: 12px; }
-          #pip-canvas-wrap { flex: 1; min-height: 0; position: relative; background: #0b1220; display: flex; align-items: center; justify-content: center; }
-          #pip-mark-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-        `;
-        pDoc.head.appendChild(st);
-
-        const bar = pDoc.createElement("div"); bar.className = "bar";
-        const minBtn = pDoc.createElement("button"); minBtn.type = "button"; minBtn.className = "min-btn"; minBtn.textContent = "🗕 Min"; bar.appendChild(minBtn);
-        const fullBtn = pDoc.createElement("button"); fullBtn.type = "button"; fullBtn.className = "full-btn"; fullBtn.textContent = "⛶ Full"; bar.appendChild(fullBtn);
-        const scrBtn = pDoc.createElement("button"); scrBtn.id = "pip-scr-btn"; scrBtn.type = "button"; scrBtn.textContent = "👁️ Screen";
-        scrBtn.onclick = () => {
-          let isCurrentlyOn = false;
-          if (isSharingScreen && localScreenMirrorVideo?.videoWidth > 0) {
-            let surf = "";
-            try { surf = lkRoom?.localParticipant?.getTrackPublication(LivekitClient.Track.Source.ScreenShare)?.track?.mediaStreamTrack?.getSettings?.()?.displaySurface || ""; } catch {}
-            isCurrentlyOn = (hfmPipShowSelfScreen === true) || (hfmPipShowSelfScreen === "auto" && surf !== "monitor");
-          }
-          hfmPipShowSelfScreen = !isCurrentlyOn;
-          renderHostMarkerPipFrame();
-        };
-        bar.appendChild(scrBtn);
-
-        for (const [tool, label] of [["pen","✏️ Pen"],["highlighter","🖍️"],["arrow","➡️"],["circle","⭕"],["rect","⬜"],["eraser","🧹"]]) {
-          const b = pDoc.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.piptool = tool;
-          b.onclick = () => { saTool = tool; document.querySelector(`.sa-tool[data-satool="${tool}"]`)?.click(); syncHfmToolAndColorUI(); };
-          bar.appendChild(b);
-        }
-        for (const col of ["#ef4444","#facc15","#22d3ee","#22c55e","#ffffff","#111827"]) {
-          const s = pDoc.createElement("button"); s.type = "button"; s.className = "sw"; s.style.background = col; s.dataset.pipcolor = col;
-          s.onclick = () => { saColor = col; document.querySelector(`.sa-swatch[data-sacolor="${col}"]`)?.click(); syncHfmToolAndColorUI(); };
-          bar.appendChild(s);
-        }
-        const sel = pDoc.createElement("select"); sel.id = "pip-sa-size";
-        sel.innerHTML = `<option value="3">S</option><option value="6">M</option><option value="12">L</option>`;
-        sel.value = saSizeSelect.value;
-        sel.onchange = () => { saSizeSelect.value = sel.value; syncHfmToolAndColorUI(); };
-        bar.appendChild(sel);
-
-        const uBtn = pDoc.createElement("button"); uBtn.type = "button"; uBtn.textContent = "↩️ Undo"; uBtn.onclick = () => saUndoBtn.click(); bar.appendChild(uBtn);
-        const cBtn = pDoc.createElement("button"); cBtn.type = "button"; cBtn.className = "danger"; cBtn.textContent = "🗑️ Clear"; cBtn.onclick = () => saClearBtn.click(); bar.appendChild(cBtn);
-        const xBtn = pDoc.createElement("button"); xBtn.type = "button"; xBtn.className = "danger"; xBtn.textContent = "✕"; xBtn.style.marginLeft = "auto";
-        xBtn.onclick = () => { closeHostMarkerPip(); updateHostFloatingMarkerUI(); };
-        bar.appendChild(xBtn);
-
-        const wrap = pDoc.createElement("div"); wrap.id = "pip-canvas-wrap";
-        const cvs = pDoc.createElement("canvas"); cvs.id = "pip-mark-canvas";
-        wrap.appendChild(cvs); pDoc.body.appendChild(bar); pDoc.body.appendChild(wrap);
-
-        minBtn.onclick = () => {
-          hfmPipMinimized = !hfmPipMinimized; hfmPipMaximized = false;
-          fullBtn.textContent = "⛶ Full"; fullBtn.classList.remove("active-t");
-          wrap.style.display = hfmPipMinimized ? "none" : "flex";
-          minBtn.textContent = hfmPipMinimized ? "🗖 Expand" : "🗕 Min";
-          try { pipWin.resizeTo(hfmPipMinimized ? 660 : 660, hfmPipMinimized ? 86 : 420); } catch {}
-          if (!hfmPipMinimized) requestAnimationFrame(renderHostMarkerPipFrame);
-        };
-        fullBtn.onclick = () => {
-          hfmPipMinimized = false; hfmPipMaximized = !hfmPipMaximized;
-          wrap.style.display = "flex"; minBtn.textContent = "🗕 Min";
-          fullBtn.textContent = hfmPipMaximized ? "🗗 Normal" : "⛶ Full";
-          fullBtn.classList.toggle("active-t", hfmPipMaximized);
-          try { pipWin.resizeTo(hfmPipMaximized ? Math.max(800, screen.availWidth || 1280) : 660, hfmPipMaximized ? Math.max(600, screen.availHeight || 720) : 420); } catch {}
-          requestAnimationFrame(renderHostMarkerPipFrame);
-        };
-
-        hfmPipCanvas = cvs; hfmPipCtx = cvs.getContext("2d");
-        const getPipNorm = (e) => {
-          if (!hfmPipLastBox) return null;
-          const r = cvs.getBoundingClientRect();
-          const cx = (e.clientX - r.left) * (cvs.width / Math.max(1, r.width));
-          const cy = (e.clientY - r.top) * (cvs.height / Math.max(1, r.height));
-          return [Math.max(0, Math.min(1, (cx - hfmPipLastBox.x) / Math.max(1, hfmPipLastBox.w))), Math.max(0, Math.min(1, (cy - hfmPipLastBox.y) / Math.max(1, hfmPipLastBox.h)))];
-        };
-        cvs.addEventListener("pointerdown", (e) => {
-          if (!canAnnotateScreen() || !e.isPrimary) return;
-          const pt = getPipNorm(e); if (!pt) return;
-          e.preventDefault(); cvs.setPointerCapture?.(e.pointerId);
-          hfmPipDrawing = true; hfmPipLastPt = pt;
-          const size = Number(saSizeSelect.value || 6), strokeId = `${clientId}-sa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-          if (saTool === "pen" || saTool === "highlighter" || saTool === "eraser") { hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, points: [pt] }; drawSaStroke(saCtx, hfmPipStroke); }
-          else { hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, x1: pt[0], y1: pt[1], x2: pt[0], y2: pt[1] }; }
-        });
-        cvs.addEventListener("pointermove", (e) => {
-          if (!hfmPipDrawing || !hfmPipStroke || !e.isPrimary) return;
-          const pt = getPipNorm(e); if (!pt) return;
-          e.preventDefault();
-          if (hfmPipStroke.points) {
-            const prev = hfmPipLastPt; hfmPipStroke.points.push(pt);
-            drawSaStroke(saCtx, { tool: hfmPipStroke.tool, color: hfmPipStroke.color, size: hfmPipStroke.size, points: [prev, pt] });
-            hfmPipLastPt = pt;
-            const now = Date.now();
-            if (now - hfmPipLastLiveAt > 35) { hfmPipLastLiveAt = now; sendSignal({ type: "sa_live", tool: hfmPipStroke.tool, color: hfmPipStroke.color, size: hfmPipStroke.size, x1: prev[0], y1: prev[1], x2: pt[0], y2: pt[1] }); }
-          } else { hfmPipStroke.x2 = pt[0]; hfmPipStroke.y2 = pt[1]; }
-        });
-        const finishPipStroke = () => {
-          if (!hfmPipDrawing || !hfmPipStroke) return;
-          hfmPipDrawing = false; saHistory.push(hfmPipStroke); redrawScreenAnnotations();
-          sendSignal({ type: "sa_commit", stroke: hfmPipStroke }); hfmPipStroke = null; hfmPipLastPt = null;
-        };
-        cvs.addEventListener("pointerup", finishPipStroke); cvs.addEventListener("pointercancel", finishPipStroke);
-        pipWin.addEventListener("pagehide", () => { closeHostMarkerPip(); updateHostFloatingMarkerUI(); });
-
-        syncHfmToolAndColorUI(); renderHostMarkerPipFrame();
-        hfmPipTimer = setInterval(renderHostMarkerPipFrame, 33);
-        updateHostFloatingMarkerUI();
-      } catch (err) {
-        closeHostMarkerPip();
-        showNoticeBanner(`⚠️ Could not open Always-on-Top marker: ${err?.message || err}`, "denied", 4000);
-        updateHostFloatingMarkerUI();
-      }
-    }
-
-    if (hostFloatMarkerBtn) {
-      hostFloatMarkerBtn.onclick = () => {
-        if (!isStrictHostNow()) return;
-        if (hostFloatingMarkerEnabled && hfmHidden) {
-          hfmHidden = false;
-          updateHostFloatingMarkerUI();
-          controlsDock.classList.remove("more-open");
-          return;
-        }
-        hfmHidden = false;
-        hostFloatingMarkerEnabled = !hostFloatingMarkerEnabled;
-        if (hostFloatingMarkerEnabled) {
-          hfmCollapsed = false;
-          if (canAnnotateScreen()) screenAnnotateMode = true;
-          updateScreenAnnotateUI();
-        } else {
-          screenAnnotateMode = false;
-          closeHostMarkerPip();
-          updateScreenAnnotateUI();
-        }
-        updateHostFloatingMarkerUI();
-        controlsDock.classList.remove("more-open");
-      };
-    }
-    if (hfmHideBtn) {
-      hfmHideBtn.onclick = () => {
-        hfmHidden = true;
-        updateHostFloatingMarkerUI();
-        showNoticeBanner("🙈 Marker hidden — open ⋮ → Marker: Hidden (Show) to bring it back.", "", 3500);
-      };
-    }
-    if (hfmCloseBtn) {
-      hfmCloseBtn.onclick = () => {
-        hfmHidden = false; hostFloatingMarkerEnabled = false; screenAnnotateMode = false;
-        closeHostMarkerPip(); updateScreenAnnotateUI(); updateHostFloatingMarkerUI();
-      };
-    }
-    if (hfmCollapseBtn) hfmCollapseBtn.onclick = () => { hfmCollapsed = !hfmCollapsed; updateHostFloatingMarkerUI(); };
-    if (hfmDrawBtn) {
-      hfmDrawBtn.onclick = () => {
-        if (!canAnnotateScreen()) {
-          showNoticeBanner("ℹ️ Start Screen Share to draw here, or click 💻 Win for the Windows Desktop bar!", "", 3800);
-          return;
-        }
-        screenAnnotateMode = !screenAnnotateMode;
-        updateScreenAnnotateUI(); updateHostFloatingMarkerUI();
-      };
-    }
-    if (hfmPopoutBtn) hfmPopoutBtn.onclick = openHostMarkerPip;
-    if (hfmFsBtn) hfmFsBtn.onclick = toggleTrueFullscreenForMarker;
-    if (hfmDlDesktopBtn) {
-      hfmDlDesktopBtn.onclick = () => {
-        const a = document.createElement("a");
-        a.href = "/api/host-marker"; a.download = "host_marker.pyw";
-        document.body.appendChild(a); a.click(); a.remove();
-        showNoticeBanner("💻 Downloaded host_marker.pyw — double-click it to open the Windows Desktop Marker!", "approved", 6000);
-      };
-    }
-    document.querySelectorAll(".hfm-tool").forEach(btn => {
-      btn.onclick = () => { saTool = btn.dataset.hfmtool; document.querySelector(`.sa-tool[data-satool="${saTool}"]`)?.click(); syncHfmToolAndColorUI(); };
-    });
-    document.querySelectorAll(".hfm-swatch").forEach(btn => {
-      btn.onclick = () => { saColor = btn.dataset.hfmcolor; document.querySelector(`.sa-swatch[data-sacolor="${saColor}"]`)?.click(); syncHfmToolAndColorUI(); };
-    });
-    document.querySelectorAll(".hfm-sz").forEach(btn => {
-      btn.onclick = () => { saSizeSelect.value = btn.dataset.hfmsize; syncHfmToolAndColorUI(); };
-    });
-    if (hfmUndoBtn) hfmUndoBtn.onclick = () => saUndoBtn.click();
-    if (hfmClearBtn) hfmClearBtn.onclick = () => saClearBtn.click();
-
-    if (hfmDragHandle && hostFloatingMarker) {
-      let dragActive = false, dragOffX = 0, dragOffY = 0;
-      hfmDragHandle.addEventListener("pointerdown", (e) => {
-        if (!e.isPrimary) return;
-        e.preventDefault();
-        const rect = hostFloatingMarker.getBoundingClientRect();
-        dragActive = true; dragOffX = e.clientX - rect.left; dragOffY = e.clientY - rect.top;
-        hostFloatingMarker.style.transform = "none"; hostFloatingMarker.style.right = "auto"; hostFloatingMarker.style.bottom = "auto";
-        hostFloatingMarker.style.left = `${rect.left}px`; hostFloatingMarker.style.top = `${rect.top}px`;
-        hfmDragHandle.setPointerCapture?.(e.pointerId);
-      });
-      hfmDragHandle.addEventListener("pointermove", (e) => {
-        if (!dragActive) return;
-        const maxX = Math.max(0, window.innerWidth - hostFloatingMarker.offsetWidth);
-        const maxY = Math.max(0, window.innerHeight - hostFloatingMarker.offsetHeight);
-        hostFloatingMarker.style.left = `${Math.max(0, Math.min(maxX, e.clientX - dragOffX))}px`;
-        hostFloatingMarker.style.top = `${Math.max(0, Math.min(maxY, e.clientY - dragOffY))}px`;
-      });
-      const stopDrag = () => { dragActive = false; };
-      hfmDragHandle.addEventListener("pointerup", stopDrag); hfmDragHandle.addEventListener("pointercancel", stopDrag);
-    }
-
-    const _origUpdateControlButtons = updateControlButtons;
-    updateControlButtons = function () { _origUpdateControlButtons(); updateHostFloatingMarkerUI(); };
-    const _origUpdateScreenAnnotateUI = updateScreenAnnotateUI;
-    updateScreenAnnotateUI = function () { _origUpdateScreenAnnotateUI(); updateHostFloatingMarkerUI(); };
-    const _origHideScreenStage = hideScreenStage;
-    hideScreenStage = async function () { await _origHideScreenStage(); updateHostFloatingMarkerUI(); };
-    const _origPerformLeaveMeeting = performLeaveMeeting;
-    performLeaveMeeting = async function () {
-      hfmHidden = false; hostFloatingMarkerEnabled = false; closeHostMarkerPip();
-      if (hostFloatingMarker && hostFloatingMarker.parentElement !== callView) callView.appendChild(hostFloatingMarker);
-      updateHostFloatingMarkerUI();
-      return await _origPerformLeaveMeeting();
-    };
     checkAuthStatus();
   </script>
 </body>
 </html>"""
-
-
 # --- Thread-safe SQLite helpers offloaded from event loop ---
 
 def _connect_db() -> sqlite3.Connection:
@@ -6878,6 +6136,8 @@ class MeetingCreate(BaseModel):
     chat_view_mode: str = "standard"
     entry_bell_enabled: bool = True
     entry_bell_ringtone: str = "classic"
+
+
 def _find_favicon() -> tuple[Path | None, str]:
     for name, mime in (
         ("logo.png", "image/png"),
@@ -7207,293 +6467,6 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
-
-
-HOST_MARKER_SCRIPT = r"""import ctypes
-import tkinter as tk
-
-try:
-    ctypes.windll.shcore.SetProcessDpiAwareness(1)
-except Exception:
-    try:
-        ctypes.windll.user32.SetProcessDPIAware()
-    except Exception:
-        pass
-
-TRANSPARENT_KEY = "#010203"
-
-toolbar = tk.Tk()
-toolbar.title("Fire-Hub Host Marker")
-toolbar.configure(bg="#111827")
-toolbar.attributes("-topmost", True)
-toolbar.resizable(False, False)
-
-sw = toolbar.winfo_screenwidth()
-sh = toolbar.winfo_screenheight()
-toolbar.geometry(f"+{max(20, (sw - 680) // 2)}+18")
-
-ink_win = tk.Toplevel(toolbar)
-ink_win.overrideredirect(True)
-ink_win.configure(bg=TRANSPARENT_KEY)
-ink_win.attributes("-topmost", True)
-ink_win.wm_attributes("-transparentcolor", TRANSPARENT_KEY)
-ink_win.geometry(f"{sw}x{sh}+0+0")
-
-ink_canvas = tk.Canvas(ink_win, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
-ink_canvas.pack(fill="both", expand=True)
-
-catch_win = tk.Toplevel(toolbar)
-catch_win.overrideredirect(True)
-catch_win.configure(bg="#000000")
-catch_win.attributes("-topmost", True)
-catch_win.attributes("-alpha", 0.01)
-catch_win.configure(cursor="crosshair")
-catch_win.geometry(f"{sw}x{sh}+0+0")
-catch_win.withdraw()
-
-state = {
-    "draw": False,
-    "ink_hidden": False,
-    "tool": "pen",
-    "color": "#ef4444",
-    "size": 6,
-    "history": [],
-    "cur_items": [],
-    "preview_id": None,
-    "x0": 0,
-    "y0": 0,
-    "lx": 0,
-    "ly": 0,
-}
-
-tool_btns = {}
-color_btns = {}
-
-
-def lift_stack():
-    try:
-        if state.get("ink_hidden"):
-            state["ink_hidden"] = False
-            hide_btn.config(text="🙈 Hide", bg="#475569")
-        ink_win.deiconify()
-        ink_win.lift()
-        if state["draw"]:
-            catch_win.deiconify()
-            catch_win.lift()
-        toolbar.attributes("-topmost", True)
-        toolbar.lift()
-    except Exception:
-        pass
-
-
-def set_draw_mode(enabled: bool):
-    state["draw"] = enabled
-    if enabled:
-        draw_btn.config(text="⛶ Fullscreen Draw: ON", bg="#16a34a", fg="#ffffff")
-        catch_win.deiconify()
-        lift_stack()
-    else:
-        draw_btn.config(text="⛶ Fullscreen Draw: OFF", bg="#334155", fg="#f8fafc")
-        catch_win.withdraw()
-        toolbar.attributes("-topmost", True)
-        toolbar.lift()
-
-
-def toggle_draw():
-    set_draw_mode(not state["draw"])
-
-
-def minimize_to_taskbar():
-    set_draw_mode(False)
-    toolbar.iconify()
-
-
-def hide_all_to_taskbar():
-    set_draw_mode(False)
-    state["ink_hidden"] = True
-    hide_btn.config(text="👁️ Hidden", bg="#0f766e")
-    ink_win.withdraw()
-    toolbar.iconify()
-
-
-def select_tool(t: str):
-    state["tool"] = t
-    for k, b in tool_btns.items():
-        b.config(bg="#1a73e8" if k == t else "#1e293b")
-    if not state["draw"]:
-        set_draw_mode(True)
-
-
-def select_color(c: str):
-    state["color"] = c
-    for k, b in color_btns.items():
-        b.config(relief="solid" if k == c else "flat", bd=2 if k == c else 1)
-    if state["tool"] == "eraser":
-        select_tool("pen")
-
-
-def set_size(val: int):
-    state["size"] = val
-    for s_val, b in size_btns.items():
-        b.config(bg="#1a73e8" if s_val == val else "#1e293b")
-
-
-def undo_last():
-    if state["history"]:
-        for item in state["history"].pop():
-            ink_canvas.delete(item)
-
-
-def clear_all():
-    ink_canvas.delete("all")
-    state["history"].clear()
-
-
-def on_down(e):
-    if not state["draw"]:
-        return
-    state["x0"], state["y0"] = e.x_root, e.y_root
-    state["lx"], state["ly"] = e.x_root, e.y_root
-    state["cur_items"] = []
-    state["preview_id"] = None
-    t = state["tool"]
-    w = state["size"]
-    if t == "pen":
-        cid = ink_canvas.create_oval(
-            e.x_root - w / 2, e.y_root - w / 2, e.x_root + w / 2, e.y_root + w / 2,
-            fill=state["color"], outline=""
-        )
-        state["cur_items"].append(cid)
-    elif t == "eraser":
-        ew = w * 5
-        cid = ink_canvas.create_oval(
-            e.x_root - ew / 2, e.y_root - ew / 2, e.x_root + ew / 2, e.y_root + ew / 2,
-            fill=TRANSPARENT_KEY, outline=""
-        )
-        state["cur_items"].append(cid)
-
-
-def on_move(e):
-    if not state["draw"]:
-        return
-    t = state["tool"]
-    w = state["size"]
-    x, y = e.x_root, e.y_root
-    if t in ("pen", "marker", "eraser"):
-        if t == "eraser":
-            cid = ink_canvas.create_line(
-                state["lx"], state["ly"], x, y,
-                fill=TRANSPARENT_KEY, width=w * 5, capstyle=tk.ROUND
-            )
-        elif t == "marker":
-            cid = ink_canvas.create_line(
-                state["lx"], state["ly"], x, y,
-                fill=state["color"], width=w * 3, capstyle=tk.ROUND, stipple="gray50"
-            )
-        else:
-            cid = ink_canvas.create_line(
-                state["lx"], state["ly"], x, y,
-                fill=state["color"], width=w, capstyle=tk.ROUND, smooth=True
-            )
-        state["cur_items"].append(cid)
-        state["lx"], state["ly"] = x, y
-    else:
-        if state["preview_id"] is not None:
-            ink_canvas.delete(state["preview_id"])
-        if t == "arrow":
-            state["preview_id"] = ink_canvas.create_line(
-                state["x0"], state["y0"], x, y,
-                fill=state["color"], width=w, arrow=tk.LAST, arrowshape=(14, 18, 6), capstyle=tk.ROUND
-            )
-        elif t == "circle":
-            state["preview_id"] = ink_canvas.create_oval(
-                state["x0"], state["y0"], x, y, outline=state["color"], width=w
-            )
-        elif t == "rect":
-            state["preview_id"] = ink_canvas.create_rectangle(
-                state["x0"], state["y0"], x, y, outline=state["color"], width=w
-            )
-
-
-def on_up(e):
-    if not state["draw"]:
-        return
-    if state["preview_id"] is not None:
-        state["cur_items"].append(state["preview_id"])
-        state["preview_id"] = None
-    if state["cur_items"]:
-        state["history"].append(state["cur_items"])
-        state["cur_items"] = []
-    toolbar.lift()
-
-
-catch_win.bind("<ButtonPress-1>", on_down)
-catch_win.bind("<B1-Motion>", on_move)
-catch_win.bind("<ButtonRelease-1>", on_up)
-catch_win.bind("<Escape>", lambda _e: set_draw_mode(False))
-toolbar.bind("<Escape>", lambda _e: set_draw_mode(False))
-toolbar.bind("<Map>", lambda _e: toolbar.after(50, lift_stack))
-
-bar = tk.Frame(toolbar, bg="#111827", padx=6, pady=5)
-bar.pack()
-
-draw_btn = tk.Button(
-    bar, text="⛶ Fullscreen Draw: OFF", command=toggle_draw,
-    bg="#334155", fg="#f8fafc", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")
-)
-draw_btn.pack(side="left", padx=3)
-
-for key, label in [("pen", "✏️ Pen"), ("marker", "🖍️"), ("arrow", "➡️"), ("circle", "⭕"), ("rect", "⬜"), ("eraser", "🧹")]:
-    b = tk.Button(
-        bar, text=label, command=lambda k=key: select_tool(k),
-        bg="#1a73e8" if key == "pen" else "#1e293b", fg="#f8fafc",
-        relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")
-    )
-    b.pack(side="left", padx=2)
-    tool_btns[key] = b
-
-for col in ["#ef4444", "#facc15", "#22d3ee", "#22c55e", "#ffffff", "#111827"]:
-    cb = tk.Button(
-        bar, text="  ", command=lambda c=col: select_color(c),
-        bg=col, activebackground=col, relief="solid" if col == "#ef4444" else "flat",
-        bd=2 if col == "#ef4444" else 1, width=2, pady=2
-    )
-    cb.pack(side="left", padx=2)
-    color_btns[col] = cb
-
-size_btns = {}
-for sz, lbl in [(3, "S"), (6, "M"), (12, "L")]:
-    sb = tk.Button(
-        bar, text=lbl, command=lambda v=sz: set_size(v),
-        bg="#1e293b", fg="#f8fafc",
-        relief="flat", padx=6, pady=4, font=("Segoe UI", 8, "bold")
-    )
-    sb.pack(side="left", padx=1)
-    size_btns[sz] = sb
-set_size(6)
-
-tk.Button(bar, text="↩️ Undo", command=undo_last, bg="#334155", fg="#f8fafc", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-tk.Button(bar, text="🗑️ Clear", command=clear_all, bg="#b91c1c", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-tk.Button(bar, text="🗕 Min", command=minimize_to_taskbar, bg="#0284c7", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-hide_btn = tk.Button(bar, text="🙈 Hide", command=hide_all_to_taskbar, bg="#475569", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold"))
-hide_btn.pack(side="left", padx=2)
-tk.Button(bar, text="✕", command=toolbar.destroy, bg="#dc2626", fg="#ffffff", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-
-toolbar.mainloop()
-"""
-
-
-@app.get("/api/host-marker")
-async def download_host_marker(request: Request):
-    require_request_user(request)
-    return Response(
-        content=HOST_MARKER_SCRIPT,
-        media_type="text/x-python",
-        headers={
-            "Content-Disposition": 'attachment; filename="host_marker.pyw"',
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
 
 
 @app.get("/api/owner-status")
@@ -7946,7 +6919,6 @@ async def admit_user_to_room(
         "whiteboard_open": meta["whiteboard_open"],
         "whiteboard_locked": meta["whiteboard_locked"],
         "whiteboard_strokes": meta["whiteboard_strokes"],
-        "screen_annotations": meta.get("screen_annotations", []),
         "chat_view_mode": meta.get("chat_view_mode", "standard"),
         "entry_bell_enabled": meta.get("entry_bell_enabled", True),
         "entry_bell_ringtone": meta.get("entry_bell_ringtone", "classic"),
@@ -8057,7 +7029,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "whiteboard_open": False,
             "whiteboard_locked": False,
             "whiteboard_strokes": [],
-            "screen_annotations": [],
             "chat_view_mode": "discord" if (meeting_row and meeting_row.get("chat_view_mode") == "discord") else "standard",
             "entry_bell_enabled": bool(meeting_row["entry_bell_enabled"]) if (meeting_row and meeting_row.get("entry_bell_enabled") is not None) else True,
             "entry_bell_ringtone": meeting_row["entry_bell_ringtone"] if (meeting_row and meeting_row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES) else "classic",
@@ -8219,37 +7190,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             elif client_id not in rooms.get(room_id, {}):
                 continue
 
-            elif msg_type == "sa_live":
-                if client_id == meta["host_id"]:
-                    message["sender"] = client_id
-                    broadcast_room(room_id, message, exclude_id=client_id, critical=False)
-
-            elif msg_type == "sa_commit":
-                if client_id == meta["host_id"]:
-                    stroke = message.get("stroke")
-                    if isinstance(stroke, dict) and len(json.dumps(stroke)) <= 120_000:
-                        stroke["sender"] = client_id
-                        sa_list = meta.setdefault("screen_annotations", [])
-                        sa_list.append(stroke)
-                        if len(sa_list) > MAX_SA_STROKES:
-                            meta["screen_annotations"] = sa_list[-MAX_SA_STROKES:]
-                        broadcast_room(room_id, {"type": "sa_commit", "stroke": stroke}, exclude_id=client_id)
-
-            elif msg_type == "sa_undo":
-                if client_id == meta["host_id"]:
-                    stroke_id = message.get("stroke_id")
-                    if stroke_id:
-                        sa_list = meta.get("screen_annotations", [])
-                        before = len(sa_list)
-                        meta["screen_annotations"] = [s for s in sa_list if s.get("id") != stroke_id]
-                        if len(meta["screen_annotations"]) != before:
-                            broadcast_room(room_id, {"type": "sa_undo", "stroke_id": stroke_id}, exclude_id=client_id)
-
-            elif msg_type == "sa_clear":
-                if client_id == meta["host_id"]:
-                    meta.setdefault("screen_annotations", []).clear()
-                    broadcast_room(room_id, {"type": "sa_clear"}, exclude_id=client_id)
-
             elif msg_type == "wb_toggle":
                 meta["whiteboard_open"] = bool(message.get("open", False))
                 broadcast_room(room_id, {"type": "wb_toggle", "open": meta["whiteboard_open"], "by": user_name}, exclude_id=client_id)
@@ -8399,7 +7339,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 else:
                     meta["approved_sharers"].discard(client_id)
                     meta["pending_screen_requests"].pop(client_id, None)
-                    meta.setdefault("screen_annotations", []).clear()
                     meta["active_sharer"] = client_id
                     meta["active_sharer_name"] = user_name
                     broadcast_room(room_id, build_policy_payload(room_id))
@@ -8408,7 +7347,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 if meta["active_sharer"] == client_id:
                     meta["active_sharer"] = None
                     meta["active_sharer_name"] = None
-                    meta.setdefault("screen_annotations", []).clear()
                     await asyncio.sleep(0)
                     broadcast_room(room_id, build_policy_payload(room_id))
 
@@ -8417,7 +7355,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     sharer_id = meta["active_sharer"]
                     meta["active_sharer"] = None
                     meta["active_sharer_name"] = None
-                    meta.setdefault("screen_annotations", []).clear()
                     if sharer_id in rooms.get(room_id, {}):
                         enqueue_ws(rooms[room_id][sharer_id], json.dumps({"type": "screen_share_revoked", "reason": "The meeting host stopped your screen share."}), critical=True)
                     broadcast_room(room_id, build_policy_payload(room_id))
@@ -8480,7 +7417,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         if meta["active_sharer"] == target:
                             meta["active_sharer"] = None
                             meta["active_sharer_name"] = None
-                            meta.setdefault("screen_annotations", []).clear()
                             policy_changed = True
                         try:
                             await asyncio.wait_for(t_conn["ws"].send_text(kick_payload), timeout=1.5)
@@ -8519,7 +7455,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             if meta["active_sharer"] == client_id:
                 meta["active_sharer"] = None
                 meta["active_sharer_name"] = None
-                meta.setdefault("screen_annotations", []).clear()
                 policy_changed = True
             if meta["host_id"] == client_id:
                 if meta["is_recording"]:
