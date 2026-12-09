@@ -6139,6 +6139,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let hfmCollapsed = false;
     let hfmPipWin = null, hfmPipTimer = null, hfmPipCanvas = null, hfmPipCtx = null;
     let hfmPipLastBox = null, hfmPipDrawing = false, hfmPipStroke = null, hfmPipLastPt = null, hfmPipLastLiveAt = 0;
+    let hfmPipMinimized = false;
 
     function isStrictHostNow() {
       return Boolean(hasJoinedRoom && isHost && currentHostId === clientId);
@@ -6198,49 +6199,94 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         try { hfmPipWin.close(); } catch {}
       }
       hfmPipWin = null; hfmPipCanvas = null; hfmPipCtx = null; hfmPipLastBox = null;
-      hfmPipDrawing = false; hfmPipStroke = null; hfmPipLastPt = null;
+      hfmPipDrawing = false; hfmPipStroke = null; hfmPipLastPt = null; hfmPipMinimized = false;
+    }
+
+    function computeContainedBox(srcW, srcH, dstW, dstH) {
+      if (!srcW || !srcH || !dstW || !dstH) return null;
+      const scale = Math.min(dstW / srcW, dstH / srcH);
+      const w = srcW * scale, h = srcH * scale;
+      return { x: (dstW - w) / 2, y: (dstH - h) / 2, w, h };
     }
 
     function renderHostMarkerPipFrame() {
-      if (!hfmPipWin || hfmPipWin.closed || !hfmPipCanvas || !hfmPipCtx) return;
+      if (!hfmPipWin || hfmPipWin.closed || !hfmPipCanvas || !hfmPipCtx || hfmPipMinimized) return;
       const wrap = hfmPipWin.document.getElementById("pip-canvas-wrap");
       if (!wrap) return;
       const dpr = Math.min(2, hfmPipWin.devicePixelRatio || 1);
       const cw = Math.max(240, Math.round(wrap.clientWidth * dpr));
-      const ch = Math.max(160, Math.round(wrap.clientHeight * dpr));
+      const ch = Math.max(120, Math.round(wrap.clientHeight * dpr));
       if (hfmPipCanvas.width !== cw || hfmPipCanvas.height !== ch) {
         hfmPipCanvas.width = cw;
         hfmPipCanvas.height = ch;
       }
       const ctx = hfmPipCtx;
-      ctx.fillStyle = "#0f172a";
+      ctx.fillStyle = "#0b1220";
       ctx.fillRect(0, 0, cw, ch);
 
-      let srcVid = null;
-      if (!screenStage.classList.contains("hidden")) {
-        if (!screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) srcVid = screenStageVideo;
-        else if (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) srcVid = localScreenMirrorVideo;
-      }
-      if (srcVid) {
-        const box = drawContained(ctx, srcVid, 0, 0, cw, ch);
-        hfmPipLastBox = box;
-        if (box) {
-          ctx.drawImage(saCanvas, box.x, box.y, box.w, box.h);
-          if (hfmPipStroke && !hfmPipStroke.points) {
-            ctx.save();
-            ctx.translate(box.x, box.y);
-            ctx.scale(box.w / saCanvas.width, box.h / saCanvas.height);
-            drawSaStroke(ctx, hfmPipStroke);
-            ctx.restore();
-          }
-        }
-      } else {
+      const screenActive = !screenStage.classList.contains("hidden");
+      if (!screenActive) {
         hfmPipLastBox = null;
         ctx.fillStyle = "#94a3b8";
-        ctx.font = `600 ${Math.round(15 * dpr)}px system-ui, sans-serif`;
+        ctx.font = `600 ${Math.round(14 * dpr)}px system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("Share a screen in Fire-Hub to mark on it", cw / 2, ch / 2);
+        return;
+      }
+
+      /* When the host is sharing their own screen, do NOT render the live screen video
+         inside the floating marker window so there is NO repeated infinity-mirror screen. */
+      if (!isSharingScreen && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
+        const box = drawContained(ctx, screenStageVideo, 0, 0, cw, ch);
+        hfmPipLastBox = box;
+      } else {
+        let aspectW = 16, aspectH = 9;
+        if (localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) {
+          aspectW = localScreenMirrorVideo.videoWidth;
+          aspectH = localScreenMirrorVideo.videoHeight;
+        }
+        const pad = Math.round(10 * dpr);
+        const rawBox = computeContainedBox(aspectW, aspectH, Math.max(40, cw - pad * 2), Math.max(40, ch - pad * 2));
+        const box = rawBox ? { x: rawBox.x + pad, y: rawBox.y + pad, w: rawBox.w, h: rawBox.h } : { x: pad, y: pad, w: cw - pad * 2, h: ch - pad * 2 };
+        hfmPipLastBox = box;
+
+        ctx.fillStyle = "#111827";
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+        ctx.lineWidth = 1;
+        for (let gx = 1; gx < 8; gx++) {
+          const x = box.x + (box.w * gx) / 8;
+          ctx.beginPath(); ctx.moveTo(x, box.y); ctx.lineTo(x, box.y + box.h); ctx.stroke();
+        }
+        for (let gy = 1; gy < 5; gy++) {
+          const y = box.y + (box.h * gy) / 5;
+          ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w, y); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = Math.max(1.5, 1.5 * dpr);
+        ctx.setLineDash([6 * dpr, 4 * dpr]);
+        ctx.strokeRect(box.x, box.y, box.w, box.h);
+        ctx.restore();
+
+        ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+        ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Clean Host Marker Pad (shown live on shared screen)", box.x + 10 * dpr, box.y + 8 * dpr);
+      }
+
+      if (hfmPipLastBox) {
+        ctx.drawImage(saCanvas, hfmPipLastBox.x, hfmPipLastBox.y, hfmPipLastBox.w, hfmPipLastBox.h);
+        if (hfmPipStroke && !hfmPipStroke.points) {
+          ctx.save();
+          ctx.translate(hfmPipLastBox.x, hfmPipLastBox.y);
+          ctx.scale(hfmPipLastBox.w / saCanvas.width, hfmPipLastBox.h / saCanvas.height);
+          drawSaStroke(ctx, hfmPipStroke);
+          ctx.restore();
+        }
       }
     }
 
@@ -6252,33 +6298,43 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return;
       }
       if (!window.documentPictureInPicture?.requestWindow) {
-        showNoticeBanner("⚠️ Always-on-Top window requires desktop Chrome or Edge. Use the floating marker on this screen!", "denied", 4500);
+        showNoticeBanner("⚠️ Always-on-Top window requires desktop Chrome, Edge, or Brave. Use the floating marker on this screen!", "denied", 4500);
         return;
       }
       try {
-        const pipWin = await window.documentPictureInPicture.requestWindow({ width: 560, height: 400 });
+        hfmPipMinimized = false;
+        const pipWin = await window.documentPictureInPicture.requestWindow({ width: 580, height: 390 });
         hfmPipWin = pipWin;
         const pDoc = pipWin.document;
         pDoc.title = "Host Floating Marker";
         const st = pDoc.createElement("style");
         st.textContent = `
           * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-          body { margin: 0; background: #111827; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+          body { margin: 0; background: #0f172a; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
           .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: #1e293b; border-bottom: 1px solid #334155; flex-shrink: 0; }
-          button { padding: 4px 8px; border: none; border-radius: 6px; background: #334155; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; }
+          button { padding: 4px 8px; border: none; border-radius: 6px; background: #334155; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
           button:hover { opacity: 0.9; }
           button.active-t { background: #1a73e8; outline: 2px solid #8ab4f8; }
+          button.min-btn { background: #0284c7; }
           button.danger { background: #dc2626; }
           .sw { width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); }
           .sw.active-c { border-color: #8ab4f8; transform: scale(1.15); box-shadow: 0 0 0 2px #fff; }
           select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 3px 6px; font-size: 12px; }
-          #pip-canvas-wrap { flex: 1; min-height: 0; position: relative; background: #000; display: flex; align-items: center; justify-content: center; }
+          #pip-canvas-wrap { flex: 1; min-height: 0; position: relative; background: #0b1220; display: flex; align-items: center; justify-content: center; }
           #pip-mark-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
         `;
         pDoc.head.appendChild(st);
 
         const bar = pDoc.createElement("div");
         bar.className = "bar";
+
+        const minBtn = pDoc.createElement("button");
+        minBtn.type = "button";
+        minBtn.className = "min-btn";
+        minBtn.textContent = "🗕 Min";
+        minBtn.title = "Minimize / Expand Floating Window";
+        bar.appendChild(minBtn);
+
         for (const [tool, label] of [["pen","✏️ Pen"],["highlighter","🖍️"],["arrow","➡️"],["circle","⭕"],["rect","⬜"],["eraser","🧹"]]) {
           const b = pDoc.createElement("button");
           b.type = "button"; b.textContent = label; b.dataset.piptool = tool;
@@ -6305,11 +6361,34 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         cBtn.onclick = () => saClearBtn.click();
         bar.appendChild(cBtn);
 
+        const xBtn = pDoc.createElement("button");
+        xBtn.type = "button";
+        xBtn.className = "danger";
+        xBtn.textContent = "✕";
+        xBtn.title = "Close Floating Screen";
+        xBtn.style.marginLeft = "auto";
+        xBtn.onclick = () => {
+          closeHostMarkerPip();
+          updateHostFloatingMarkerUI();
+        };
+        bar.appendChild(xBtn);
+
         const wrap = pDoc.createElement("div"); wrap.id = "pip-canvas-wrap";
         const cvs = pDoc.createElement("canvas"); cvs.id = "pip-mark-canvas";
         wrap.appendChild(cvs);
         pDoc.body.appendChild(bar);
         pDoc.body.appendChild(wrap);
+
+        minBtn.onclick = () => {
+          hfmPipMinimized = !hfmPipMinimized;
+          wrap.style.display = hfmPipMinimized ? "none" : "flex";
+          minBtn.textContent = hfmPipMinimized ? "🗖 Expand" : "🗕 Min";
+          try {
+            if (hfmPipMinimized) pipWin.resizeTo(560, 86);
+            else pipWin.resizeTo(580, 390);
+          } catch {}
+          if (!hfmPipMinimized) requestAnimationFrame(renderHostMarkerPipFrame);
+        };
 
         hfmPipCanvas = cvs;
         hfmPipCtx = cvs.getContext("2d");
@@ -6388,20 +6467,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     if (hostFloatMarkerBtn) {
-      hostFloatMarkerBtn.onclick = () => {
+      hostFloatMarkerBtn.onclick = async () => {
         if (!isStrictHostNow()) return;
         hostFloatingMarkerEnabled = !hostFloatingMarkerEnabled;
         if (hostFloatingMarkerEnabled) {
           hfmCollapsed = false;
           if (canAnnotateScreen()) screenAnnotateMode = true;
           updateScreenAnnotateUI();
+          updateHostFloatingMarkerUI();
+          controlsDock.classList.remove("more-open");
+          if (window.documentPictureInPicture?.requestWindow) {
+            await openHostMarkerPip();
+          }
         } else {
           screenAnnotateMode = false;
           closeHostMarkerPip();
           updateScreenAnnotateUI();
+          updateHostFloatingMarkerUI();
+          controlsDock.classList.remove("more-open");
         }
-        updateHostFloatingMarkerUI();
-        controlsDock.classList.remove("more-open");
       };
     }
     if (hfmCloseBtn) {
