@@ -2,3 +2,4 @@
 uvicorn[standard]
 livekit-api
 pydantic
+websockets
