@@ -3920,99 +3920,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
     }
 
-    function drawTileCardToCtx(ctx, tile, rx, ry, rw, rh, bgSurf, textMuted) {
-      if (rw <= 4 || rh <= 4) return;
-      const isSpeaking = tile.classList.contains("speaking");
-
-      ctx.save();
-      drawRoundedRectPath(ctx, rx, ry, rw, rh, 12);
-      ctx.clip();
-      ctx.fillStyle = bgSurf;
-      ctx.fillRect(rx, ry, rw, rh);
-
-      const vid = tile.querySelector("video"), ph = tile.querySelector(".placeholder");
-      if (vid && ph && ph.classList.contains("hidden") && vid.readyState >= 2 && vid.videoWidth > 0) {
-        drawCovered(ctx, vid, rx, ry, rw, rh);
-      } else {
-        const avImg = ph?.querySelector(".avatar-circle img");
-        const avText = ph?.querySelector(".avatar-circle")?.textContent?.trim() || "U";
-        const phText = ph?.querySelector(".ph-text")?.textContent?.trim() || "Camera Off";
-
-        if (avImg && avImg.complete && avImg.naturalWidth > 0) {
-          const sq = Math.min(rw * 0.92, rh * 0.88);
-          drawCovered(ctx, avImg, rx + (rw - sq) / 2, ry + (rh - sq) / 2, sq, sq);
-          if (rh >= 110) {
-            ctx.font = "500 11px system-ui, sans-serif";
-            const pw = ctx.measureText(phText).width + 14;
-            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-            drawRoundedRectPath(ctx, rx + rw - pw - 10, ry + rh - 27, pw, 20, 6);
-            ctx.fill();
-            ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(phText, rx + rw - pw / 2 - 10, ry + rh - 17);
-          }
-        } else {
-          const rad = Math.min(48, Math.max(16, Math.min(rw, rh) * 0.18));
-          const cx = rx + rw / 2, cy = ry + rh / 2 - (rh >= 110 ? 10 : 4);
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.fillStyle = "#1a73e8";
-          ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-          ctx.fillStyle = "#ffffff";
-          ctx.font = `700 ${Math.round(rad * 0.68)}px system-ui, sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(avText.slice(0, 2).toUpperCase(), cx, cy);
-          ctx.restore();
-          ctx.beginPath();
-          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(138, 180, 248, 0.7)";
-          ctx.stroke();
-
-          if (rh >= 110) {
-            ctx.fillStyle = textMuted;
-            ctx.font = "500 12px system-ui, sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "top";
-            ctx.fillText(phText, cx, cy + rad + 8);
-          }
-        }
-      }
-
-      const labelText = tile.querySelector(".label")?.textContent?.trim() || "";
-      if (labelText) {
-        ctx.font = "500 12px system-ui, sans-serif";
-        const tw = Math.min(rw - 20, ctx.measureText(labelText).width + 14);
-        ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
-        drawRoundedRectPath(ctx, rx + 8, ry + rh - 26, tw, 20, 6);
-        ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(labelText, rx + 15, ry + rh - 16, Math.max(20, tw - 14));
-      }
-
-      const tileReact = tile.querySelector(".tile-reaction")?.textContent?.trim();
-      if (tileReact) {
-        ctx.font = "22px system-ui, sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        ctx.fillText(tileReact, rx + 12, ry + 10);
-      }
-      ctx.restore();
-
-      drawRoundedRectPath(ctx, rx, ry, rw, rh, 12);
-      ctx.lineWidth = isSpeaking ? 3 : 1;
-      ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "transparent";
-      ctx.stroke();
-    }
-
     function drawRecorderFrame(ctx) {
+      const stageEl = document.getElementById("stage");
+      const stageRect = stageEl?.getBoundingClientRect();
+      const sw = Math.max(640, Math.round(stageRect?.width || 1280));
+      const sh = Math.max(360, Math.round(stageRect?.height || 720));
       const w = recCanvas.width, h = recCanvas.height;
+      const scale = Math.min(w / sw, h / sh);
+      const ox = (w - sw * scale) / 2, oy = (h - sh * scale) / 2;
+
       const cs = getComputedStyle(document.documentElement);
       const bgPage = cs.getPropertyValue("--bg-page").trim() || "#202124";
       const bgSurf = cs.getPropertyValue("--bg-surface").trim() || "#3c4043";
@@ -4020,46 +3936,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       ctx.fillStyle = bgPage;
       ctx.fillRect(0, 0, w, h);
-
-      const hostScreenReady = isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.readyState >= 2 && localScreenMirrorVideo.videoWidth > 0;
-      if (hostScreenReady) {
-        const mainH = Math.round(h * 0.74);
-        ctx.save();
-        drawRoundedRectPath(ctx, 16, 12, w - 32, mainH - 16, 14);
-        ctx.clip();
-        ctx.fillStyle = "#0b0d10";
-        ctx.fillRect(16, 12, w - 32, mainH - 16);
-        drawContained(ctx, localScreenMirrorVideo, 16, 12, w - 32, mainH - 16);
-        ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
-        drawRoundedRectPath(ctx, 26, 22, 185, 24, 999);
-        ctx.fill();
-        ctx.fillStyle = "#8ab4f8";
-        ctx.font = "600 12px system-ui, sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText("🖥️ Host Screen Share", 36, 34);
-        ctx.restore();
-
-        const tiles = Array.from(videoGrid.querySelectorAll(".video-tile")).slice(0, 5);
-        if (tiles.length > 0) {
-          const stripY = mainH + 4, stripH = h - stripY - 12, gap = 12;
-          const cardW = Math.min(260, Math.floor((w - 32 - gap * (tiles.length - 1)) / tiles.length));
-          const totalW = tiles.length * cardW + gap * (tiles.length - 1);
-          const startX = Math.floor((w - totalW) / 2);
-          tiles.forEach((tile, i) => {
-            drawTileCardToCtx(ctx, tile, startX + i * (cardW + gap), stripY, cardW, stripH, bgSurf, textMuted);
-          });
-        }
-        try { recVideoTrack?.requestFrame?.(); } catch {}
-        return;
-      }
-
-      const stageEl = document.getElementById("stage");
-      const stageRect = stageEl?.getBoundingClientRect();
-      const sw = Math.max(640, Math.round(stageRect?.width || 1280));
-      const sh = Math.max(360, Math.round(stageRect?.height || 720));
-      const scale = Math.min(w / sw, h / sh);
-      const ox = (w - sw * scale) / 2, oy = (h - sh * scale) / 2;
 
       ctx.save();
       ctx.translate(ox, oy);
@@ -4075,7 +3951,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         };
       };
 
-      if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden")) {
+      if (!screenStage.classList.contains("hidden")) {
         const sr = rel(screenStage);
         if (sr.w > 4 && sr.h > 4) {
           ctx.save();
@@ -4088,46 +3964,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           ctx.textAlign = "left";
           ctx.textBaseline = "top";
           ctx.fillText(screenStageLabel.textContent || "Screen Share", sr.x + 12, sr.y + 8);
-          if (screenStageVideo.readyState >= 2 && screenStageVideo.videoWidth > 0) {
-            const vr = rel(screenStageVideo);
-            drawContained(ctx, screenStageVideo, vr.x, vr.y, Math.max(10, vr.w), Math.max(10, vr.h));
+          const vid = !screenStageVideo.classList.contains("hidden") ? screenStageVideo : localScreenMirrorVideo;
+          if (vid && vid.readyState >= 2 && vid.videoWidth > 0) {
+            const vr = !screenStageVideo.classList.contains("hidden")
+              ? rel(screenStageVideo)
+              : { x: sr.x + 10, y: sr.y + 30, w: sr.w - 20, h: sr.h - 38 };
+            drawContained(ctx, vid, vr.x, vr.y, Math.max(10, vr.w), Math.max(10, vr.h));
           }
           ctx.restore();
         }
-      }
-
-      if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
-        const wr = rel(wbCanvas);
-        if (wr.w > 4 && wr.h > 4) {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(wr.x, wr.y, wr.w, wr.h);
-          ctx.drawImage(wbCanvas, wr.x, wr.y, wr.w, wr.h);
-        }
-      }
-
-      for (const tile of Array.from(videoGrid.querySelectorAll(".video-tile"))) {
-        const r = rel(tile);
-        if (r.y + r.h < 0 || r.y > sh) continue;
-        drawTileCardToCtx(ctx, tile, r.x, r.y, r.w, r.h, bgSurf, textMuted);
-      }
-
-      if (!captionBar.classList.contains("hidden")) {
-        const cr = rel(captionBar);
-        if (cr.w > 10 && cr.h > 10) {
-          ctx.fillStyle = "rgba(32, 33, 36, 0.9)";
-          drawRoundedRectPath(ctx, cr.x, cr.y, cr.w, cr.h, 10);
-          ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "500 14px system-ui, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(`${captionSpeaker.textContent} ${captionText.textContent}`.trim(), cr.x + cr.w / 2, cr.y + cr.h / 2, cr.w - 16);
-        }
-      }
-
-      ctx.restore();
-      try { recVideoTrack?.requestFrame?.(); } catch {}
-    }
       }
 
       if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
@@ -5995,7 +5840,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       screenStage.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden"); screenStageVideo.classList.remove("hidden"); screenStageVideo.srcObject = null;
       resetScreenZoom();
       screenZoomStage.style.width = ""; screenZoomStage.style.height = "";
-      if (localScreenMirrorVideo) { localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo.remove(); localScreenMirrorVideo = null; }
+      if (localScreenMirrorVideo) { localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo = null; }
       requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     async function stopScreenShare(notifyServer = true) {
@@ -6018,17 +5863,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       isSharingScreen = true; screenShareApproved = false; screenRequestPending = false;
       sendSignal({ type: "screen_share_started" });
       const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShare);
-      if (pub?.track?.mediaStreamTrack) {
-        if (localScreenMirrorVideo) { try { localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo.remove(); } catch {} }
-        localScreenMirrorVideo = document.createElement("video");
-        localScreenMirrorVideo.muted = true;
-        localScreenMirrorVideo.autoplay = true;
-        localScreenMirrorVideo.playsInline = true;
-        localScreenMirrorVideo.style.cssText = "position:fixed;width:2px;height:2px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;";
-        document.body.appendChild(localScreenMirrorVideo);
-        localScreenMirrorVideo.srcObject = new MediaStream([pub.track.mediaStreamTrack]);
-        localScreenMirrorVideo.play().catch(() => {});
-      }
+      if (pub?.track?.mediaStreamTrack) { localScreenMirrorVideo = document.createElement("video"); localScreenMirrorVideo.muted = true; localScreenMirrorVideo.autoplay = true; localScreenMirrorVideo.playsInline = true; localScreenMirrorVideo.srcObject = new MediaStream([pub.track.mediaStreamTrack]); localScreenMirrorVideo.play().catch(() => {}); }
       const hasScreenAudio = Boolean(lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio)?.track);
       screenStage.classList.remove("hidden"); screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
       resetScreenZoom();
@@ -6181,19 +6016,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           setTilePlaceholder("local", true, "Camera Disabled");
         }
         else if (pub.source === LivekitClient.Track.Source.Microphone && pub.track?.mediaStreamTrack) { startLocalVoiceMonitor(pub.track.mediaStreamTrack); attachAudioTrackToRecorder(pub.track.mediaStreamTrack); syncWhisperAudioTracks(); }
-        else if (pub.source === LivekitClient.Track.Source.ScreenShare && pub.track?.mediaStreamTrack) {
-          pub.track.mediaStreamTrack.contentHint = "detail";
-          if (!localScreenMirrorVideo) {
-            localScreenMirrorVideo = document.createElement("video");
-            localScreenMirrorVideo.muted = true;
-            localScreenMirrorVideo.autoplay = true;
-            localScreenMirrorVideo.playsInline = true;
-            localScreenMirrorVideo.style.cssText = "position:fixed;width:2px;height:2px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;";
-            document.body.appendChild(localScreenMirrorVideo);
-            localScreenMirrorVideo.srcObject = new MediaStream([pub.track.mediaStreamTrack]);
-            localScreenMirrorVideo.play().catch(() => {});
-          }
-        }
+        else if (pub.source === LivekitClient.Track.Source.ScreenShare && pub.track?.mediaStreamTrack) pub.track.mediaStreamTrack.contentHint = "detail";
         else if (pub.source === LivekitClient.Track.Source.ScreenShareAudio && pub.track?.mediaStreamTrack) { attachAudioTrackToRecorder(pub.track.mediaStreamTrack); syncWhisperAudioTracks(); }
         scheduleParticipantsRender();
       });
