@@ -1185,6 +1185,51 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       justify-content: center;
       padding: 1rem;
     }
+
+    /* In-App Floating Marker Overlay & Toolbar */
+    #app-ink-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh;
+      z-index: 61; pointer-events: none; touch-action: none;
+    }
+    #app-ink-canvas.draw-active { pointer-events: auto; cursor: crosshair; }
+    #app-marker-bar {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 63; max-width: 96vw; background: #111827;
+      border: 1px solid rgba(138, 180, 248, 0.45); border-radius: 10px;
+      padding: 5px 8px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65); color: #f8fafc;
+      user-select: none; -webkit-user-select: none;
+    }
+    .am-drag {
+      display: inline-flex; align-items: center; padding: 4px 6px;
+      font-size: 0.8rem; font-weight: 700; color: #94a3b8;
+      cursor: grab; touch-action: none; border-radius: 6px;
+    }
+    .am-drag:hover { background: #1e293b; color: #f8fafc; }
+    .am-drag:active { cursor: grabbing; }
+    .am-body { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .am-btn {
+      padding: 4px 8px; font-size: 0.76rem; font-weight: 700; border-radius: 6px;
+      background: #1e293b; color: #f8fafc; border: none; white-space: nowrap;
+    }
+    .am-btn.draw-off { background: #334155; }
+    .am-btn.draw-on { background: #16a34a; color: #fff; }
+    .am-btn.tool-active { background: #1a73e8; color: #fff; }
+    .am-btn.undo-btn { background: #334155; }
+    .am-btn.clear-btn { background: #b91c1c; color: #fff; }
+    .am-btn.min-btn { background: #0284c7; color: #fff; }
+    .am-btn.hide-btn { background: #475569; color: #fff; }
+    .am-btn.close-btn { background: #dc2626; color: #fff; }
+    .am-swatch {
+      width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+    .am-swatch.active-swatch { border: 2px solid #fff; box-shadow: 0 0 0 2px #1a73e8; transform: scale(1.1); }
+    .am-sz {
+      padding: 4px 6px; font-size: 0.72rem; font-weight: 700; border-radius: 5px;
+      background: #1e293b; color: #f8fafc;
+    }
+    .am-sz.active-sz { background: #1a73e8; color: #fff; }
   </style>
 </head>
 <body>
@@ -1665,6 +1710,34 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   </div>
   <div id="call-view" class="hidden">
     <div id="banner-container"></div>
+    <canvas id="app-ink-canvas" class="hidden"></canvas>
+    <div id="app-marker-bar" class="hidden" role="region" aria-label="Floating Marker">
+      <div id="am-drag-handle" class="am-drag" title="Drag bar anywhere">⠿</div>
+      <button id="am-draw-btn" class="am-btn draw-off" type="button">⛶ Draw: OFF</button>
+      <div id="am-body" class="am-body">
+        <button class="am-btn am-tool tool-active" type="button" data-amtool="pen">✏️ Pen</button>
+        <button class="am-btn am-tool" type="button" data-amtool="marker" title="Marker">🖍️</button>
+        <button class="am-btn am-tool" type="button" data-amtool="arrow" title="Arrow">➡️</button>
+        <button class="am-btn am-tool" type="button" data-amtool="circle" title="Circle">⭕</button>
+        <button class="am-btn am-tool" type="button" data-amtool="rect" title="Box">⬜</button>
+        <button class="am-btn am-tool" type="button" data-amtool="eraser" title="Eraser">🧹</button>
+        <button type="button" class="am-swatch active-swatch" data-amcolor="#ef4444" style="background:#ef4444;" title="Red"></button>
+        <button type="button" class="am-swatch" data-amcolor="#facc15" style="background:#facc15;" title="Yellow"></button>
+        <button type="button" class="am-swatch" data-amcolor="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+        <button type="button" class="am-swatch" data-amcolor="#22c55e" style="background:#22c55e;" title="Green"></button>
+        <button type="button" class="am-swatch" data-amcolor="#ffffff" style="background:#ffffff;" title="White"></button>
+        <button type="button" class="am-swatch" data-amcolor="#111827" style="background:#111827;" title="Black"></button>
+        <button type="button" class="am-sz" data-amsize="3">S</button>
+        <button type="button" class="am-sz active-sz" data-amsize="6">M</button>
+        <button type="button" class="am-sz" data-amsize="12">L</button>
+        <button id="am-undo-btn" class="am-btn undo-btn" type="button">↩️ Undo</button>
+        <button id="am-clear-btn" class="am-btn clear-btn" type="button">🗑️ Clear</button>
+        <button id="am-min-btn" class="am-btn min-btn" type="button" title="Minimize toolbar">🗕 Min</button>
+        <button id="am-hide-btn" class="am-btn hide-btn" type="button" title="Hide ink & toolbar">🙈 Hide</button>
+      </div>
+      <button id="am-expand-btn" class="am-btn min-btn hidden" type="button" title="Expand toolbar">🗖 Expand</button>
+      <button id="am-close-btn" class="am-btn close-btn" type="button" title="Close Marker">✕</button>
+    </div>
 
     <video id="pip-video" autoplay playsinline muted style="position:fixed;width:16px;height:16px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;"></video>
     <div id="call-body">
@@ -1809,6 +1882,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-chat-mode-btn" class="secondary hidden"></button>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
+        <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
@@ -5826,6 +5900,299 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.getElementById("footer-privacy-btn")?.addEventListener("click", () => legalModal.classList.remove("hidden"));
     document.getElementById("legal-close-btn")?.addEventListener("click", () => legalModal.classList.add("hidden"));
     legalModal?.addEventListener("click", (e) => { if (e.target === legalModal) legalModal.classList.add("hidden"); });
+
+    /* --- In-App Floating Marker (Web Version of host_marker.pyw) --- */
+    const appInkCanvas = document.getElementById("app-ink-canvas");
+    const appInkCtx = appInkCanvas?.getContext("2d");
+    const appMarkerBar = document.getElementById("app-marker-bar");
+    const appMarkerMenuBtn = document.getElementById("app-marker-menu-btn");
+    const amDragHandle = document.getElementById("am-drag-handle");
+    const amDrawBtn = document.getElementById("am-draw-btn");
+    const amBody = document.getElementById("am-body");
+    const amMinBtn = document.getElementById("am-min-btn");
+    const amExpandBtn = document.getElementById("am-expand-btn");
+    const amHideBtn = document.getElementById("am-hide-btn");
+    const amCloseBtn = document.getElementById("am-close-btn");
+    const amUndoBtn = document.getElementById("am-undo-btn");
+    const amClearBtn = document.getElementById("am-clear-btn");
+
+    const amState = {
+      enabled: false,
+      draw: false,
+      minimized: false,
+      hidden: false,
+      tool: "pen",
+      color: "#ef4444",
+      size: 6,
+      history: [],
+      drawing: false,
+      current: null,
+      lastPt: null,
+    };
+
+    function resizeAppInkCanvas() {
+      if (!appInkCanvas || !appInkCtx) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(1, Math.round(window.innerWidth * dpr));
+      const h = Math.max(1, Math.round(window.innerHeight * dpr));
+      if (appInkCanvas.width !== w || appInkCanvas.height !== h) {
+        appInkCanvas.width = w;
+        appInkCanvas.height = h;
+        redrawAppMarker();
+      }
+    }
+
+    function drawAppStroke(ctx, stroke) {
+      const w = appInkCanvas.width, h = appInkCanvas.height;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const sz = Number(stroke.size || 6) * dpr;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (stroke.tool === "eraser") {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.strokeStyle = "rgba(0,0,0,1)";
+        ctx.fillStyle = "rgba(0,0,0,1)";
+        ctx.lineWidth = sz * 5;
+      } else if (stroke.tool === "marker") {
+        ctx.globalAlpha = 0.4;
+        ctx.strokeStyle = stroke.color || "#ef4444";
+        ctx.fillStyle = stroke.color || "#ef4444";
+        ctx.lineWidth = sz * 3;
+      } else {
+        ctx.strokeStyle = stroke.color || "#ef4444";
+        ctx.fillStyle = stroke.color || "#ef4444";
+        ctx.lineWidth = sz;
+      }
+
+      if (stroke.tool === "pen" || stroke.tool === "marker" || stroke.tool === "eraser") {
+        const pts = stroke.points || [];
+        if (pts.length === 1) {
+          ctx.beginPath();
+          ctx.arc(pts[0][0] * w, pts[0][1] * h, ctx.lineWidth / 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pts.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * w, pts[i][1] * h);
+          ctx.stroke();
+        }
+      } else if (stroke.tool === "arrow") {
+        const x1 = stroke.x1 * w, y1 = stroke.y1 * h, x2 = stroke.x2 * w, y2 = stroke.y2 * h;
+        const head = Math.max(14 * dpr, sz * 3.2), ang = Math.atan2(y2 - y1, x2 - x1);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - head * Math.cos(ang - Math.PI / 6), y2 - head * Math.sin(ang - Math.PI / 6));
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - head * Math.cos(ang + Math.PI / 6), y2 - head * Math.sin(ang + Math.PI / 6));
+        ctx.stroke();
+      } else if (stroke.tool === "rect") {
+        ctx.strokeRect(
+          Math.min(stroke.x1, stroke.x2) * w,
+          Math.min(stroke.y1, stroke.y2) * h,
+          Math.abs(stroke.x2 - stroke.x1) * w,
+          Math.abs(stroke.y2 - stroke.y1) * h
+        );
+      } else if (stroke.tool === "circle") {
+        ctx.beginPath();
+        ctx.ellipse(
+          ((stroke.x1 + stroke.x2) / 2) * w,
+          ((stroke.y1 + stroke.y2) / 2) * h,
+          Math.max(1, Math.abs(stroke.x2 - stroke.x1) * w / 2),
+          Math.max(1, Math.abs(stroke.y2 - stroke.y1) * h / 2),
+          0, 0, Math.PI * 2
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function redrawAppMarker() {
+      if (!appInkCanvas || !appInkCtx) return;
+      appInkCtx.clearRect(0, 0, appInkCanvas.width, appInkCanvas.height);
+      for (const s of amState.history) drawAppStroke(appInkCtx, s);
+      if (amState.drawing && amState.current && !amState.current.points) {
+        drawAppStroke(appInkCtx, amState.current);
+      }
+    }
+
+    function syncAppMarkerUI() {
+      const showCanvas = amState.enabled && !amState.hidden;
+      const showBar = amState.enabled && !amState.hidden;
+      appInkCanvas?.classList.toggle("hidden", !showCanvas);
+      appInkCanvas?.classList.toggle("draw-active", showCanvas && amState.draw);
+      appMarkerBar?.classList.toggle("hidden", !showBar);
+      amBody?.classList.toggle("hidden", amState.minimized);
+      amExpandBtn?.classList.toggle("hidden", !amState.minimized);
+      if (amDrawBtn) {
+        amDrawBtn.textContent = amState.draw ? "⛶ Draw: ON" : "⛶ Draw: OFF";
+        amDrawBtn.classList.toggle("draw-on", amState.draw);
+        amDrawBtn.classList.toggle("draw-off", !amState.draw);
+      }
+      if (appMarkerMenuBtn) {
+        appMarkerMenuBtn.textContent = !amState.enabled
+          ? "✏️ Floating Marker: Off"
+          : (amState.hidden ? "✏️ Marker: Hidden (Show)" : "✏️ Floating Marker: On");
+        appMarkerMenuBtn.classList.toggle("active", amState.enabled);
+        appMarkerMenuBtn.classList.toggle("secondary", !amState.enabled);
+      }
+      document.querySelectorAll(".am-tool").forEach(b => b.classList.toggle("tool-active", b.dataset.amtool === amState.tool));
+      document.querySelectorAll(".am-swatch").forEach(b => b.classList.toggle("active-swatch", b.dataset.amcolor === amState.color));
+      document.querySelectorAll(".am-sz").forEach(b => b.classList.toggle("active-sz", Number(b.dataset.amsize) === amState.size));
+    }
+
+    function setAppDrawMode(enabled) {
+      amState.draw = Boolean(enabled);
+      if (amState.draw) resizeAppInkCanvas();
+      syncAppMarkerUI();
+    }
+
+    function keepAppMarkerInFullscreen() {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const targetParent = (fsEl && fsEl !== document.documentElement) ? fsEl : callView;
+      if (appInkCanvas && appInkCanvas.parentElement !== targetParent) targetParent.appendChild(appInkCanvas);
+      if (appMarkerBar && appMarkerBar.parentElement !== targetParent) targetParent.appendChild(appMarkerBar);
+      resizeAppInkCanvas();
+    }
+    document.addEventListener("fullscreenchange", keepAppMarkerInFullscreen);
+    document.addEventListener("webkitfullscreenchange", keepAppMarkerInFullscreen);
+    window.addEventListener("resize", resizeAppInkCanvas);
+
+    if (appMarkerMenuBtn) {
+      appMarkerMenuBtn.onclick = () => {
+        controlsDock.classList.remove("more-open");
+        if (!amState.enabled) {
+          amState.enabled = true; amState.hidden = false; amState.minimized = false;
+          resizeAppInkCanvas();
+        } else if (amState.hidden) {
+          amState.hidden = false;
+        } else {
+          amState.enabled = false; amState.draw = false; amState.hidden = false;
+        }
+        syncAppMarkerUI();
+      };
+    }
+
+    amDrawBtn.onclick = () => setAppDrawMode(!amState.draw);
+    amMinBtn.onclick = () => { setAppDrawMode(false); amState.minimized = true; syncAppMarkerUI(); };
+    amExpandBtn.onclick = () => { amState.minimized = false; syncAppMarkerUI(); };
+    amHideBtn.onclick = () => {
+      setAppDrawMode(false);
+      amState.hidden = true;
+      syncAppMarkerUI();
+      showNoticeBanner("🙈 Marker hidden — open ⋮ → Marker: Hidden (Show) to bring it back.", "", 3500);
+    };
+    amCloseBtn.onclick = () => {
+      amState.enabled = false; amState.draw = false; amState.hidden = false;
+      amState.history = []; redrawAppMarker(); syncAppMarkerUI();
+    };
+    amUndoBtn.onclick = () => { if (amState.history.length) { amState.history.pop(); redrawAppMarker(); } };
+    amClearBtn.onclick = () => { amState.history = []; redrawAppMarker(); };
+
+    document.querySelectorAll(".am-tool").forEach(btn => {
+      btn.onclick = () => {
+        amState.tool = btn.dataset.amtool;
+        if (!amState.draw) setAppDrawMode(true);
+        else syncAppMarkerUI();
+      };
+    });
+    document.querySelectorAll(".am-swatch").forEach(btn => {
+      btn.onclick = () => {
+        amState.color = btn.dataset.amcolor;
+        if (amState.tool === "eraser") amState.tool = "pen";
+        syncAppMarkerUI();
+      };
+    });
+    document.querySelectorAll(".am-sz").forEach(btn => {
+      btn.onclick = () => { amState.size = Number(btn.dataset.amsize || 6); syncAppMarkerUI(); };
+    });
+
+    function getAppNormPt(e) {
+      const r = appInkCanvas.getBoundingClientRect();
+      return [
+        Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))),
+        Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)))
+      ];
+    }
+
+    appInkCanvas.addEventListener("pointerdown", (e) => {
+      if (!amState.enabled || !amState.draw || !e.isPrimary) return;
+      e.preventDefault();
+      resizeAppInkCanvas();
+      appInkCanvas.setPointerCapture?.(e.pointerId);
+      const pt = getAppNormPt(e);
+      amState.drawing = true;
+      amState.lastPt = pt;
+      if (amState.tool === "pen" || amState.tool === "marker" || amState.tool === "eraser") {
+        amState.current = { tool: amState.tool, color: amState.color, size: amState.size, points: [pt] };
+        drawAppStroke(appInkCtx, amState.current);
+      } else {
+        amState.current = { tool: amState.tool, color: amState.color, size: amState.size, x1: pt[0], y1: pt[1], x2: pt[0], y2: pt[1] };
+      }
+    });
+
+    appInkCanvas.addEventListener("pointermove", (e) => {
+      if (!amState.drawing || !amState.current || !e.isPrimary) return;
+      e.preventDefault();
+      const pt = getAppNormPt(e);
+      if (amState.current.points) {
+        amState.current.points.push(pt);
+        redrawAppMarker();
+        drawAppStroke(appInkCtx, amState.current);
+        amState.lastPt = pt;
+      } else {
+        amState.current.x2 = pt[0];
+        amState.current.y2 = pt[1];
+        redrawAppMarker();
+      }
+    });
+
+    function finishAppMarkerStroke() {
+      if (!amState.drawing || !amState.current) return;
+      amState.drawing = false;
+      amState.history.push(amState.current);
+      amState.current = null;
+      amState.lastPt = null;
+      redrawAppMarker();
+    }
+    appInkCanvas.addEventListener("pointerup", finishAppMarkerStroke);
+    appInkCanvas.addEventListener("pointercancel", finishAppMarkerStroke);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && amState.enabled && amState.draw) setAppDrawMode(false);
+    });
+
+    if (amDragHandle && appMarkerBar) {
+      let dragging = false, offX = 0, offY = 0;
+      amDragHandle.addEventListener("pointerdown", (e) => {
+        if (!e.isPrimary) return;
+        e.preventDefault();
+        const r = appMarkerBar.getBoundingClientRect();
+        dragging = true; offX = e.clientX - r.left; offY = e.clientY - r.top;
+        appMarkerBar.style.transform = "none";
+        appMarkerBar.style.left = `${r.left}px`;
+        appMarkerBar.style.top = `${r.top}px`;
+        amDragHandle.setPointerCapture?.(e.pointerId);
+      });
+      amDragHandle.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const maxX = Math.max(0, window.innerWidth - appMarkerBar.offsetWidth);
+        const maxY = Math.max(0, window.innerHeight - appMarkerBar.offsetHeight);
+        appMarkerBar.style.left = `${Math.max(0, Math.min(maxX, e.clientX - offX))}px`;
+        appMarkerBar.style.top = `${Math.max(0, Math.min(maxY, e.clientY - offY))}px`;
+      });
+      const endDrag = () => { dragging = false; };
+      amDragHandle.addEventListener("pointerup", endDrag);
+      amDragHandle.addEventListener("pointercancel", endDrag);
+    }
+
+    const _origLeaveWithMarker = performLeaveMeeting;
+    performLeaveMeeting = async function () {
+      amState.enabled = false; amState.draw = false; amState.hidden = false; amState.minimized = false;
+      amState.history = []; redrawAppMarker(); syncAppMarkerUI();
+      return await _origLeaveWithMarker();
+    };
 
     checkAuthStatus();
   </script>
