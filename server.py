@@ -1198,41 +1198,41 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     #host-floating-marker {
-      position: fixed; top: 74px; right: 18px; z-index: 52;
-      width: min(92vw, 312px);
-      background: rgba(24, 26, 30, 0.94);
-      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 55;
+      max-width: 96vw;
+      background: #111827;
       border: 1px solid rgba(138, 180, 248, 0.45);
-      border-radius: 14px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-      color: var(--text-main);
-      overflow: hidden;
+      border-radius: 10px;
+      padding: 5px 8px;
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      color: #f8fafc;
       user-select: none; -webkit-user-select: none;
     }
-    :root[data-theme="light"] #host-floating-marker {
-      background: rgba(255, 255, 255, 0.96);
-      border-color: #1a73e8;
-    }
-    .hfm-header {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 0.45rem 0.6rem;
-      background: rgba(138, 180, 248, 0.14);
-      border-bottom: 1px solid var(--border);
-    }
     .hfm-drag {
-      flex: 1; display: flex; align-items: center; gap: 6px;
-      font-size: 0.82rem; font-weight: 700; cursor: grab; touch-action: none;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 6px; font-size: 0.78rem; font-weight: 700; color: #94a3b8;
+      cursor: grab; touch-action: none; border-radius: 6px;
     }
+    .hfm-drag:hover { background: #1e293b; color: #f8fafc; }
     .hfm-drag:active { cursor: grabbing; }
-    .hfm-head-actions { display: flex; gap: 4px; }
-    .hfm-head-actions button { padding: 0.2rem 0.48rem; font-size: 0.74rem; border-radius: 6px; }
-    .hfm-body { padding: 0.55rem; display: flex; flex-direction: column; gap: 0.45rem; }
-    .hfm-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-    .hfm-btn { padding: 0.3rem 0.52rem; font-size: 0.76rem; border-radius: 7px; flex: 1 1 auto; }
-    .hfm-btn.hfm-tool-active { background: #1a73e8; color: #fff; outline: 2px solid #8ab4f8; }
-    .hfm-swatch { width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.28); }
-    .hfm-swatch.active-swatch { border-color: #8ab4f8; transform: scale(1.16); box-shadow: 0 0 0 2px #fff; }
-
+    .hfm-body { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .hfm-btn {
+      padding: 4px 8px; font-size: 0.76rem; font-weight: 700; border-radius: 6px;
+      background: #1e293b; color: #f8fafc; border: none; white-space: nowrap;
+    }
+    .hfm-btn.active, .hfm-btn.hfm-tool-active { background: #1a73e8; color: #fff; }
+    .hfm-btn.draw-on { background: #16a34a; color: #fff; }
+    .hfm-btn.danger { background: #dc2626; color: #fff; }
+    .hfm-btn.min-btn { background: #0284c7; color: #fff; }
+    .hfm-btn.hide-btn { background: #475569; color: #fff; }
+    .hfm-swatch {
+      width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.28);
+    }
+    .hfm-swatch.active-swatch { border: 2px solid #ffffff; box-shadow: 0 0 0 2px #1a73e8; transform: scale(1.1); }
+    .hfm-sz { padding: 4px 6px; font-size: 0.72rem; font-weight: 700; border-radius: 5px; background: #1e293b; color: #f8fafc; }
+    .hfm-sz.hfm-sz-active { background: #1a73e8; color: #fff; }
   </style>
 </head>
 <body>
@@ -1715,51 +1715,33 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     <div id="banner-container"></div>
 
     <div id="host-floating-marker" class="hidden" role="region" aria-label="Host Floating Marker">
-      <div class="hfm-header">
-        <div id="hfm-drag-handle" class="hfm-drag" title="Drag anywhere on screen">⠿ ✏️ Host Marker</div>
-        <div class="hfm-head-actions">
-          <button id="hfm-hide-btn" class="secondary" type="button" title="Hide panel without turning off">🙈 Hide</button>
-          <button id="hfm-collapse-btn" class="secondary" type="button" title="Minimize / Expand">▾</button>
-          <button id="hfm-close-btn" class="danger" type="button" title="Turn Off Floating Marker">✕</button>
-        </div>
-      </div>
+      <div id="hfm-drag-handle" class="hfm-drag" title="Drag bar anywhere">⠿</div>
+      <button id="hfm-draw-btn" class="hfm-btn" type="button">⛶ Draw: OFF</button>
       <div id="hfm-body" class="hfm-body">
-        <div class="hfm-row">
-          <button id="hfm-draw-btn" class="secondary hfm-btn" type="button">✏️ Draw: Off</button>
-          <button id="hfm-popout-btn" class="secondary hfm-btn" type="button" title="Open Always-on-Top window over desktop apps">🪟 Float On Top</button>
-          <button id="hfm-fs-btn" class="secondary hfm-btn" type="button" title="Fullscreen entire meeting window">⛶ Fullscreen</button>
-        </div>
-        <div class="hfm-row">
-          <button id="hfm-dl-desktop-btn" class="secondary hfm-btn" type="button" title="Download Windows 100% Fullscreen Desktop Marker (host_marker.py)">💻 Windows Desktop Marker</button>
-        </div>
-        <div class="hfm-row">
-          <button class="secondary hfm-btn hfm-tool hfm-tool-active" type="button" data-hfmtool="pen">✏️ Pen</button>
-          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="highlighter">🖍️ Marker</button>
-          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="arrow">➡️ Arrow</button>
-          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="circle">⭕</button>
-          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="rect">⬜</button>
-          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="eraser">🧹</button>
-        </div>
-        <div class="hfm-row" style="justify-content:space-between;">
-          <div class="hfm-row" style="gap:5px;">
-            <button type="button" class="hfm-swatch active-swatch" data-hfmcolor="#ef4444" style="background:#ef4444;" title="Red"></button>
-            <button type="button" class="hfm-swatch" data-hfmcolor="#facc15" style="background:#facc15;" title="Yellow"></button>
-            <button type="button" class="hfm-swatch" data-hfmcolor="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
-            <button type="button" class="hfm-swatch" data-hfmcolor="#22c55e" style="background:#22c55e;" title="Green"></button>
-            <button type="button" class="hfm-swatch" data-hfmcolor="#ffffff" style="background:#ffffff;" title="White"></button>
-            <button type="button" class="hfm-swatch" data-hfmcolor="#111827" style="background:#111827;" title="Black"></button>
-          </div>
-          <select id="hfm-size-select" style="width:auto;padding:0.22rem 0.45rem;font-size:0.75rem;">
-            <option value="3">Thin</option>
-            <option value="6" selected>Med</option>
-            <option value="12">Thick</option>
-          </select>
-        </div>
-        <div class="hfm-row">
-          <button id="hfm-undo-btn" class="secondary hfm-btn" type="button">↩️ Undo</button>
-          <button id="hfm-clear-btn" class="danger hfm-btn" type="button">🗑️ Clear</button>
-        </div>
+        <button class="hfm-btn hfm-tool hfm-tool-active" type="button" data-hfmtool="pen">✏️ Pen</button>
+        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="highlighter" title="Marker">🖍️</button>
+        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="arrow" title="Arrow">➡️</button>
+        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="circle" title="Circle">⭕</button>
+        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="rect" title="Box">⬜</button>
+        <button class="hfm-btn hfm-tool" type="button" data-hfmtool="eraser" title="Eraser">🧹</button>
+        <button type="button" class="hfm-swatch active-swatch" data-hfmcolor="#ef4444" style="background:#ef4444;" title="Red"></button>
+        <button type="button" class="hfm-swatch" data-hfmcolor="#facc15" style="background:#facc15;" title="Yellow"></button>
+        <button type="button" class="hfm-swatch" data-hfmcolor="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+        <button type="button" class="hfm-swatch" data-hfmcolor="#22c55e" style="background:#22c55e;" title="Green"></button>
+        <button type="button" class="hfm-swatch" data-hfmcolor="#ffffff" style="background:#ffffff;" title="White"></button>
+        <button type="button" class="hfm-swatch" data-hfmcolor="#111827" style="background:#111827;" title="Black"></button>
+        <button type="button" class="hfm-sz" data-hfmsize="3">S</button>
+        <button type="button" class="hfm-sz hfm-sz-active" data-hfmsize="6">M</button>
+        <button type="button" class="hfm-sz" data-hfmsize="12">L</button>
+        <button id="hfm-undo-btn" class="hfm-btn" type="button">↩️ Undo</button>
+        <button id="hfm-clear-btn" class="hfm-btn danger" type="button">🗑️ Clear</button>
+        <button id="hfm-fs-btn" class="hfm-btn" type="button" title="Fullscreen entire meeting window">⛶ Full</button>
+        <button id="hfm-popout-btn" class="hfm-btn" type="button" title="Always-on-Top window">🪟 Float</button>
+        <button id="hfm-dl-desktop-btn" class="hfm-btn" type="button" title="Download Windows Desktop Floating Bar (double-click to run)">💻 Win</button>
       </div>
+      <button id="hfm-collapse-btn" class="hfm-btn min-btn" type="button" title="Minimize / Expand Bar">🗕 Min</button>
+      <button id="hfm-hide-btn" class="hfm-btn hide-btn" type="button" title="Hide Bar">🙈 Hide</button>
+      <button id="hfm-close-btn" class="hfm-btn danger" type="button" title="Turn Off Floating Marker">✕</button>
     </div>
     <video id="pip-video" autoplay playsinline muted style="position:fixed;width:16px;height:16px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;"></video>
     <div id="call-body">
@@ -6130,24 +6112,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostFloatMarkerBtn = document.getElementById("host-float-marker-btn");
     const hostFloatingMarker = document.getElementById("host-floating-marker");
     const hfmDragHandle = document.getElementById("hfm-drag-handle");
-    const hfmHideBtn = document.getElementById("hfm-hide-btn");
     const hfmCollapseBtn = document.getElementById("hfm-collapse-btn");
+    const hfmHideBtn = document.getElementById("hfm-hide-btn");
     const hfmCloseBtn = document.getElementById("hfm-close-btn");
     const hfmBody = document.getElementById("hfm-body");
     const hfmDrawBtn = document.getElementById("hfm-draw-btn");
     const hfmPopoutBtn = document.getElementById("hfm-popout-btn");
     const hfmFsBtn = document.getElementById("hfm-fs-btn");
     const hfmDlDesktopBtn = document.getElementById("hfm-dl-desktop-btn");
-    const hfmSizeSelect = document.getElementById("hfm-size-select");
     const hfmUndoBtn = document.getElementById("hfm-undo-btn");
     const hfmClearBtn = document.getElementById("hfm-clear-btn");
 
     let hostFloatingMarkerEnabled = false;
-    let hfmCollapsed = false;
-    let hfmHidden = false;
+    let hfmCollapsed = false, hfmHidden = false;
     let hfmPipWin = null, hfmPipTimer = null, hfmPipCanvas = null, hfmPipCtx = null;
     let hfmPipLastBox = null, hfmPipDrawing = false, hfmPipStroke = null, hfmPipLastPt = null, hfmPipLastLiveAt = 0;
-    let hfmPipMinimized = false, hfmPipMaximized = false;
+    let hfmPipMinimized = false, hfmPipMaximized = false, hfmPipShowSelfScreen = "auto";
 
     function isStrictHostNow() {
       return Boolean(hasJoinedRoom && isHost && currentHostId === clientId);
@@ -6156,7 +6136,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function syncHfmToolAndColorUI() {
       document.querySelectorAll(".hfm-tool").forEach(b => b.classList.toggle("hfm-tool-active", b.dataset.hfmtool === saTool));
       document.querySelectorAll(".hfm-swatch").forEach(b => b.classList.toggle("active-swatch", b.dataset.hfmcolor === saColor));
-      if (hfmSizeSelect) hfmSizeSelect.value = saSizeSelect.value;
+      document.querySelectorAll(".hfm-sz").forEach(b => b.classList.toggle("hfm-sz-active", b.dataset.hfmsize === String(saSizeSelect.value)));
       if (hfmPipWin && !hfmPipWin.closed) {
         hfmPipWin.document.querySelectorAll("[data-piptool]").forEach(b => b.classList.toggle("active-t", b.dataset.piptool === saTool));
         hfmPipWin.document.querySelectorAll("[data-pipcolor]").forEach(b => b.classList.toggle("active-c", b.dataset.pipcolor === saColor));
@@ -6169,6 +6149,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const strictHost = isStrictHostNow();
       if (!strictHost) {
         hostFloatingMarkerEnabled = false;
+        hfmHidden = false;
         closeHostMarkerPip();
       }
       if (hostFloatMarkerBtn) {
@@ -6184,25 +6165,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       if (hfmBody && hfmCollapseBtn) {
         hfmBody.classList.toggle("hidden", hfmCollapsed);
-        hfmCollapseBtn.textContent = hfmCollapsed ? "▸" : "▾";
+        hfmCollapseBtn.textContent = hfmCollapsed ? "🗖 Expand" : "🗕 Min";
       }
       if (hfmDrawBtn) {
         const activeDraw = canAnnotateScreen() && screenAnnotateMode;
-        hfmDrawBtn.textContent = activeDraw ? "✏️ Draw: On" : "✏️ Draw: Off";
-        hfmDrawBtn.classList.toggle("active", activeDraw);
-        hfmDrawBtn.classList.toggle("secondary", !activeDraw);
+        hfmDrawBtn.textContent = activeDraw ? "⛶ Draw: ON" : "⛶ Draw: OFF";
+        hfmDrawBtn.classList.toggle("draw-on", activeDraw);
       }
       if (hfmPopoutBtn) {
         const pipOpen = Boolean(hfmPipWin && !hfmPipWin.closed);
-        hfmPopoutBtn.textContent = pipOpen ? "🪟 Close Float" : "🪟 Float On Top";
+        hfmPopoutBtn.textContent = pipOpen ? "🪟 Floating" : "🪟 Float";
         hfmPopoutBtn.classList.toggle("active", pipOpen);
-        hfmPopoutBtn.classList.toggle("secondary", !pipOpen);
       }
       if (hfmFsBtn) {
         const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || screenStage.classList.contains("ios-fullscreen"));
-        hfmFsBtn.textContent = inFs ? "✕ Exit Full" : "⛶ Fullscreen";
+        hfmFsBtn.textContent = inFs ? "✕ Exit" : "⛶ Full";
         hfmFsBtn.classList.toggle("active", inFs);
-        hfmFsBtn.classList.toggle("secondary", !inFs);
       }
       syncHfmToolAndColorUI();
     }
@@ -6244,7 +6222,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       hfmPipWin = null; hfmPipCanvas = null; hfmPipCtx = null; hfmPipLastBox = null;
       hfmPipDrawing = false; hfmPipStroke = null; hfmPipLastPt = null;
-      hfmPipMinimized = false; hfmPipMaximized = false;
+      hfmPipMinimized = false; hfmPipMaximized = false; hfmPipShowSelfScreen = "auto";
     }
 
     function computeContainedBox(srcW, srcH, dstW, dstH) {
@@ -6280,9 +6258,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return;
       }
 
+      let selfVideoReady = Boolean(isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0);
+      let selfSurface = "";
+      if (selfVideoReady) {
+        try {
+          const stTrack = lkRoom?.localParticipant?.getTrackPublication(LivekitClient.Track.Source.ScreenShare)?.track?.mediaStreamTrack || localScreenMirrorVideo.srcObject?.getVideoTracks?.()[0];
+          selfSurface = stTrack?.getSettings?.()?.displaySurface || "";
+        } catch {}
+      }
+      const wantSelfVideo = selfVideoReady && (hfmPipShowSelfScreen === true || (hfmPipShowSelfScreen === "auto" && selfSurface !== "monitor"));
+
+      const scrBtnEl = hfmPipWin.document.getElementById("pip-scr-btn");
+      if (scrBtnEl) {
+        const onNow = !isSharingScreen || wantSelfVideo;
+        scrBtnEl.textContent = onNow ? "👁️ Screen: On" : "👁️ Screen: Off";
+        scrBtnEl.classList.toggle("active-t", onNow);
+      }
+
       if (!isSharingScreen && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
-        const box = drawContained(ctx, screenStageVideo, 0, 0, cw, ch);
-        hfmPipLastBox = box;
+        hfmPipLastBox = drawContained(ctx, screenStageVideo, 0, 0, cw, ch);
+      } else if (wantSelfVideo) {
+        hfmPipLastBox = drawContained(ctx, localScreenMirrorVideo, 0, 0, cw, ch);
       } else {
         let aspectW = 16, aspectH = 9;
         if (localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) {
@@ -6293,27 +6289,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const rawBox = computeContainedBox(aspectW, aspectH, Math.max(40, cw - pad * 2), Math.max(40, ch - pad * 2));
         const box = rawBox ? { x: rawBox.x + pad, y: rawBox.y + pad, w: rawBox.w, h: rawBox.h } : { x: pad, y: pad, w: cw - pad * 2, h: ch - pad * 2 };
         hfmPipLastBox = box;
-
         ctx.fillStyle = "#111827";
         ctx.fillRect(box.x, box.y, box.w, box.h);
-
         ctx.save();
         ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
         ctx.lineWidth = 1;
-        for (let gx = 1; gx < 8; gx++) {
-          const x = box.x + (box.w * gx) / 8;
-          ctx.beginPath(); ctx.moveTo(x, box.y); ctx.lineTo(x, box.y + box.h); ctx.stroke();
-        }
-        for (let gy = 1; gy < 5; gy++) {
-          const y = box.y + (box.h * gy) / 5;
-          ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w, y); ctx.stroke();
-        }
+        for (let gx = 1; gx < 8; gx++) { const x = box.x + (box.w * gx) / 8; ctx.beginPath(); ctx.moveTo(x, box.y); ctx.lineTo(x, box.y + box.h); ctx.stroke(); }
+        for (let gy = 1; gy < 5; gy++) { const y = box.y + (box.h * gy) / 5; ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w, y); ctx.stroke(); }
         ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
         ctx.lineWidth = Math.max(1.5, 1.5 * dpr);
         ctx.setLineDash([6 * dpr, 4 * dpr]);
         ctx.strokeRect(box.x, box.y, box.w, box.h);
         ctx.restore();
-
         ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
         ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, sans-serif`;
         ctx.textAlign = "left";
@@ -6341,179 +6328,131 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return;
       }
       if (!window.documentPictureInPicture?.requestWindow) {
-        showNoticeBanner("⚠️ Always-on-Top window requires desktop Chrome, Edge, or Brave. Use the floating marker on this screen!", "denied", 4500);
+        showNoticeBanner("⚠️ Always-on-Top window requires desktop Chrome, Edge, or Brave. Use 💻 Win for Windows desktop bar!", "denied", 4500);
         return;
       }
       try {
-        hfmPipMinimized = false;
-        hfmPipMaximized = false;
-        const pipWin = await window.documentPictureInPicture.requestWindow({ width: 580, height: 390 });
+        hfmPipMinimized = false; hfmPipMaximized = false; hfmPipShowSelfScreen = "auto";
+        const pipWin = await window.documentPictureInPicture.requestWindow({ width: 660, height: 420 });
         hfmPipWin = pipWin;
         const pDoc = pipWin.document;
-        pDoc.title = "Host Floating Marker";
+        pDoc.title = "Fire-Hub Host Marker";
         const st = pDoc.createElement("style");
         st.textContent = `
           * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
           body { margin: 0; background: #0f172a; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-          .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: #1e293b; border-bottom: 1px solid #334155; flex-shrink: 0; }
-          button { padding: 4px 8px; border: none; border-radius: 6px; background: #334155; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-          button:hover { opacity: 0.9; }
+          .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: #111827; border-bottom: 1px solid #334155; flex-shrink: 0; }
+          button { padding: 4px 8px; border: none; border-radius: 6px; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+          button:hover { opacity: 0.92; }
           button.active-t { background: #1a73e8; outline: 2px solid #8ab4f8; }
           button.min-btn { background: #0284c7; }
           button.full-btn { background: #0f766e; }
           button.danger { background: #dc2626; }
-          .sw { width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); }
-          .sw.active-c { border-color: #8ab4f8; transform: scale(1.15); box-shadow: 0 0 0 2px #fff; }
+          .sw { width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 4px; border: 1px solid rgba(255,255,255,0.3); }
+          .sw.active-c { border: 2px solid #fff; box-shadow: 0 0 0 2px #1a73e8; transform: scale(1.1); }
           select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 3px 6px; font-size: 12px; }
           #pip-canvas-wrap { flex: 1; min-height: 0; position: relative; background: #0b1220; display: flex; align-items: center; justify-content: center; }
           #pip-mark-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
         `;
         pDoc.head.appendChild(st);
 
-        const bar = pDoc.createElement("div");
-        bar.className = "bar";
-
-        const minBtn = pDoc.createElement("button");
-        minBtn.type = "button"; minBtn.className = "min-btn"; minBtn.textContent = "🗕 Min";
-        bar.appendChild(minBtn);
-
-        const fullBtn = pDoc.createElement("button");
-        fullBtn.type = "button"; fullBtn.className = "full-btn"; fullBtn.textContent = "⛶ Full";
-        bar.appendChild(fullBtn);
+        const bar = pDoc.createElement("div"); bar.className = "bar";
+        const minBtn = pDoc.createElement("button"); minBtn.type = "button"; minBtn.className = "min-btn"; minBtn.textContent = "🗕 Min"; bar.appendChild(minBtn);
+        const fullBtn = pDoc.createElement("button"); fullBtn.type = "button"; fullBtn.className = "full-btn"; fullBtn.textContent = "⛶ Full"; bar.appendChild(fullBtn);
+        const scrBtn = pDoc.createElement("button"); scrBtn.id = "pip-scr-btn"; scrBtn.type = "button"; scrBtn.textContent = "👁️ Screen";
+        scrBtn.onclick = () => {
+          let isCurrentlyOn = false;
+          if (isSharingScreen && localScreenMirrorVideo?.videoWidth > 0) {
+            let surf = "";
+            try { surf = lkRoom?.localParticipant?.getTrackPublication(LivekitClient.Track.Source.ScreenShare)?.track?.mediaStreamTrack?.getSettings?.()?.displaySurface || ""; } catch {}
+            isCurrentlyOn = (hfmPipShowSelfScreen === true) || (hfmPipShowSelfScreen === "auto" && surf !== "monitor");
+          }
+          hfmPipShowSelfScreen = !isCurrentlyOn;
+          renderHostMarkerPipFrame();
+        };
+        bar.appendChild(scrBtn);
 
         for (const [tool, label] of [["pen","✏️ Pen"],["highlighter","🖍️"],["arrow","➡️"],["circle","⭕"],["rect","⬜"],["eraser","🧹"]]) {
-          const b = pDoc.createElement("button");
-          b.type = "button"; b.textContent = label; b.dataset.piptool = tool;
+          const b = pDoc.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.piptool = tool;
           b.onclick = () => { saTool = tool; document.querySelector(`.sa-tool[data-satool="${tool}"]`)?.click(); syncHfmToolAndColorUI(); };
           bar.appendChild(b);
         }
         for (const col of ["#ef4444","#facc15","#22d3ee","#22c55e","#ffffff","#111827"]) {
-          const s = pDoc.createElement("button");
-          s.type = "button"; s.className = "sw"; s.style.background = col; s.dataset.pipcolor = col;
+          const s = pDoc.createElement("button"); s.type = "button"; s.className = "sw"; s.style.background = col; s.dataset.pipcolor = col;
           s.onclick = () => { saColor = col; document.querySelector(`.sa-swatch[data-sacolor="${col}"]`)?.click(); syncHfmToolAndColorUI(); };
           bar.appendChild(s);
         }
         const sel = pDoc.createElement("select"); sel.id = "pip-sa-size";
-        sel.innerHTML = `<option value="3">Thin</option><option value="6">Med</option><option value="12">Thick</option>`;
+        sel.innerHTML = `<option value="3">S</option><option value="6">M</option><option value="12">L</option>`;
         sel.value = saSizeSelect.value;
         sel.onchange = () => { saSizeSelect.value = sel.value; syncHfmToolAndColorUI(); };
         bar.appendChild(sel);
 
-        const uBtn = pDoc.createElement("button"); uBtn.type = "button"; uBtn.textContent = "↩️ Undo";
-        uBtn.onclick = () => saUndoBtn.click();
-        bar.appendChild(uBtn);
-
-        const cBtn = pDoc.createElement("button"); cBtn.type = "button"; cBtn.className = "danger"; cBtn.textContent = "🗑️ Clear";
-        cBtn.onclick = () => saClearBtn.click();
-        bar.appendChild(cBtn);
-
-        const xBtn = pDoc.createElement("button");
-        xBtn.type = "button"; xBtn.className = "danger"; xBtn.textContent = "✕";
-        xBtn.style.marginLeft = "auto";
+        const uBtn = pDoc.createElement("button"); uBtn.type = "button"; uBtn.textContent = "↩️ Undo"; uBtn.onclick = () => saUndoBtn.click(); bar.appendChild(uBtn);
+        const cBtn = pDoc.createElement("button"); cBtn.type = "button"; cBtn.className = "danger"; cBtn.textContent = "🗑️ Clear"; cBtn.onclick = () => saClearBtn.click(); bar.appendChild(cBtn);
+        const xBtn = pDoc.createElement("button"); xBtn.type = "button"; xBtn.className = "danger"; xBtn.textContent = "✕"; xBtn.style.marginLeft = "auto";
         xBtn.onclick = () => { closeHostMarkerPip(); updateHostFloatingMarkerUI(); };
         bar.appendChild(xBtn);
 
         const wrap = pDoc.createElement("div"); wrap.id = "pip-canvas-wrap";
         const cvs = pDoc.createElement("canvas"); cvs.id = "pip-mark-canvas";
-        wrap.appendChild(cvs);
-        pDoc.body.appendChild(bar);
-        pDoc.body.appendChild(wrap);
+        wrap.appendChild(cvs); pDoc.body.appendChild(bar); pDoc.body.appendChild(wrap);
 
         minBtn.onclick = () => {
-          hfmPipMinimized = !hfmPipMinimized;
-          hfmPipMaximized = false;
-          fullBtn.textContent = "⛶ Full";
-          fullBtn.classList.remove("active-t");
+          hfmPipMinimized = !hfmPipMinimized; hfmPipMaximized = false;
+          fullBtn.textContent = "⛶ Full"; fullBtn.classList.remove("active-t");
           wrap.style.display = hfmPipMinimized ? "none" : "flex";
           minBtn.textContent = hfmPipMinimized ? "🗖 Expand" : "🗕 Min";
-          try {
-            if (hfmPipMinimized) pipWin.resizeTo(590, 86);
-            else pipWin.resizeTo(580, 390);
-          } catch {}
+          try { pipWin.resizeTo(hfmPipMinimized ? 660 : 660, hfmPipMinimized ? 86 : 420); } catch {}
           if (!hfmPipMinimized) requestAnimationFrame(renderHostMarkerPipFrame);
         };
-
         fullBtn.onclick = () => {
-          hfmPipMinimized = false;
-          hfmPipMaximized = !hfmPipMaximized;
-          wrap.style.display = "flex";
-          minBtn.textContent = "🗕 Min";
+          hfmPipMinimized = false; hfmPipMaximized = !hfmPipMaximized;
+          wrap.style.display = "flex"; minBtn.textContent = "🗕 Min";
           fullBtn.textContent = hfmPipMaximized ? "🗗 Normal" : "⛶ Full";
           fullBtn.classList.toggle("active-t", hfmPipMaximized);
-          try {
-            if (hfmPipMaximized) pipWin.resizeTo(Math.max(800, screen.availWidth || 1280), Math.max(600, screen.availHeight || 720));
-            else pipWin.resizeTo(580, 390);
-          } catch {}
+          try { pipWin.resizeTo(hfmPipMaximized ? Math.max(800, screen.availWidth || 1280) : 660, hfmPipMaximized ? Math.max(600, screen.availHeight || 720) : 420); } catch {}
           requestAnimationFrame(renderHostMarkerPipFrame);
         };
 
-        hfmPipCanvas = cvs;
-        hfmPipCtx = cvs.getContext("2d");
-
+        hfmPipCanvas = cvs; hfmPipCtx = cvs.getContext("2d");
         const getPipNorm = (e) => {
           if (!hfmPipLastBox) return null;
           const r = cvs.getBoundingClientRect();
           const cx = (e.clientX - r.left) * (cvs.width / Math.max(1, r.width));
           const cy = (e.clientY - r.top) * (cvs.height / Math.max(1, r.height));
-          return [
-            Math.max(0, Math.min(1, (cx - hfmPipLastBox.x) / Math.max(1, hfmPipLastBox.w))),
-            Math.max(0, Math.min(1, (cy - hfmPipLastBox.y) / Math.max(1, hfmPipLastBox.h)))
-          ];
+          return [Math.max(0, Math.min(1, (cx - hfmPipLastBox.x) / Math.max(1, hfmPipLastBox.w))), Math.max(0, Math.min(1, (cy - hfmPipLastBox.y) / Math.max(1, hfmPipLastBox.h)))];
         };
-
         cvs.addEventListener("pointerdown", (e) => {
           if (!canAnnotateScreen() || !e.isPrimary) return;
           const pt = getPipNorm(e); if (!pt) return;
-          e.preventDefault();
-          cvs.setPointerCapture?.(e.pointerId);
+          e.preventDefault(); cvs.setPointerCapture?.(e.pointerId);
           hfmPipDrawing = true; hfmPipLastPt = pt;
-          const size = Number(saSizeSelect.value || 6);
-          const strokeId = `${clientId}-sa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-          if (saTool === "pen" || saTool === "highlighter" || saTool === "eraser") {
-            hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, points: [pt] };
-            drawSaStroke(saCtx, hfmPipStroke);
-          } else {
-            hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, x1: pt[0], y1: pt[1], x2: pt[0], y2: pt[1] };
-          }
+          const size = Number(saSizeSelect.value || 6), strokeId = `${clientId}-sa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          if (saTool === "pen" || saTool === "highlighter" || saTool === "eraser") { hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, points: [pt] }; drawSaStroke(saCtx, hfmPipStroke); }
+          else { hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, x1: pt[0], y1: pt[1], x2: pt[0], y2: pt[1] }; }
         });
-
         cvs.addEventListener("pointermove", (e) => {
           if (!hfmPipDrawing || !hfmPipStroke || !e.isPrimary) return;
           const pt = getPipNorm(e); if (!pt) return;
           e.preventDefault();
           if (hfmPipStroke.points) {
-            const prev = hfmPipLastPt;
-            hfmPipStroke.points.push(pt);
+            const prev = hfmPipLastPt; hfmPipStroke.points.push(pt);
             drawSaStroke(saCtx, { tool: hfmPipStroke.tool, color: hfmPipStroke.color, size: hfmPipStroke.size, points: [prev, pt] });
             hfmPipLastPt = pt;
             const now = Date.now();
-            if (now - hfmPipLastLiveAt > 35) {
-              hfmPipLastLiveAt = now;
-              sendSignal({ type: "sa_live", tool: hfmPipStroke.tool, color: hfmPipStroke.color, size: hfmPipStroke.size, x1: prev[0], y1: prev[1], x2: pt[0], y2: pt[1] });
-            }
-          } else {
-            hfmPipStroke.x2 = pt[0]; hfmPipStroke.y2 = pt[1];
-          }
+            if (now - hfmPipLastLiveAt > 35) { hfmPipLastLiveAt = now; sendSignal({ type: "sa_live", tool: hfmPipStroke.tool, color: hfmPipStroke.color, size: hfmPipStroke.size, x1: prev[0], y1: prev[1], x2: pt[0], y2: pt[1] }); }
+          } else { hfmPipStroke.x2 = pt[0]; hfmPipStroke.y2 = pt[1]; }
         });
-
         const finishPipStroke = () => {
           if (!hfmPipDrawing || !hfmPipStroke) return;
-          hfmPipDrawing = false;
-          saHistory.push(hfmPipStroke);
-          redrawScreenAnnotations();
-          sendSignal({ type: "sa_commit", stroke: hfmPipStroke });
-          hfmPipStroke = null; hfmPipLastPt = null;
+          hfmPipDrawing = false; saHistory.push(hfmPipStroke); redrawScreenAnnotations();
+          sendSignal({ type: "sa_commit", stroke: hfmPipStroke }); hfmPipStroke = null; hfmPipLastPt = null;
         };
-        cvs.addEventListener("pointerup", finishPipStroke);
-        cvs.addEventListener("pointercancel", finishPipStroke);
+        cvs.addEventListener("pointerup", finishPipStroke); cvs.addEventListener("pointercancel", finishPipStroke);
+        pipWin.addEventListener("pagehide", () => { closeHostMarkerPip(); updateHostFloatingMarkerUI(); });
 
-        pipWin.addEventListener("pagehide", () => {
-          closeHostMarkerPip();
-          updateHostFloatingMarkerUI();
-        });
-
-        syncHfmToolAndColorUI();
-        renderHostMarkerPipFrame();
+        syncHfmToolAndColorUI(); renderHostMarkerPipFrame();
         hfmPipTimer = setInterval(renderHostMarkerPipFrame, 33);
         updateHostFloatingMarkerUI();
       } catch (err) {
@@ -6524,7 +6463,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     if (hostFloatMarkerBtn) {
-      hostFloatMarkerBtn.onclick = async () => {
+      hostFloatMarkerBtn.onclick = () => {
         if (!isStrictHostNow()) return;
         if (hostFloatingMarkerEnabled && hfmHidden) {
           hfmHidden = false;
@@ -6538,49 +6477,37 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           hfmCollapsed = false;
           if (canAnnotateScreen()) screenAnnotateMode = true;
           updateScreenAnnotateUI();
-          updateHostFloatingMarkerUI();
-          controlsDock.classList.remove("more-open");
-          if (window.documentPictureInPicture?.requestWindow) {
-            await openHostMarkerPip();
-          }
         } else {
           screenAnnotateMode = false;
           closeHostMarkerPip();
           updateScreenAnnotateUI();
-          updateHostFloatingMarkerUI();
-          controlsDock.classList.remove("more-open");
         }
+        updateHostFloatingMarkerUI();
+        controlsDock.classList.remove("more-open");
       };
     }
     if (hfmHideBtn) {
       hfmHideBtn.onclick = () => {
         hfmHidden = true;
         updateHostFloatingMarkerUI();
-        showNoticeBanner("🙈 Floating marker hidden — open ⋮ → Marker: Hidden (Show) to bring it back.", "", 3500);
+        showNoticeBanner("🙈 Marker hidden — open ⋮ → Marker: Hidden (Show) to bring it back.", "", 3500);
       };
     }
     if (hfmCloseBtn) {
       hfmCloseBtn.onclick = () => {
-        hfmHidden = false;
-        hostFloatingMarkerEnabled = false;
-        screenAnnotateMode = false;
-        closeHostMarkerPip();
-        updateScreenAnnotateUI();
-        updateHostFloatingMarkerUI();
+        hfmHidden = false; hostFloatingMarkerEnabled = false; screenAnnotateMode = false;
+        closeHostMarkerPip(); updateScreenAnnotateUI(); updateHostFloatingMarkerUI();
       };
     }
-    if (hfmCollapseBtn) {
-      hfmCollapseBtn.onclick = () => { hfmCollapsed = !hfmCollapsed; updateHostFloatingMarkerUI(); };
-    }
+    if (hfmCollapseBtn) hfmCollapseBtn.onclick = () => { hfmCollapsed = !hfmCollapsed; updateHostFloatingMarkerUI(); };
     if (hfmDrawBtn) {
       hfmDrawBtn.onclick = () => {
         if (!canAnnotateScreen()) {
-          showNoticeBanner("ℹ️ Start Screen Share first (or open 🪟 Float On Top) to draw on the screen.", "", 3500);
+          showNoticeBanner("ℹ️ Start Screen Share to draw here, or click 💻 Win for the Windows Desktop bar!", "", 3800);
           return;
         }
         screenAnnotateMode = !screenAnnotateMode;
-        updateScreenAnnotateUI();
-        updateHostFloatingMarkerUI();
+        updateScreenAnnotateUI(); updateHostFloatingMarkerUI();
       };
     }
     if (hfmPopoutBtn) hfmPopoutBtn.onclick = openHostMarkerPip;
@@ -6588,31 +6515,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     if (hfmDlDesktopBtn) {
       hfmDlDesktopBtn.onclick = () => {
         const a = document.createElement("a");
-        a.href = "/api/host-marker";
-        a.download = "host_marker.py";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        showNoticeBanner("💻 Downloaded host_marker.py — run: python host_marker.py for 100% Windows desktop fullscreen marking!", "approved", 6000);
+        a.href = "/api/host-marker"; a.download = "host_marker.pyw";
+        document.body.appendChild(a); a.click(); a.remove();
+        showNoticeBanner("💻 Downloaded host_marker.pyw — double-click it to open the Windows Desktop Marker!", "approved", 6000);
       };
     }
     document.querySelectorAll(".hfm-tool").forEach(btn => {
-      btn.onclick = () => {
-        saTool = btn.dataset.hfmtool;
-        document.querySelector(`.sa-tool[data-satool="${saTool}"]`)?.click();
-        syncHfmToolAndColorUI();
-      };
+      btn.onclick = () => { saTool = btn.dataset.hfmtool; document.querySelector(`.sa-tool[data-satool="${saTool}"]`)?.click(); syncHfmToolAndColorUI(); };
     });
     document.querySelectorAll(".hfm-swatch").forEach(btn => {
-      btn.onclick = () => {
-        saColor = btn.dataset.hfmcolor;
-        document.querySelector(`.sa-swatch[data-sacolor="${saColor}"]`)?.click();
-        syncHfmToolAndColorUI();
-      };
+      btn.onclick = () => { saColor = btn.dataset.hfmcolor; document.querySelector(`.sa-swatch[data-sacolor="${saColor}"]`)?.click(); syncHfmToolAndColorUI(); };
     });
-    if (hfmSizeSelect) {
-      hfmSizeSelect.onchange = () => { saSizeSelect.value = hfmSizeSelect.value; syncHfmToolAndColorUI(); };
-    }
+    document.querySelectorAll(".hfm-sz").forEach(btn => {
+      btn.onclick = () => { saSizeSelect.value = btn.dataset.hfmsize; syncHfmToolAndColorUI(); };
+    });
     if (hfmUndoBtn) hfmUndoBtn.onclick = () => saUndoBtn.click();
     if (hfmClearBtn) hfmClearBtn.onclick = () => saClearBtn.click();
 
@@ -6622,13 +6538,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (!e.isPrimary) return;
         e.preventDefault();
         const rect = hostFloatingMarker.getBoundingClientRect();
-        dragActive = true;
-        dragOffX = e.clientX - rect.left;
-        dragOffY = e.clientY - rect.top;
-        hostFloatingMarker.style.right = "auto";
-        hostFloatingMarker.style.bottom = "auto";
-        hostFloatingMarker.style.left = `${rect.left}px`;
-        hostFloatingMarker.style.top = `${rect.top}px`;
+        dragActive = true; dragOffX = e.clientX - rect.left; dragOffY = e.clientY - rect.top;
+        hostFloatingMarker.style.transform = "none"; hostFloatingMarker.style.right = "auto"; hostFloatingMarker.style.bottom = "auto";
+        hostFloatingMarker.style.left = `${rect.left}px`; hostFloatingMarker.style.top = `${rect.top}px`;
         hfmDragHandle.setPointerCapture?.(e.pointerId);
       });
       hfmDragHandle.addEventListener("pointermove", (e) => {
@@ -6639,33 +6551,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         hostFloatingMarker.style.top = `${Math.max(0, Math.min(maxY, e.clientY - dragOffY))}px`;
       });
       const stopDrag = () => { dragActive = false; };
-      hfmDragHandle.addEventListener("pointerup", stopDrag);
-      hfmDragHandle.addEventListener("pointercancel", stopDrag);
+      hfmDragHandle.addEventListener("pointerup", stopDrag); hfmDragHandle.addEventListener("pointercancel", stopDrag);
     }
 
     const _origUpdateControlButtons = updateControlButtons;
-    updateControlButtons = function () {
-      _origUpdateControlButtons();
-      updateHostFloatingMarkerUI();
-    };
+    updateControlButtons = function () { _origUpdateControlButtons(); updateHostFloatingMarkerUI(); };
     const _origUpdateScreenAnnotateUI = updateScreenAnnotateUI;
-    updateScreenAnnotateUI = function () {
-      _origUpdateScreenAnnotateUI();
-      updateHostFloatingMarkerUI();
-    };
+    updateScreenAnnotateUI = function () { _origUpdateScreenAnnotateUI(); updateHostFloatingMarkerUI(); };
     const _origHideScreenStage = hideScreenStage;
-    hideScreenStage = async function () {
-      await _origHideScreenStage();
-      updateHostFloatingMarkerUI();
-    };
+    hideScreenStage = async function () { await _origHideScreenStage(); updateHostFloatingMarkerUI(); };
     const _origPerformLeaveMeeting = performLeaveMeeting;
     performLeaveMeeting = async function () {
-      hfmHidden = false;
-      hostFloatingMarkerEnabled = false;
-      closeHostMarkerPip();
-      if (hostFloatingMarker && hostFloatingMarker.parentElement !== callView) {
-        callView.appendChild(hostFloatingMarker);
-      }
+      hfmHidden = false; hostFloatingMarkerEnabled = false; closeHostMarkerPip();
+      if (hostFloatingMarker && hostFloatingMarker.parentElement !== callView) callView.appendChild(hostFloatingMarker);
       updateHostFloatingMarkerUI();
       return await _origPerformLeaveMeeting();
     };
@@ -7592,7 +7490,7 @@ async def download_host_marker(request: Request):
         content=HOST_MARKER_SCRIPT,
         media_type="text/x-python",
         headers={
-            "Content-Disposition": 'attachment; filename="host_marker.py"',
+            "Content-Disposition": 'attachment; filename="host_marker.pyw"',
             "X-Content-Type-Options": "nosniff",
         },
     )
