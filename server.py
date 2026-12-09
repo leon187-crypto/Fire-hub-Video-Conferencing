@@ -4200,15 +4200,30 @@ HTML_CONTENT = r"""<!DOCTYPE html>
               if (resp.ok) serverRecInfo = await resp.json();
             } catch {}
 
-            const dlHref = serverRecInfo?.url ? `${serverRecInfo.url}?download=1` : URL.createObjectURL(finalBlob);
-            const dlName = serverRecInfo?.filename || `meeting-${saveRoomId}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext}`;
+            const fallbackName = `meeting-${saveRoomId}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext}`;
+            let dlBlob = finalBlob;
+            let dlName = fallbackName;
+            if (!actualIsMp4 && serverRecInfo?.download_url && serverRecInfo.filename?.endsWith(".mp4")) {
+              try {
+                const dlResp = await fetch(serverRecInfo.download_url);
+                const dlCt = (dlResp.headers.get("content-type") || "").toLowerCase();
+                if (dlResp.ok && !dlCt.includes("application/json")) {
+                  const fetched = await dlResp.blob();
+                  if (fetched.size > 0) {
+                    dlBlob = fetched;
+                    dlName = serverRecInfo.filename;
+                  }
+                }
+              } catch {}
+            }
+            const dlHref = URL.createObjectURL(dlBlob);
             const a = document.createElement("a");
             a.href = dlHref;
             a.download = dlName;
             document.body.appendChild(a);
             a.click();
             a.remove();
-            if (!serverRecInfo?.url) setTimeout(() => URL.revokeObjectURL(dlHref), 5000);
+            setTimeout(() => URL.revokeObjectURL(dlHref), 8000);
 
             showNoticeBanner(
               serverRecInfo?.filename
@@ -8232,6 +8247,27 @@ def _convert_webm_to_mp4(src_webm: Path, dst_mp4: Path) -> bool:
         return False
 
 
+def _sign_recording_token(filename: str) -> str:
+    exp = int(time.time()) + 3600
+    msg = f"{filename}|{exp}".encode("utf-8")
+    sig = hmac.new(SESSION_SECRET, msg, hashlib.sha256).hexdigest()[:24]
+    return f"{exp}.{sig}"
+
+
+def _verify_recording_token(filename: str, token: str) -> bool:
+    if not token or "." not in token:
+        return False
+    try:
+        exp_str, sig = token.split(".", 1)
+        if int(exp_str) < int(time.time()):
+            return False
+        msg = f"{filename}|{exp_str}".encode("utf-8")
+        expected = hmac.new(SESSION_SECRET, msg, hashlib.sha256).hexdigest()[:24]
+        return hmac.compare_digest(sig, expected)
+    except Exception:
+        return False
+
+
 @app.post("/api/recordings/{room_id}")
 async def save_recording(room_id: str, request: Request):
     validate_safe_id(room_id, "room ID")
@@ -8259,7 +8295,8 @@ async def save_recording(room_id: str, request: Request):
         filename = f"meeting-{safe_room}-{ts}.mp4"
         file_path = RECORDINGS_DIR / filename
         await asyncio.to_thread(file_path.write_bytes, data)
-        return {"saved": True, "filename": filename, "path": str(file_path), "url": f"/recordings/{filename}"}
+        dl = _sign_recording_token(filename)
+        return {"saved": True, "filename": filename, "path": str(file_path), "url": f"/recordings/{filename}", "download_url": f"/recordings/{filename}?dl={dl}"}
 
     tmp_webm = RECORDINGS_DIR / f"meeting-{safe_room}-{ts}.webm"
     await asyncio.to_thread(tmp_webm.write_bytes, data)
@@ -8271,8 +8308,10 @@ async def save_recording(room_id: str, request: Request):
             tmp_webm.unlink(missing_ok=True)
         except Exception:
             pass
-        return {"saved": True, "filename": mp4_name, "path": str(mp4_path), "url": f"/recordings/{mp4_name}"}
-    return {"saved": True, "filename": tmp_webm.name, "path": str(tmp_webm), "url": f"/recordings/{tmp_webm.name}"}
+        dl = _sign_recording_token(mp4_name)
+        return {"saved": True, "filename": mp4_name, "path": str(mp4_path), "url": f"/recordings/{mp4_name}", "download_url": f"/recordings/{mp4_name}?dl={dl}"}
+    dl = _sign_recording_token(tmp_webm.name)
+    return {"saved": True, "filename": tmp_webm.name, "path": str(tmp_webm), "url": f"/recordings/{tmp_webm.name}", "download_url": f"/recordings/{tmp_webm.name}?dl={dl}"}
 
 
 @app.get("/api/recordings")
@@ -8318,9 +8357,10 @@ def _iter_file_range(file_path: Path, start: int, end: int, chunk_size: int = 25
 
 
 @app.get("/recordings/{filename}")
-async def get_recording_file(filename: str, request: Request, download: int = 0):
-    require_main_host(request)
+async def get_recording_file(filename: str, request: Request, download: int = 0, dl: str = ""):
     safe_name = Path(filename).name
+    if not (is_main_host_request(request) or _verify_recording_token(safe_name, dl)):
+        raise HTTPException(status_code=403, detail="Only the owner on the main host server can access this.")
     ext = Path(safe_name).suffix.lower()
     if safe_name != filename or ext not in (".mp4", ".webm"):
         raise HTTPException(status_code=404, detail="Recording not found")
