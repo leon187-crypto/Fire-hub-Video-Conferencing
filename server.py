@@ -68,7 +68,7 @@ CSP_POLICY = (
     "img-src 'self' data: blob:; "
     "media-src 'self' blob: data:; "
     "worker-src 'self' blob:; "
-    "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; "
+    "connect-src 'self' ws: wss: https://*.livekit.cloud https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; "
     "object-src 'none'; "
     "base-uri 'self'; "
     "frame-ancestors 'none'"
@@ -163,7 +163,8 @@ def require_request_user(request: Request) -> dict:
 
 
 def _is_https_request(request: Request) -> bool:
-    return request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
+    xfp = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return xfp == "https" or request.url.scheme == "https"
 
 
 rooms: dict[str, dict[str, dict]] = {}
@@ -207,7 +208,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self)")
     response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
-    if request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https":
+    if _is_https_request(request):
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
 
@@ -2567,7 +2568,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         setTimeout(restartMicrophoneIfOsMuted, 600);
       } else if (hasJoinedRoom) { updateMediaSession(); runBackgroundKeepaliveTick(); }
     });
-
     function formatDurationLabel(mins) {
       const m = Number(mins || 0);
       if (!m || m <= 0) return "Unlimited";
@@ -3758,7 +3758,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       card.querySelector(".dismiss-btn").onclick = () => card.remove();
       bannerContainer.appendChild(card);
     }
-
     function attachAudioTrackToRecorder(mediaStreamTrack) {
       if (!isRecordingLocally || !recAudioCtx || !recAudioDest || !mediaStreamTrack || recConnectedTrackIds.has(mediaStreamTrack.id)) return;
       try { recAudioCtx.createMediaStreamSource(new MediaStream([mediaStreamTrack])).connect(recAudioDest); recConnectedTrackIds.add(mediaStreamTrack.id); } catch {}
@@ -5256,7 +5255,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (track.mediaStreamTrack) attachAudioTrackToRecorder(track.mediaStreamTrack);
       syncWhisperAudioTracks();
     }
-
     async function connectLiveKit(url, token) {
       if (typeof LivekitClient === "undefined") { showNoticeBanner("❌ LiveKit client script failed to load.", "denied", 0); return; }
       if (lkRoom) { try { await lkRoom.disconnect(); } catch {} lkRoom = null; }
@@ -6308,7 +6306,8 @@ def resolve_livekit_url_for_ws(ws: WebSocket) -> str:
     if not host_only or host_only in ("localhost", "127.0.0.1", "::1"):
         return LIVEKIT_URL
     port = lk_parsed.port or 7880
-    scheme = "wss" if (ws.headers.get("x-forwarded-proto") == "https" or ws.url.scheme == "wss") else (lk_parsed.scheme or "ws")
+    xfp = (ws.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    scheme = "wss" if (xfp == "https" or ws.url.scheme == "wss") else (lk_parsed.scheme or "ws")
     if ":" in host_only and not host_only.startswith("["):
         host_only = f"[{host_only}]"
     return f"{scheme}://{host_only}:{port}"
@@ -6352,9 +6351,7 @@ class MeetingCreate(BaseModel):
     chat_view_mode: str = "standard"
     entry_bell_enabled: bool = True
     entry_bell_ringtone: str = "classic"
-
-
-def _find_favicon() -> tuple[Path | None, str]:
+    def _find_favicon() -> tuple[Path | None, str]:
     for name, mime in (
         ("logo.png", "image/png"),
         ("Logo.png", "image/png"),
@@ -6528,8 +6525,8 @@ def _oauth_base_url(request: Request) -> str:
     env_base = os.getenv("OAUTH_BASE_URL", "").strip().rstrip("/")
     if env_base:
         return env_base
-    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme).split(",")[0].strip()
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
     return f"{proto}://{host}"
 
 
@@ -6707,7 +6704,9 @@ async def get_user_avatar(room_id: str, client_id: str, request: Request):
         media_type=mime,
         headers={"ETag": etag, "Cache-Control": "public, max-age=86400"},
     )
-    @app.post("/api/meetings")
+
+
+@app.post("/api/meetings")
 async def create_meeting(payload: MeetingCreate, request: Request):
     user = require_request_user(request)
     check_rate_limit(f"create:{get_client_ip(request)}", 20, 60.0)
