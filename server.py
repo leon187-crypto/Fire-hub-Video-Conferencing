@@ -1196,6 +1196,43 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       justify-content: center;
       padding: 1rem;
     }
+
+    #host-floating-marker {
+      position: fixed; top: 74px; right: 18px; z-index: 52;
+      width: min(92vw, 312px);
+      background: rgba(24, 26, 30, 0.94);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(138, 180, 248, 0.45);
+      border-radius: 14px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      color: var(--text-main);
+      overflow: hidden;
+      user-select: none; -webkit-user-select: none;
+    }
+    :root[data-theme="light"] #host-floating-marker {
+      background: rgba(255, 255, 255, 0.96);
+      border-color: #1a73e8;
+    }
+    .hfm-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 0.45rem 0.6rem;
+      background: rgba(138, 180, 248, 0.14);
+      border-bottom: 1px solid var(--border);
+    }
+    .hfm-drag {
+      flex: 1; display: flex; align-items: center; gap: 6px;
+      font-size: 0.82rem; font-weight: 700; cursor: grab; touch-action: none;
+    }
+    .hfm-drag:active { cursor: grabbing; }
+    .hfm-head-actions { display: flex; gap: 4px; }
+    .hfm-head-actions button { padding: 0.2rem 0.48rem; font-size: 0.74rem; border-radius: 6px; }
+    .hfm-body { padding: 0.55rem; display: flex; flex-direction: column; gap: 0.45rem; }
+    .hfm-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .hfm-btn { padding: 0.3rem 0.52rem; font-size: 0.76rem; border-radius: 7px; flex: 1 1 auto; }
+    .hfm-btn.hfm-tool-active { background: #1a73e8; color: #fff; outline: 2px solid #8ab4f8; }
+    .hfm-swatch { width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.28); }
+    .hfm-swatch.active-swatch { border-color: #8ab4f8; transform: scale(1.16); box-shadow: 0 0 0 2px #fff; }
+
   </style>
 </head>
 <body>
@@ -1676,6 +1713,50 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   </div>
   <div id="call-view" class="hidden">
     <div id="banner-container"></div>
+
+    <div id="host-floating-marker" class="hidden" role="region" aria-label="Host Floating Marker">
+      <div class="hfm-header">
+        <div id="hfm-drag-handle" class="hfm-drag" title="Drag anywhere on screen">⠿ ✏️ Host Marker</div>
+        <div class="hfm-head-actions">
+          <button id="hfm-collapse-btn" class="secondary" type="button" title="Minimize / Expand">▾</button>
+          <button id="hfm-close-btn" class="danger" type="button" title="Turn Off Floating Marker">✕</button>
+        </div>
+      </div>
+      <div id="hfm-body" class="hfm-body">
+        <div class="hfm-row">
+          <button id="hfm-draw-btn" class="secondary hfm-btn" type="button">✏️ Draw: Off</button>
+          <button id="hfm-popout-btn" class="secondary hfm-btn" type="button" title="Open Always-on-Top window over desktop apps">🪟 Float On Top</button>
+        </div>
+        <div class="hfm-row">
+          <button class="secondary hfm-btn hfm-tool hfm-tool-active" type="button" data-hfmtool="pen">✏️ Pen</button>
+          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="highlighter">🖍️ Marker</button>
+          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="arrow">➡️ Arrow</button>
+          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="circle">⭕</button>
+          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="rect">⬜</button>
+          <button class="secondary hfm-btn hfm-tool" type="button" data-hfmtool="eraser">🧹</button>
+        </div>
+        <div class="hfm-row" style="justify-content:space-between;">
+          <div class="hfm-row" style="gap:5px;">
+            <button type="button" class="hfm-swatch active-swatch" data-hfmcolor="#ef4444" style="background:#ef4444;" title="Red"></button>
+            <button type="button" class="hfm-swatch" data-hfmcolor="#facc15" style="background:#facc15;" title="Yellow"></button>
+            <button type="button" class="hfm-swatch" data-hfmcolor="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+            <button type="button" class="hfm-swatch" data-hfmcolor="#22c55e" style="background:#22c55e;" title="Green"></button>
+            <button type="button" class="hfm-swatch" data-hfmcolor="#ffffff" style="background:#ffffff;" title="White"></button>
+            <button type="button" class="hfm-swatch" data-hfmcolor="#111827" style="background:#111827;" title="Black"></button>
+          </div>
+          <select id="hfm-size-select" style="width:auto;padding:0.22rem 0.45rem;font-size:0.75rem;">
+            <option value="3">Thin</option>
+            <option value="6" selected>Med</option>
+            <option value="12">Thick</option>
+          </select>
+        </div>
+        <div class="hfm-row">
+          <button id="hfm-undo-btn" class="secondary hfm-btn" type="button">↩️ Undo</button>
+          <button id="hfm-clear-btn" class="danger hfm-btn" type="button">🗑️ Clear</button>
+        </div>
+      </div>
+    </div>
+
     <video id="pip-video" autoplay playsinline muted style="position:fixed;width:16px;height:16px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;"></video>
     <div id="call-body">
       <div id="stage">
@@ -1842,6 +1923,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-chat-mode-btn" class="secondary hidden"></button>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
+        <button id="host-float-marker-btn" class="secondary hidden" type="button">✏️ Floating Marker: Off</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
@@ -6039,6 +6121,382 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.getElementById("footer-privacy-btn")?.addEventListener("click", () => legalModal.classList.remove("hidden"));
     document.getElementById("legal-close-btn")?.addEventListener("click", () => legalModal.classList.add("hidden"));
     legalModal?.addEventListener("click", (e) => { if (e.target === legalModal) legalModal.classList.add("hidden"); });
+
+    
+    const hostFloatMarkerBtn = document.getElementById("host-float-marker-btn");
+    const hostFloatingMarker = document.getElementById("host-floating-marker");
+    const hfmDragHandle = document.getElementById("hfm-drag-handle");
+    const hfmCollapseBtn = document.getElementById("hfm-collapse-btn");
+    const hfmCloseBtn = document.getElementById("hfm-close-btn");
+    const hfmBody = document.getElementById("hfm-body");
+    const hfmDrawBtn = document.getElementById("hfm-draw-btn");
+    const hfmPopoutBtn = document.getElementById("hfm-popout-btn");
+    const hfmSizeSelect = document.getElementById("hfm-size-select");
+    const hfmUndoBtn = document.getElementById("hfm-undo-btn");
+    const hfmClearBtn = document.getElementById("hfm-clear-btn");
+
+    let hostFloatingMarkerEnabled = false;
+    let hfmCollapsed = false;
+    let hfmPipWin = null, hfmPipTimer = null, hfmPipCanvas = null, hfmPipCtx = null;
+    let hfmPipLastBox = null, hfmPipDrawing = false, hfmPipStroke = null, hfmPipLastPt = null, hfmPipLastLiveAt = 0;
+
+    function isStrictHostNow() {
+      return Boolean(hasJoinedRoom && isHost && currentHostId === clientId);
+    }
+
+    function syncHfmToolAndColorUI() {
+      document.querySelectorAll(".hfm-tool").forEach(b => b.classList.toggle("hfm-tool-active", b.dataset.hfmtool === saTool));
+      document.querySelectorAll(".hfm-swatch").forEach(b => b.classList.toggle("active-swatch", b.dataset.hfmcolor === saColor));
+      if (hfmSizeSelect) hfmSizeSelect.value = saSizeSelect.value;
+      if (hfmPipWin && !hfmPipWin.closed) {
+        hfmPipWin.document.querySelectorAll("[data-piptool]").forEach(b => b.classList.toggle("active-t", b.dataset.piptool === saTool));
+        hfmPipWin.document.querySelectorAll("[data-pipcolor]").forEach(b => b.classList.toggle("active-c", b.dataset.pipcolor === saColor));
+        const pSel = hfmPipWin.document.getElementById("pip-sa-size");
+        if (pSel) pSel.value = saSizeSelect.value;
+      }
+    }
+
+    function updateHostFloatingMarkerUI() {
+      const strictHost = isStrictHostNow();
+      if (!strictHost) {
+        hostFloatingMarkerEnabled = false;
+        closeHostMarkerPip();
+      }
+      if (hostFloatMarkerBtn) {
+        hostFloatMarkerBtn.classList.toggle("hidden", !strictHost);
+        if (strictHost) {
+          hostFloatMarkerBtn.textContent = hostFloatingMarkerEnabled ? "✏️ Floating Marker: On" : "✏️ Floating Marker: Off";
+          hostFloatMarkerBtn.classList.toggle("active", hostFloatingMarkerEnabled);
+          hostFloatMarkerBtn.classList.toggle("secondary", !hostFloatingMarkerEnabled);
+        }
+      }
+      if (hostFloatingMarker) {
+        hostFloatingMarker.classList.toggle("hidden", !(strictHost && hostFloatingMarkerEnabled));
+      }
+      if (hfmBody && hfmCollapseBtn) {
+        hfmBody.classList.toggle("hidden", hfmCollapsed);
+        hfmCollapseBtn.textContent = hfmCollapsed ? "▸" : "▾";
+      }
+      if (hfmDrawBtn) {
+        const activeDraw = canAnnotateScreen() && screenAnnotateMode;
+        hfmDrawBtn.textContent = activeDraw ? "✏️ Draw: On" : "✏️ Draw: Off";
+        hfmDrawBtn.classList.toggle("active", activeDraw);
+        hfmDrawBtn.classList.toggle("secondary", !activeDraw);
+      }
+      if (hfmPopoutBtn) {
+        const pipOpen = Boolean(hfmPipWin && !hfmPipWin.closed);
+        hfmPopoutBtn.textContent = pipOpen ? "🪟 Close Float" : "🪟 Float On Top";
+        hfmPopoutBtn.classList.toggle("active", pipOpen);
+        hfmPopoutBtn.classList.toggle("secondary", !pipOpen);
+      }
+      syncHfmToolAndColorUI();
+    }
+
+    function closeHostMarkerPip() {
+      if (hfmPipTimer) { clearInterval(hfmPipTimer); hfmPipTimer = null; }
+      if (hfmPipWin && !hfmPipWin.closed) {
+        try { hfmPipWin.close(); } catch {}
+      }
+      hfmPipWin = null; hfmPipCanvas = null; hfmPipCtx = null; hfmPipLastBox = null;
+      hfmPipDrawing = false; hfmPipStroke = null; hfmPipLastPt = null;
+    }
+
+    function renderHostMarkerPipFrame() {
+      if (!hfmPipWin || hfmPipWin.closed || !hfmPipCanvas || !hfmPipCtx) return;
+      const wrap = hfmPipWin.document.getElementById("pip-canvas-wrap");
+      if (!wrap) return;
+      const dpr = Math.min(2, hfmPipWin.devicePixelRatio || 1);
+      const cw = Math.max(240, Math.round(wrap.clientWidth * dpr));
+      const ch = Math.max(160, Math.round(wrap.clientHeight * dpr));
+      if (hfmPipCanvas.width !== cw || hfmPipCanvas.height !== ch) {
+        hfmPipCanvas.width = cw;
+        hfmPipCanvas.height = ch;
+      }
+      const ctx = hfmPipCtx;
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, cw, ch);
+
+      let srcVid = null;
+      if (!screenStage.classList.contains("hidden")) {
+        if (!screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) srcVid = screenStageVideo;
+        else if (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.videoWidth > 0) srcVid = localScreenMirrorVideo;
+      }
+      if (srcVid) {
+        const box = drawContained(ctx, srcVid, 0, 0, cw, ch);
+        hfmPipLastBox = box;
+        if (box) {
+          ctx.drawImage(saCanvas, box.x, box.y, box.w, box.h);
+          if (hfmPipStroke && !hfmPipStroke.points) {
+            ctx.save();
+            ctx.translate(box.x, box.y);
+            ctx.scale(box.w / saCanvas.width, box.h / saCanvas.height);
+            drawSaStroke(ctx, hfmPipStroke);
+            ctx.restore();
+          }
+        }
+      } else {
+        hfmPipLastBox = null;
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = `600 ${Math.round(15 * dpr)}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Share a screen in Fire-Hub to mark on it", cw / 2, ch / 2);
+      }
+    }
+
+    async function openHostMarkerPip() {
+      if (!isStrictHostNow()) return;
+      if (hfmPipWin && !hfmPipWin.closed) {
+        closeHostMarkerPip();
+        updateHostFloatingMarkerUI();
+        return;
+      }
+      if (!window.documentPictureInPicture?.requestWindow) {
+        showNoticeBanner("⚠️ Always-on-Top window requires desktop Chrome or Edge. Use the floating marker on this screen!", "denied", 4500);
+        return;
+      }
+      try {
+        const pipWin = await window.documentPictureInPicture.requestWindow({ width: 560, height: 400 });
+        hfmPipWin = pipWin;
+        const pDoc = pipWin.document;
+        pDoc.title = "Host Floating Marker";
+        const st = pDoc.createElement("style");
+        st.textContent = `
+          * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+          body { margin: 0; background: #111827; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+          .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: #1e293b; border-bottom: 1px solid #334155; flex-shrink: 0; }
+          button { padding: 4px 8px; border: none; border-radius: 6px; background: #334155; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; }
+          button:hover { opacity: 0.9; }
+          button.active-t { background: #1a73e8; outline: 2px solid #8ab4f8; }
+          button.danger { background: #dc2626; }
+          .sw { width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); }
+          .sw.active-c { border-color: #8ab4f8; transform: scale(1.15); box-shadow: 0 0 0 2px #fff; }
+          select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 3px 6px; font-size: 12px; }
+          #pip-canvas-wrap { flex: 1; min-height: 0; position: relative; background: #000; display: flex; align-items: center; justify-content: center; }
+          #pip-mark-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+        `;
+        pDoc.head.appendChild(st);
+
+        const bar = pDoc.createElement("div");
+        bar.className = "bar";
+        for (const [tool, label] of [["pen","✏️ Pen"],["highlighter","🖍️"],["arrow","➡️"],["circle","⭕"],["rect","⬜"],["eraser","🧹"]]) {
+          const b = pDoc.createElement("button");
+          b.type = "button"; b.textContent = label; b.dataset.piptool = tool;
+          b.onclick = () => { saTool = tool; document.querySelector(`.sa-tool[data-satool="${tool}"]`)?.click(); syncHfmToolAndColorUI(); };
+          bar.appendChild(b);
+        }
+        for (const col of ["#ef4444","#facc15","#22d3ee","#22c55e","#ffffff","#111827"]) {
+          const s = pDoc.createElement("button");
+          s.type = "button"; s.className = "sw"; s.style.background = col; s.dataset.pipcolor = col;
+          s.onclick = () => { saColor = col; document.querySelector(`.sa-swatch[data-sacolor="${col}"]`)?.click(); syncHfmToolAndColorUI(); };
+          bar.appendChild(s);
+        }
+        const sel = pDoc.createElement("select"); sel.id = "pip-sa-size";
+        sel.innerHTML = `<option value="3">Thin</option><option value="6">Med</option><option value="12">Thick</option>`;
+        sel.value = saSizeSelect.value;
+        sel.onchange = () => { saSizeSelect.value = sel.value; syncHfmToolAndColorUI(); };
+        bar.appendChild(sel);
+
+        const uBtn = pDoc.createElement("button"); uBtn.type = "button"; uBtn.textContent = "↩️ Undo";
+        uBtn.onclick = () => saUndoBtn.click();
+        bar.appendChild(uBtn);
+
+        const cBtn = pDoc.createElement("button"); cBtn.type = "button"; cBtn.className = "danger"; cBtn.textContent = "🗑️ Clear";
+        cBtn.onclick = () => saClearBtn.click();
+        bar.appendChild(cBtn);
+
+        const wrap = pDoc.createElement("div"); wrap.id = "pip-canvas-wrap";
+        const cvs = pDoc.createElement("canvas"); cvs.id = "pip-mark-canvas";
+        wrap.appendChild(cvs);
+        pDoc.body.appendChild(bar);
+        pDoc.body.appendChild(wrap);
+
+        hfmPipCanvas = cvs;
+        hfmPipCtx = cvs.getContext("2d");
+
+        const getPipNorm = (e) => {
+          if (!hfmPipLastBox) return null;
+          const r = cvs.getBoundingClientRect();
+          const cx = (e.clientX - r.left) * (cvs.width / Math.max(1, r.width));
+          const cy = (e.clientY - r.top) * (cvs.height / Math.max(1, r.height));
+          return [
+            Math.max(0, Math.min(1, (cx - hfmPipLastBox.x) / Math.max(1, hfmPipLastBox.w))),
+            Math.max(0, Math.min(1, (cy - hfmPipLastBox.y) / Math.max(1, hfmPipLastBox.h)))
+          ];
+        };
+
+        cvs.addEventListener("pointerdown", (e) => {
+          if (!canAnnotateScreen() || !e.isPrimary) return;
+          const pt = getPipNorm(e); if (!pt) return;
+          e.preventDefault();
+          cvs.setPointerCapture?.(e.pointerId);
+          hfmPipDrawing = true; hfmPipLastPt = pt;
+          const size = Number(saSizeSelect.value || 6);
+          const strokeId = `${clientId}-sa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          if (saTool === "pen" || saTool === "highlighter" || saTool === "eraser") {
+            hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, points: [pt] };
+            drawSaStroke(saCtx, hfmPipStroke);
+          } else {
+            hfmPipStroke = { id: strokeId, sender: clientId, tool: saTool, color: saColor, size, x1: pt[0], y1: pt[1], x2: pt[0], y2: pt[1] };
+          }
+        });
+
+        cvs.addEventListener("pointermove", (e) => {
+          if (!hfmPipDrawing || !hfmPipStroke || !e.isPrimary) return;
+          const pt = getPipNorm(e); if (!pt) return;
+          e.preventDefault();
+          if (hfmPipStroke.points) {
+            const prev = hfmPipLastPt;
+            hfmPipStroke.points.push(pt);
+            drawSaStroke(saCtx, { tool: hfmPipStroke.tool, color: hfmPipStroke.color, size: hfmPipStroke.size, points: [prev, pt] });
+            hfmPipLastPt = pt;
+            const now = Date.now();
+            if (now - hfmPipLastLiveAt > 35) {
+              hfmPipLastLiveAt = now;
+              sendSignal({ type: "sa_live", tool: hfmPipStroke.tool, color: hfmPipStroke.color, size: hfmPipStroke.size, x1: prev[0], y1: prev[1], x2: pt[0], y2: pt[1] });
+            }
+          } else {
+            hfmPipStroke.x2 = pt[0]; hfmPipStroke.y2 = pt[1];
+          }
+        });
+
+        const finishPipStroke = () => {
+          if (!hfmPipDrawing || !hfmPipStroke) return;
+          hfmPipDrawing = false;
+          saHistory.push(hfmPipStroke);
+          redrawScreenAnnotations();
+          sendSignal({ type: "sa_commit", stroke: hfmPipStroke });
+          hfmPipStroke = null; hfmPipLastPt = null;
+        };
+        cvs.addEventListener("pointerup", finishPipStroke);
+        cvs.addEventListener("pointercancel", finishPipStroke);
+
+        pipWin.addEventListener("pagehide", () => {
+          closeHostMarkerPip();
+          updateHostFloatingMarkerUI();
+        });
+
+        syncHfmToolAndColorUI();
+        renderHostMarkerPipFrame();
+        hfmPipTimer = setInterval(renderHostMarkerPipFrame, 33);
+        updateHostFloatingMarkerUI();
+      } catch (err) {
+        closeHostMarkerPip();
+        showNoticeBanner(`⚠️ Could not open Always-on-Top marker: ${err?.message || err}`, "denied", 4000);
+        updateHostFloatingMarkerUI();
+      }
+    }
+
+    if (hostFloatMarkerBtn) {
+      hostFloatMarkerBtn.onclick = () => {
+        if (!isStrictHostNow()) return;
+        hostFloatingMarkerEnabled = !hostFloatingMarkerEnabled;
+        if (hostFloatingMarkerEnabled) {
+          hfmCollapsed = false;
+          if (canAnnotateScreen()) screenAnnotateMode = true;
+          updateScreenAnnotateUI();
+        } else {
+          screenAnnotateMode = false;
+          closeHostMarkerPip();
+          updateScreenAnnotateUI();
+        }
+        updateHostFloatingMarkerUI();
+        controlsDock.classList.remove("more-open");
+      };
+    }
+    if (hfmCloseBtn) {
+      hfmCloseBtn.onclick = () => {
+        hostFloatingMarkerEnabled = false;
+        screenAnnotateMode = false;
+        closeHostMarkerPip();
+        updateScreenAnnotateUI();
+        updateHostFloatingMarkerUI();
+      };
+    }
+    if (hfmCollapseBtn) {
+      hfmCollapseBtn.onclick = () => { hfmCollapsed = !hfmCollapsed; updateHostFloatingMarkerUI(); };
+    }
+    if (hfmDrawBtn) {
+      hfmDrawBtn.onclick = () => {
+        if (!canAnnotateScreen()) {
+          showNoticeBanner("ℹ️ Start Screen Share first (or open 🪟 Float On Top) to draw on the screen.", "", 3500);
+          return;
+        }
+        screenAnnotateMode = !screenAnnotateMode;
+        updateScreenAnnotateUI();
+        updateHostFloatingMarkerUI();
+      };
+    }
+    if (hfmPopoutBtn) hfmPopoutBtn.onclick = openHostMarkerPip;
+    document.querySelectorAll(".hfm-tool").forEach(btn => {
+      btn.onclick = () => {
+        saTool = btn.dataset.hfmtool;
+        document.querySelector(`.sa-tool[data-satool="${saTool}"]`)?.click();
+        syncHfmToolAndColorUI();
+      };
+    });
+    document.querySelectorAll(".hfm-swatch").forEach(btn => {
+      btn.onclick = () => {
+        saColor = btn.dataset.hfmcolor;
+        document.querySelector(`.sa-swatch[data-sacolor="${saColor}"]`)?.click();
+        syncHfmToolAndColorUI();
+      };
+    });
+    if (hfmSizeSelect) {
+      hfmSizeSelect.onchange = () => { saSizeSelect.value = hfmSizeSelect.value; syncHfmToolAndColorUI(); };
+    }
+    if (hfmUndoBtn) hfmUndoBtn.onclick = () => saUndoBtn.click();
+    if (hfmClearBtn) hfmClearBtn.onclick = () => saClearBtn.click();
+
+    if (hfmDragHandle && hostFloatingMarker) {
+      let dragActive = false, dragOffX = 0, dragOffY = 0;
+      hfmDragHandle.addEventListener("pointerdown", (e) => {
+        if (!e.isPrimary) return;
+        e.preventDefault();
+        const rect = hostFloatingMarker.getBoundingClientRect();
+        dragActive = true;
+        dragOffX = e.clientX - rect.left;
+        dragOffY = e.clientY - rect.top;
+        hostFloatingMarker.style.right = "auto";
+        hostFloatingMarker.style.bottom = "auto";
+        hostFloatingMarker.style.left = `${rect.left}px`;
+        hostFloatingMarker.style.top = `${rect.top}px`;
+        hfmDragHandle.setPointerCapture?.(e.pointerId);
+      });
+      hfmDragHandle.addEventListener("pointermove", (e) => {
+        if (!dragActive) return;
+        const maxX = Math.max(0, window.innerWidth - hostFloatingMarker.offsetWidth);
+        const maxY = Math.max(0, window.innerHeight - hostFloatingMarker.offsetHeight);
+        hostFloatingMarker.style.left = `${Math.max(0, Math.min(maxX, e.clientX - dragOffX))}px`;
+        hostFloatingMarker.style.top = `${Math.max(0, Math.min(maxY, e.clientY - dragOffY))}px`;
+      });
+      const stopDrag = () => { dragActive = false; };
+      hfmDragHandle.addEventListener("pointerup", stopDrag);
+      hfmDragHandle.addEventListener("pointercancel", stopDrag);
+    }
+
+    const _origUpdateControlButtons = updateControlButtons;
+    updateControlButtons = function () {
+      _origUpdateControlButtons();
+      updateHostFloatingMarkerUI();
+    };
+    const _origUpdateScreenAnnotateUI = updateScreenAnnotateUI;
+    updateScreenAnnotateUI = function () {
+      _origUpdateScreenAnnotateUI();
+      updateHostFloatingMarkerUI();
+    };
+    const _origHideScreenStage = hideScreenStage;
+    hideScreenStage = async function () {
+      await _origHideScreenStage();
+      updateHostFloatingMarkerUI();
+    };
+    const _origPerformLeaveMeeting = performLeaveMeeting;
+    performLeaveMeeting = async function () {
+      hostFloatingMarkerEnabled = false;
+      closeHostMarkerPip();
+      updateHostFloatingMarkerUI();
+      return await _origPerformLeaveMeeting();
+    };
 
     checkAuthStatus();
   </script>
