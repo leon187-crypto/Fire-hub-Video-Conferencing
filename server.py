@@ -1726,6 +1726,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <div class="hfm-row">
           <button id="hfm-draw-btn" class="secondary hfm-btn" type="button">✏️ Draw: Off</button>
           <button id="hfm-popout-btn" class="secondary hfm-btn" type="button" title="Open Always-on-Top window over desktop apps">🪟 Float On Top</button>
+          <button id="hfm-fs-btn" class="secondary hfm-btn" type="button" title="Toggle True 100% Fullscreen">⛶ Fullscreen</button>
         </div>
         <div class="hfm-row">
           <button class="secondary hfm-btn hfm-tool hfm-tool-active" type="button" data-hfmtool="pen">✏️ Pen</button>
@@ -6131,6 +6132,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hfmBody = document.getElementById("hfm-body");
     const hfmDrawBtn = document.getElementById("hfm-draw-btn");
     const hfmPopoutBtn = document.getElementById("hfm-popout-btn");
+    const hfmFsBtn = document.getElementById("hfm-fs-btn");
     const hfmSizeSelect = document.getElementById("hfm-size-select");
     const hfmUndoBtn = document.getElementById("hfm-undo-btn");
     const hfmClearBtn = document.getElementById("hfm-clear-btn");
@@ -6139,7 +6141,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let hfmCollapsed = false;
     let hfmPipWin = null, hfmPipTimer = null, hfmPipCanvas = null, hfmPipCtx = null;
     let hfmPipLastBox = null, hfmPipDrawing = false, hfmPipStroke = null, hfmPipLastPt = null, hfmPipLastLiveAt = 0;
-    let hfmPipMinimized = false;
+    let hfmPipMinimized = false, hfmPipMaximized = false;
 
     function isStrictHostNow() {
       return Boolean(hasJoinedRoom && isHost && currentHostId === clientId);
@@ -6190,7 +6192,63 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         hfmPopoutBtn.classList.toggle("active", pipOpen);
         hfmPopoutBtn.classList.toggle("secondary", !pipOpen);
       }
+      if (hfmFsBtn) {
+        const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || screenStage.classList.contains("ios-fullscreen"));
+        hfmFsBtn.textContent = inFs ? "✕ Exit Full" : "⛶ Fullscreen";
+        hfmFsBtn.classList.toggle("active", inFs);
+        hfmFsBtn.classList.toggle("secondary", !inFs);
+      }
       syncHfmToolAndColorUI();
+    }
+
+    function keepFloatingMarkerVisibleInFullscreen() {
+      if (!hostFloatingMarker) return;
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl && fsEl !== document.documentElement) {
+        if (hostFloatingMarker.parentElement !== fsEl) fsEl.appendChild(hostFloatingMarker);
+      } else if (hostFloatingMarker.parentElement !== callView) {
+        callView.appendChild(hostFloatingMarker);
+      }
+      updateHostFloatingMarkerUI();
+    }
+    document.addEventListener("fullscreenchange", keepFloatingMarkerVisibleInFullscreen);
+    document.addEventListener("webkitfullscreenchange", keepFloatingMarkerVisibleInFullscreen);
+
+    async function toggleTrueFullscreenForMarker() {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl) {
+        try {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+        } catch {}
+        updateHostFloatingMarkerUI();
+        return;
+      }
+      if (screenStage.classList.contains("ios-fullscreen")) {
+        await exitScreenFullscreenIfActive();
+        updateHostFloatingMarkerUI();
+        return;
+      }
+      let target = callView;
+      if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden")) {
+        target = screenStage;
+      } else if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
+        target = whiteboardStage;
+      }
+      try {
+        if (target.requestFullscreen) await target.requestFullscreen();
+        else if (target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
+        else if (target === screenStage) {
+          screenStage.classList.add("ios-fullscreen");
+          onFullscreenChange();
+        }
+      } catch {
+        if (target === screenStage) {
+          screenStage.classList.add("ios-fullscreen");
+          onFullscreenChange();
+        }
+      }
+      keepFloatingMarkerVisibleInFullscreen();
     }
 
     function closeHostMarkerPip() {
@@ -6199,7 +6257,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         try { hfmPipWin.close(); } catch {}
       }
       hfmPipWin = null; hfmPipCanvas = null; hfmPipCtx = null; hfmPipLastBox = null;
-      hfmPipDrawing = false; hfmPipStroke = null; hfmPipLastPt = null; hfmPipMinimized = false;
+      hfmPipDrawing = false; hfmPipStroke = null; hfmPipLastPt = null;
+      hfmPipMinimized = false; hfmPipMaximized = false;
     }
 
     function computeContainedBox(srcW, srcH, dstW, dstH) {
@@ -6235,8 +6294,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return;
       }
 
-      /* When the host is sharing their own screen, do NOT render the live screen video
-         inside the floating marker window so there is NO repeated infinity-mirror screen. */
       if (!isSharingScreen && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
         const box = drawContained(ctx, screenStageVideo, 0, 0, cw, ch);
         hfmPipLastBox = box;
@@ -6303,6 +6360,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       try {
         hfmPipMinimized = false;
+        hfmPipMaximized = false;
         const pipWin = await window.documentPictureInPicture.requestWindow({ width: 580, height: 390 });
         hfmPipWin = pipWin;
         const pDoc = pipWin.document;
@@ -6316,6 +6374,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           button:hover { opacity: 0.9; }
           button.active-t { background: #1a73e8; outline: 2px solid #8ab4f8; }
           button.min-btn { background: #0284c7; }
+          button.full-btn { background: #0f766e; }
           button.danger { background: #dc2626; }
           .sw { width: 18px; height: 18px; min-width: 18px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); }
           .sw.active-c { border-color: #8ab4f8; transform: scale(1.15); box-shadow: 0 0 0 2px #fff; }
@@ -6332,8 +6391,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         minBtn.type = "button";
         minBtn.className = "min-btn";
         minBtn.textContent = "🗕 Min";
-        minBtn.title = "Minimize / Expand Floating Window";
+        minBtn.title = "Minimize / Restore Floating Window";
         bar.appendChild(minBtn);
+
+        const fullBtn = pDoc.createElement("button");
+        fullBtn.type = "button";
+        fullBtn.className = "full-btn";
+        fullBtn.textContent = "⛶ Full";
+        fullBtn.title = "Expand Floating Window to Maximum Screen Size";
+        bar.appendChild(fullBtn);
 
         for (const [tool, label] of [["pen","✏️ Pen"],["highlighter","🖍️"],["arrow","➡️"],["circle","⭕"],["rect","⬜"],["eraser","🧹"]]) {
           const b = pDoc.createElement("button");
@@ -6381,13 +6447,33 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
         minBtn.onclick = () => {
           hfmPipMinimized = !hfmPipMinimized;
+          hfmPipMaximized = false;
+          fullBtn.textContent = "⛶ Full";
+          fullBtn.classList.remove("active-t");
           wrap.style.display = hfmPipMinimized ? "none" : "flex";
           minBtn.textContent = hfmPipMinimized ? "🗖 Expand" : "🗕 Min";
           try {
-            if (hfmPipMinimized) pipWin.resizeTo(560, 86);
+            if (hfmPipMinimized) pipWin.resizeTo(590, 86);
             else pipWin.resizeTo(580, 390);
           } catch {}
           if (!hfmPipMinimized) requestAnimationFrame(renderHostMarkerPipFrame);
+        };
+
+        fullBtn.onclick = () => {
+          hfmPipMinimized = false;
+          hfmPipMaximized = !hfmPipMaximized;
+          wrap.style.display = "flex";
+          minBtn.textContent = "🗕 Min";
+          fullBtn.textContent = hfmPipMaximized ? "🗗 Normal" : "⛶ Full";
+          fullBtn.classList.toggle("active-t", hfmPipMaximized);
+          try {
+            if (hfmPipMaximized) {
+              pipWin.resizeTo(Math.max(800, screen.availWidth || 1280), Math.max(600, screen.availHeight || 720));
+            } else {
+              pipWin.resizeTo(580, 390);
+            }
+          } catch {}
+          requestAnimationFrame(renderHostMarkerPipFrame);
         };
 
         hfmPipCanvas = cvs;
@@ -6512,6 +6598,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       };
     }
     if (hfmPopoutBtn) hfmPopoutBtn.onclick = openHostMarkerPip;
+    if (hfmFsBtn) hfmFsBtn.onclick = toggleTrueFullscreenForMarker;
     document.querySelectorAll(".hfm-tool").forEach(btn => {
       btn.onclick = () => {
         saTool = btn.dataset.hfmtool;
@@ -6578,6 +6665,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     performLeaveMeeting = async function () {
       hostFloatingMarkerEnabled = false;
       closeHostMarkerPip();
+      if (hostFloatingMarker && hostFloatingMarker.parentElement !== callView) {
+        callView.appendChild(hostFloatingMarker);
+      }
       updateHostFloatingMarkerUI();
       return await _origPerformLeaveMeeting();
     };
