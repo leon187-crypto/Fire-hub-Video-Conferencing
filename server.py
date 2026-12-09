@@ -1718,6 +1718,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div class="hfm-header">
         <div id="hfm-drag-handle" class="hfm-drag" title="Drag anywhere on screen">⠿ ✏️ Host Marker</div>
         <div class="hfm-head-actions">
+          <button id="hfm-hide-btn" class="secondary" type="button" title="Hide panel without turning off">🙈 Hide</button>
           <button id="hfm-collapse-btn" class="secondary" type="button" title="Minimize / Expand">▾</button>
           <button id="hfm-close-btn" class="danger" type="button" title="Turn Off Floating Marker">✕</button>
         </div>
@@ -1726,7 +1727,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <div class="hfm-row">
           <button id="hfm-draw-btn" class="secondary hfm-btn" type="button">✏️ Draw: Off</button>
           <button id="hfm-popout-btn" class="secondary hfm-btn" type="button" title="Open Always-on-Top window over desktop apps">🪟 Float On Top</button>
-          <button id="hfm-fs-btn" class="secondary hfm-btn" type="button" title="Toggle True 100% Fullscreen">⛶ Fullscreen</button>
+          <button id="hfm-fs-btn" class="secondary hfm-btn" type="button" title="Fullscreen entire meeting window">⛶ Fullscreen</button>
+        </div>
+        <div class="hfm-row">
+          <button id="hfm-dl-desktop-btn" class="secondary hfm-btn" type="button" title="Download Windows 100% Fullscreen Desktop Marker (host_marker.py)">💻 Windows Desktop Marker</button>
         </div>
         <div class="hfm-row">
           <button class="secondary hfm-btn hfm-tool hfm-tool-active" type="button" data-hfmtool="pen">✏️ Pen</button>
@@ -1757,7 +1761,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
       </div>
     </div>
-
     <video id="pip-video" autoplay playsinline muted style="position:fixed;width:16px;height:16px;opacity:0.001;pointer-events:none;bottom:0;right:0;z-index:-1;"></video>
     <div id="call-body">
       <div id="stage">
@@ -6127,18 +6130,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostFloatMarkerBtn = document.getElementById("host-float-marker-btn");
     const hostFloatingMarker = document.getElementById("host-floating-marker");
     const hfmDragHandle = document.getElementById("hfm-drag-handle");
+    const hfmHideBtn = document.getElementById("hfm-hide-btn");
     const hfmCollapseBtn = document.getElementById("hfm-collapse-btn");
     const hfmCloseBtn = document.getElementById("hfm-close-btn");
     const hfmBody = document.getElementById("hfm-body");
     const hfmDrawBtn = document.getElementById("hfm-draw-btn");
     const hfmPopoutBtn = document.getElementById("hfm-popout-btn");
     const hfmFsBtn = document.getElementById("hfm-fs-btn");
+    const hfmDlDesktopBtn = document.getElementById("hfm-dl-desktop-btn");
     const hfmSizeSelect = document.getElementById("hfm-size-select");
     const hfmUndoBtn = document.getElementById("hfm-undo-btn");
     const hfmClearBtn = document.getElementById("hfm-clear-btn");
 
     let hostFloatingMarkerEnabled = false;
     let hfmCollapsed = false;
+    let hfmHidden = false;
     let hfmPipWin = null, hfmPipTimer = null, hfmPipCanvas = null, hfmPipCtx = null;
     let hfmPipLastBox = null, hfmPipDrawing = false, hfmPipStroke = null, hfmPipLastPt = null, hfmPipLastLiveAt = 0;
     let hfmPipMinimized = false, hfmPipMaximized = false;
@@ -6168,13 +6174,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (hostFloatMarkerBtn) {
         hostFloatMarkerBtn.classList.toggle("hidden", !strictHost);
         if (strictHost) {
-          hostFloatMarkerBtn.textContent = hostFloatingMarkerEnabled ? "✏️ Floating Marker: On" : "✏️ Floating Marker: Off";
+          hostFloatMarkerBtn.textContent = !hostFloatingMarkerEnabled ? "✏️ Floating Marker: Off" : (hfmHidden ? "✏️ Marker: Hidden (Show)" : "✏️ Floating Marker: On");
           hostFloatMarkerBtn.classList.toggle("active", hostFloatingMarkerEnabled);
           hostFloatMarkerBtn.classList.toggle("secondary", !hostFloatingMarkerEnabled);
         }
       }
       if (hostFloatingMarker) {
-        hostFloatingMarker.classList.toggle("hidden", !(strictHost && hostFloatingMarkerEnabled));
+        hostFloatingMarker.classList.toggle("hidden", !(strictHost && hostFloatingMarkerEnabled && !hfmHidden));
       }
       if (hfmBody && hfmCollapseBtn) {
         hfmBody.classList.toggle("hidden", hfmCollapsed);
@@ -6224,30 +6230,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         updateHostFloatingMarkerUI();
         return;
       }
-      if (screenStage.classList.contains("ios-fullscreen")) {
-        await exitScreenFullscreenIfActive();
-        updateHostFloatingMarkerUI();
-        return;
-      }
-      let target = callView;
-      if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden")) {
-        target = screenStage;
-      } else if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
-        target = whiteboardStage;
-      }
       try {
-        if (target.requestFullscreen) await target.requestFullscreen();
-        else if (target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
-        else if (target === screenStage) {
-          screenStage.classList.add("ios-fullscreen");
-          onFullscreenChange();
-        }
-      } catch {
-        if (target === screenStage) {
-          screenStage.classList.add("ios-fullscreen");
-          onFullscreenChange();
-        }
-      }
+        if (callView.requestFullscreen) await callView.requestFullscreen();
+        else if (callView.webkitRequestFullscreen) await callView.webkitRequestFullscreen();
+      } catch {}
       keepFloatingMarkerVisibleInFullscreen();
     }
 
@@ -6388,17 +6374,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         bar.className = "bar";
 
         const minBtn = pDoc.createElement("button");
-        minBtn.type = "button";
-        minBtn.className = "min-btn";
-        minBtn.textContent = "🗕 Min";
-        minBtn.title = "Minimize / Restore Floating Window";
+        minBtn.type = "button"; minBtn.className = "min-btn"; minBtn.textContent = "🗕 Min";
         bar.appendChild(minBtn);
 
         const fullBtn = pDoc.createElement("button");
-        fullBtn.type = "button";
-        fullBtn.className = "full-btn";
-        fullBtn.textContent = "⛶ Full";
-        fullBtn.title = "Expand Floating Window to Maximum Screen Size";
+        fullBtn.type = "button"; fullBtn.className = "full-btn"; fullBtn.textContent = "⛶ Full";
         bar.appendChild(fullBtn);
 
         for (const [tool, label] of [["pen","✏️ Pen"],["highlighter","🖍️"],["arrow","➡️"],["circle","⭕"],["rect","⬜"],["eraser","🧹"]]) {
@@ -6428,15 +6408,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         bar.appendChild(cBtn);
 
         const xBtn = pDoc.createElement("button");
-        xBtn.type = "button";
-        xBtn.className = "danger";
-        xBtn.textContent = "✕";
-        xBtn.title = "Close Floating Screen";
+        xBtn.type = "button"; xBtn.className = "danger"; xBtn.textContent = "✕";
         xBtn.style.marginLeft = "auto";
-        xBtn.onclick = () => {
-          closeHostMarkerPip();
-          updateHostFloatingMarkerUI();
-        };
+        xBtn.onclick = () => { closeHostMarkerPip(); updateHostFloatingMarkerUI(); };
         bar.appendChild(xBtn);
 
         const wrap = pDoc.createElement("div"); wrap.id = "pip-canvas-wrap";
@@ -6467,11 +6441,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           fullBtn.textContent = hfmPipMaximized ? "🗗 Normal" : "⛶ Full";
           fullBtn.classList.toggle("active-t", hfmPipMaximized);
           try {
-            if (hfmPipMaximized) {
-              pipWin.resizeTo(Math.max(800, screen.availWidth || 1280), Math.max(600, screen.availHeight || 720));
-            } else {
-              pipWin.resizeTo(580, 390);
-            }
+            if (hfmPipMaximized) pipWin.resizeTo(Math.max(800, screen.availWidth || 1280), Math.max(600, screen.availHeight || 720));
+            else pipWin.resizeTo(580, 390);
           } catch {}
           requestAnimationFrame(renderHostMarkerPipFrame);
         };
@@ -6555,6 +6526,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     if (hostFloatMarkerBtn) {
       hostFloatMarkerBtn.onclick = async () => {
         if (!isStrictHostNow()) return;
+        if (hostFloatingMarkerEnabled && hfmHidden) {
+          hfmHidden = false;
+          updateHostFloatingMarkerUI();
+          controlsDock.classList.remove("more-open");
+          return;
+        }
+        hfmHidden = false;
         hostFloatingMarkerEnabled = !hostFloatingMarkerEnabled;
         if (hostFloatingMarkerEnabled) {
           hfmCollapsed = false;
@@ -6574,8 +6552,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       };
     }
+    if (hfmHideBtn) {
+      hfmHideBtn.onclick = () => {
+        hfmHidden = true;
+        updateHostFloatingMarkerUI();
+        showNoticeBanner("🙈 Floating marker hidden — open ⋮ → Marker: Hidden (Show) to bring it back.", "", 3500);
+      };
+    }
     if (hfmCloseBtn) {
       hfmCloseBtn.onclick = () => {
+        hfmHidden = false;
         hostFloatingMarkerEnabled = false;
         screenAnnotateMode = false;
         closeHostMarkerPip();
@@ -6599,6 +6585,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     if (hfmPopoutBtn) hfmPopoutBtn.onclick = openHostMarkerPip;
     if (hfmFsBtn) hfmFsBtn.onclick = toggleTrueFullscreenForMarker;
+    if (hfmDlDesktopBtn) {
+      hfmDlDesktopBtn.onclick = () => {
+        const a = document.createElement("a");
+        a.href = "/api/host-marker";
+        a.download = "host_marker.py";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showNoticeBanner("💻 Downloaded host_marker.py — run: python host_marker.py for 100% Windows desktop fullscreen marking!", "approved", 6000);
+      };
+    }
     document.querySelectorAll(".hfm-tool").forEach(btn => {
       btn.onclick = () => {
         saTool = btn.dataset.hfmtool;
@@ -6663,6 +6660,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     };
     const _origPerformLeaveMeeting = performLeaveMeeting;
     performLeaveMeeting = async function () {
+      hfmHidden = false;
       hostFloatingMarkerEnabled = false;
       closeHostMarkerPip();
       if (hostFloatingMarker && hostFloatingMarker.parentElement !== callView) {
@@ -6671,7 +6669,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       updateHostFloatingMarkerUI();
       return await _origPerformLeaveMeeting();
     };
-
     checkAuthStatus();
   </script>
 </body>
@@ -7312,6 +7309,293 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
+
+
+HOST_MARKER_SCRIPT = r"""import ctypes
+import tkinter as tk
+
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+TRANSPARENT_KEY = "#010203"
+
+toolbar = tk.Tk()
+toolbar.title("Fire-Hub Host Marker")
+toolbar.configure(bg="#111827")
+toolbar.attributes("-topmost", True)
+toolbar.resizable(False, False)
+
+sw = toolbar.winfo_screenwidth()
+sh = toolbar.winfo_screenheight()
+toolbar.geometry(f"+{max(20, (sw - 680) // 2)}+18")
+
+ink_win = tk.Toplevel(toolbar)
+ink_win.overrideredirect(True)
+ink_win.configure(bg=TRANSPARENT_KEY)
+ink_win.attributes("-topmost", True)
+ink_win.wm_attributes("-transparentcolor", TRANSPARENT_KEY)
+ink_win.geometry(f"{sw}x{sh}+0+0")
+
+ink_canvas = tk.Canvas(ink_win, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
+ink_canvas.pack(fill="both", expand=True)
+
+catch_win = tk.Toplevel(toolbar)
+catch_win.overrideredirect(True)
+catch_win.configure(bg="#000000")
+catch_win.attributes("-topmost", True)
+catch_win.attributes("-alpha", 0.01)
+catch_win.configure(cursor="crosshair")
+catch_win.geometry(f"{sw}x{sh}+0+0")
+catch_win.withdraw()
+
+state = {
+    "draw": False,
+    "ink_hidden": False,
+    "tool": "pen",
+    "color": "#ef4444",
+    "size": 6,
+    "history": [],
+    "cur_items": [],
+    "preview_id": None,
+    "x0": 0,
+    "y0": 0,
+    "lx": 0,
+    "ly": 0,
+}
+
+tool_btns = {}
+color_btns = {}
+
+
+def lift_stack():
+    try:
+        if state.get("ink_hidden"):
+            state["ink_hidden"] = False
+            hide_btn.config(text="🙈 Hide", bg="#475569")
+        ink_win.deiconify()
+        ink_win.lift()
+        if state["draw"]:
+            catch_win.deiconify()
+            catch_win.lift()
+        toolbar.attributes("-topmost", True)
+        toolbar.lift()
+    except Exception:
+        pass
+
+
+def set_draw_mode(enabled: bool):
+    state["draw"] = enabled
+    if enabled:
+        draw_btn.config(text="⛶ Fullscreen Draw: ON", bg="#16a34a", fg="#ffffff")
+        catch_win.deiconify()
+        lift_stack()
+    else:
+        draw_btn.config(text="⛶ Fullscreen Draw: OFF", bg="#334155", fg="#f8fafc")
+        catch_win.withdraw()
+        toolbar.attributes("-topmost", True)
+        toolbar.lift()
+
+
+def toggle_draw():
+    set_draw_mode(not state["draw"])
+
+
+def minimize_to_taskbar():
+    set_draw_mode(False)
+    toolbar.iconify()
+
+
+def hide_all_to_taskbar():
+    set_draw_mode(False)
+    state["ink_hidden"] = True
+    hide_btn.config(text="👁️ Hidden", bg="#0f766e")
+    ink_win.withdraw()
+    toolbar.iconify()
+
+
+def select_tool(t: str):
+    state["tool"] = t
+    for k, b in tool_btns.items():
+        b.config(bg="#1a73e8" if k == t else "#1e293b")
+    if not state["draw"]:
+        set_draw_mode(True)
+
+
+def select_color(c: str):
+    state["color"] = c
+    for k, b in color_btns.items():
+        b.config(relief="solid" if k == c else "flat", bd=2 if k == c else 1)
+    if state["tool"] == "eraser":
+        select_tool("pen")
+
+
+def set_size(val: int):
+    state["size"] = val
+    for s_val, b in size_btns.items():
+        b.config(bg="#1a73e8" if s_val == val else "#1e293b")
+
+
+def undo_last():
+    if state["history"]:
+        for item in state["history"].pop():
+            ink_canvas.delete(item)
+
+
+def clear_all():
+    ink_canvas.delete("all")
+    state["history"].clear()
+
+
+def on_down(e):
+    if not state["draw"]:
+        return
+    state["x0"], state["y0"] = e.x_root, e.y_root
+    state["lx"], state["ly"] = e.x_root, e.y_root
+    state["cur_items"] = []
+    state["preview_id"] = None
+    t = state["tool"]
+    w = state["size"]
+    if t == "pen":
+        cid = ink_canvas.create_oval(
+            e.x_root - w / 2, e.y_root - w / 2, e.x_root + w / 2, e.y_root + w / 2,
+            fill=state["color"], outline=""
+        )
+        state["cur_items"].append(cid)
+    elif t == "eraser":
+        ew = w * 5
+        cid = ink_canvas.create_oval(
+            e.x_root - ew / 2, e.y_root - ew / 2, e.x_root + ew / 2, e.y_root + ew / 2,
+            fill=TRANSPARENT_KEY, outline=""
+        )
+        state["cur_items"].append(cid)
+
+
+def on_move(e):
+    if not state["draw"]:
+        return
+    t = state["tool"]
+    w = state["size"]
+    x, y = e.x_root, e.y_root
+    if t in ("pen", "marker", "eraser"):
+        if t == "eraser":
+            cid = ink_canvas.create_line(
+                state["lx"], state["ly"], x, y,
+                fill=TRANSPARENT_KEY, width=w * 5, capstyle=tk.ROUND
+            )
+        elif t == "marker":
+            cid = ink_canvas.create_line(
+                state["lx"], state["ly"], x, y,
+                fill=state["color"], width=w * 3, capstyle=tk.ROUND, stipple="gray50"
+            )
+        else:
+            cid = ink_canvas.create_line(
+                state["lx"], state["ly"], x, y,
+                fill=state["color"], width=w, capstyle=tk.ROUND, smooth=True
+            )
+        state["cur_items"].append(cid)
+        state["lx"], state["ly"] = x, y
+    else:
+        if state["preview_id"] is not None:
+            ink_canvas.delete(state["preview_id"])
+        if t == "arrow":
+            state["preview_id"] = ink_canvas.create_line(
+                state["x0"], state["y0"], x, y,
+                fill=state["color"], width=w, arrow=tk.LAST, arrowshape=(14, 18, 6), capstyle=tk.ROUND
+            )
+        elif t == "circle":
+            state["preview_id"] = ink_canvas.create_oval(
+                state["x0"], state["y0"], x, y, outline=state["color"], width=w
+            )
+        elif t == "rect":
+            state["preview_id"] = ink_canvas.create_rectangle(
+                state["x0"], state["y0"], x, y, outline=state["color"], width=w
+            )
+
+
+def on_up(e):
+    if not state["draw"]:
+        return
+    if state["preview_id"] is not None:
+        state["cur_items"].append(state["preview_id"])
+        state["preview_id"] = None
+    if state["cur_items"]:
+        state["history"].append(state["cur_items"])
+        state["cur_items"] = []
+    toolbar.lift()
+
+
+catch_win.bind("<ButtonPress-1>", on_down)
+catch_win.bind("<B1-Motion>", on_move)
+catch_win.bind("<ButtonRelease-1>", on_up)
+catch_win.bind("<Escape>", lambda _e: set_draw_mode(False))
+toolbar.bind("<Escape>", lambda _e: set_draw_mode(False))
+toolbar.bind("<Map>", lambda _e: toolbar.after(50, lift_stack))
+
+bar = tk.Frame(toolbar, bg="#111827", padx=6, pady=5)
+bar.pack()
+
+draw_btn = tk.Button(
+    bar, text="⛶ Fullscreen Draw: OFF", command=toggle_draw,
+    bg="#334155", fg="#f8fafc", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")
+)
+draw_btn.pack(side="left", padx=3)
+
+for key, label in [("pen", "✏️ Pen"), ("marker", "🖍️"), ("arrow", "➡️"), ("circle", "⭕"), ("rect", "⬜"), ("eraser", "🧹")]:
+    b = tk.Button(
+        bar, text=label, command=lambda k=key: select_tool(k),
+        bg="#1a73e8" if key == "pen" else "#1e293b", fg="#f8fafc",
+        relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")
+    )
+    b.pack(side="left", padx=2)
+    tool_btns[key] = b
+
+for col in ["#ef4444", "#facc15", "#22d3ee", "#22c55e", "#ffffff", "#111827"]:
+    cb = tk.Button(
+        bar, text="  ", command=lambda c=col: select_color(c),
+        bg=col, activebackground=col, relief="solid" if col == "#ef4444" else "flat",
+        bd=2 if col == "#ef4444" else 1, width=2, pady=2
+    )
+    cb.pack(side="left", padx=2)
+    color_btns[col] = cb
+
+size_btns = {}
+for sz, lbl in [(3, "S"), (6, "M"), (12, "L")]:
+    sb = tk.Button(
+        bar, text=lbl, command=lambda v=sz: set_size(v),
+        bg="#1e293b", fg="#f8fafc",
+        relief="flat", padx=6, pady=4, font=("Segoe UI", 8, "bold")
+    )
+    sb.pack(side="left", padx=1)
+    size_btns[sz] = sb
+set_size(6)
+
+tk.Button(bar, text="↩️ Undo", command=undo_last, bg="#334155", fg="#f8fafc", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+tk.Button(bar, text="🗑️ Clear", command=clear_all, bg="#b91c1c", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+tk.Button(bar, text="🗕 Min", command=minimize_to_taskbar, bg="#0284c7", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+hide_btn = tk.Button(bar, text="🙈 Hide", command=hide_all_to_taskbar, bg="#475569", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold"))
+hide_btn.pack(side="left", padx=2)
+tk.Button(bar, text="✕", command=toolbar.destroy, bg="#dc2626", fg="#ffffff", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
+
+toolbar.mainloop()
+"""
+
+
+@app.get("/api/host-marker")
+async def download_host_marker(request: Request):
+    require_request_user(request)
+    return Response(
+        content=HOST_MARKER_SCRIPT,
+        media_type="text/x-python",
+        headers={
+            "Content-Disposition": 'attachment; filename="host_marker.py"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.get("/api/owner-status")
