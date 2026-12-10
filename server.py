@@ -1,5 +1,4 @@
-import subprocess
-import sys
+# --- PART 1 OF 8 ---
 import asyncio
 import base64
 import hashlib
@@ -9,8 +8,11 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import string
+import subprocess
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -36,6 +38,7 @@ BASE_DIR = Path(__file__).parent
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "meetings.db")))
 RECORDINGS_DIR = Path(os.getenv("RECORDINGS_DIR", str(BASE_DIR / "recordings")))
 CHAT_UPLOADS_DIR = Path(os.getenv("CHAT_UPLOADS_DIR", str(BASE_DIR / "chat_uploads")))
+MARKER_EXE_PATH = BASE_DIR / "host_marker.exe"
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
 CHAT_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -465,6 +468,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #controls-dock.more-open .secondary-controls { display: flex; animation: popIn 0.14s ease-out; }
     #controls-dock.more-open #mobile-more-btn { background: #8ab4f8; color: #202124; }
     .secondary-controls button, .secondary-controls select { flex: 1 1 45%; font-size: 0.83rem; padding: 0.55rem 0.7rem; border-radius: 10px; }
+    # --- PART 2 OF 8 ---
     #view-mode-select, #quality-mode-select, #call-theme-select, #lobby-theme-select, #bell-ringtone-select { width: auto; padding: 0.48rem 0.65rem; font-size: 0.83rem; font-weight: 600; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); cursor: pointer; }
     .badge { background: #ea4335; color: #fff; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; margin-left: 3px; }
     .badge.amber { background: #e37400; }
@@ -1259,6 +1263,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .am-sz.active-sz { background: #1a73e8; color: #fff; }
   </style>
 </head>
+# --- PART 3 OF 8 ---
 <body>
   <div id="lobby-view">
     <div id="lobby-bg" aria-hidden="true">
@@ -1441,6 +1446,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="instant-duration">Meeting Duration</label><select id="instant-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
           <div><label for="instant-chat-mode">Chat View Option</label><select id="instant-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="instant-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
+          <label class="checkbox-row"><input id="instant-voicefx-chk" type="checkbox" checked /> 🎙️ Allow voice changer for participants</label>
           <label class="checkbox-row"><input id="instant-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <label class="checkbox-row"><input id="instant-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
           <div><label for="instant-bell-ringtone">Entry Bell Ringtone</label><select id="instant-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
@@ -1457,6 +1463,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
           <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
           <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
+          <label class="checkbox-row"><input id="sched-voicefx-chk" type="checkbox" checked /> 🎙️ Allow voice changer for participants</label>
           <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <label class="checkbox-row"><input id="sched-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
           <div><label for="sched-bell-ringtone">Entry Bell Ringtone</label><select id="sched-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
@@ -1694,6 +1701,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <div id="voice-fx-modal" class="hidden">
     <div class="fx-box">
       <div class="player-header"><strong>🎙️ HD Voice &amp; Anti-Feedback Studio</strong><button id="vfx-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button></div>
+      <div id="vfx-host-locked-banner" class="auth-error hidden" style="margin:0;">🔒 Voice Changer has been disabled by the meeting host. Only HD Clear Voice &amp; Anti-Feedback are active.</div>
       <div style="display:flex;flex-direction:column;gap:0.45rem;">
         <div class="row" style="justify-content:space-between;">
           <span id="vfx-status-pill" style="font-size:0.82rem;color:var(--text-muted);">Preset: Normal (HD Clear Voice)</span>
@@ -1913,17 +1921,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-lock-room-btn" class="secondary hidden"></button>
         <button id="host-join-policy-btn" class="secondary hidden"></button>
         <button id="host-policy-btn" class="secondary hidden"></button>
+        <button id="host-voice-fx-btn" class="secondary hidden" type="button"></button>
         <button id="host-chat-mode-btn" class="secondary hidden"></button>
         <button id="host-rooms-switch-btn" class="secondary hidden" type="button"></button>
         <button id="host-add-room-btn" class="secondary hidden" type="button">➕ Add Room</button>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
         <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
-        <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Launch above Windows Desktop (stays visible when browser is minimized)">💻 Desktop Marker</button>
+        <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Launch above Windows Desktop (.exe marker stays visible when browser is minimized)">💻 Desktop Marker (.exe)</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
   </div>
+  # --- PART 4 OF 8 ---
   <script>
   const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
@@ -1989,6 +1999,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const instantDuration = document.getElementById("instant-duration");
     const instantChatMode = document.getElementById("instant-chat-mode");
     const instantApprovalChk = document.getElementById("instant-approval-chk");
+    const instantVoiceFxChk = document.getElementById("instant-voicefx-chk");
     const instantRecordChk = document.getElementById("instant-record-chk");
     const instantBellChk = document.getElementById("instant-bell-chk");
     const instantBellRingtone = document.getElementById("instant-bell-ringtone");
@@ -2005,6 +2016,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const schedJoinMode = document.getElementById("sched-join-mode");
     const schedChatMode = document.getElementById("sched-chat-mode");
     const schedApprovalChk = document.getElementById("sched-approval-chk");
+    const schedVoiceFxChk = document.getElementById("sched-voicefx-chk");
     const schedRecordChk = document.getElementById("sched-record-chk");
     const schedBellChk = document.getElementById("sched-bell-chk");
     const schedBellRingtone = document.getElementById("sched-bell-ringtone");
@@ -2051,6 +2063,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const fxCloseBtn = document.getElementById("fx-close-btn");
     const voiceFxModal = document.getElementById("voice-fx-modal");
     const vfxCloseBtn = document.getElementById("vfx-close-btn");
+    const vfxHostLockedBanner = document.getElementById("vfx-host-locked-banner");
     const vfxStatusPill = document.getElementById("vfx-status-pill");
     const vfxMicState = document.getElementById("vfx-mic-state");
     const vfxMeterFill = document.getElementById("vfx-meter-fill");
@@ -2079,6 +2092,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostLockRoomBtn = document.getElementById("host-lock-room-btn");
     const hostJoinPolicyBtn = document.getElementById("host-join-policy-btn");
     const hostPolicyBtn = document.getElementById("host-policy-btn");
+    const hostVoiceFxBtn = document.getElementById("host-voice-fx-btn");
     const hostChatModeBtn = document.getElementById("host-chat-mode-btn");
     const hostRoomsSwitchBtn = document.getElementById("host-rooms-switch-btn");
     const hostAddRoomBtn = document.getElementById("host-add-room-btn");
@@ -2231,6 +2245,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let wantMicOnJoin = false, wantCamOnJoin = false, micEnabled = false, camEnabled = false, speakerMuted = false;
     let isSharingScreen = false, hasJoinedRoom = false, isHost = false;
     let requireScreenApproval = true, requireJoinApproval = false, roomLocked = false, autoRecordOnJoin = false, isMeetingRecording = false;
+    let allowVoiceChanger = true;
     let entryBellEnabled = true, entryBellRingtone = localStorage.getItem("vc_bell_ringtone") || "classic";
     let activeSharer = null, activeSharerName = null, screenRequestPending = false, screenShareApproved = false;
 
@@ -2891,6 +2906,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     wbCloseBtn.onclick = async () => { if (document.fullscreenElement === whiteboardStage || document.webkitFullscreenElement === whiteboardStage) { try { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } catch {} } wbOpen = false; updateWhiteboardUI(); sendSignal({ type: "wb_toggle", open: false }); };
     wbFullscreenBtn.onclick = async () => { const fsEl = document.fullscreenElement || document.webkitFullscreenElement; try { if (fsEl !== whiteboardStage) { if (whiteboardStage.requestFullscreen) await whiteboardStage.requestFullscreen(); else if (whiteboardStage.webkitRequestFullscreen) await whiteboardStage.webkitRequestFullscreen(); } else { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } } catch {} };
     redrawWhiteboard();
+    # --- PART 5 OF 8 ---
     let lastVadTrackId = "";
     function startLocalVoiceMonitor(mediaStreamTrack) {
       if (!mediaStreamTrack) { stopLocalVoiceMonitor(); return; }
@@ -4513,7 +4529,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const item = document.createElement("div"); item.className = "meeting-item";
           const link = getMeetingUrl(m.id);
           const rCount = Number(m.num_rooms || 1);
-          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • 🚪 ${rCount} Room${rCount > 1 ? "s" : ""} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
+          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • 🚪 ${rCount} Room${rCount > 1 ? "s" : ""} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.allow_voice_changer === false ? " • 🚫 Voice FX Disabled" : ""}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
           item.querySelector(".copy-m-btn").onclick = (e) => copyText(link, e.target);
           item.querySelector(".join-m-btn").onclick = () => enterMeetingScreen(m.id, m.title);
           item.querySelector(".del-m-btn").onclick = async () => { await fetch(`/api/meetings/${encodeURIComponent(m.id)}`, { method: "DELETE" }); loadMeetings(); };
@@ -4640,6 +4656,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           duration_minutes: Number(instantDuration.value || 0),
           require_join_approval: instantJoinMode.value === "approval",
           require_screen_approval: instantApprovalChk.checked,
+          allow_voice_changer: instantVoiceFxChk ? instantVoiceFxChk.checked : true,
           record_meeting: instantRecordChk.checked,
           chat_view_mode: instantChatMode.value,
           entry_bell_enabled: instantBellChk.checked,
@@ -4676,6 +4693,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           duration_minutes: Number(schedDuration.value || 0),
           require_join_approval: schedJoinMode.value === "approval",
           require_screen_approval: schedApprovalChk.checked,
+          allow_voice_changer: schedVoiceFxChk ? schedVoiceFxChk.checked : true,
           record_meeting: schedRecordChk.checked,
           chat_view_mode: schedChatMode.value,
           entry_bell_enabled: schedBellChk.checked,
@@ -4727,6 +4745,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
       history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
     };
+    # --- PART 6 OF 8 ---
     function refreshDmDropdown() {
       const prevSelected = dmTarget.value, query = (dmSearch?.value || "").trim().toLowerCase();
       dmTarget.innerHTML = "";
@@ -5293,6 +5312,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       registerProcessor("pitch-shifter-processor", PitchShifterProcessor);
     `;
 
+    function canUseVoiceChanger() {
+      return allowVoiceChanger || Boolean(isHost && currentHostId === clientId);
+    }
+
+    async function enforceVoiceChangerPolicy(showNotice = true) {
+      if (!canUseVoiceChanger() && (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1)) {
+        voicePreset = "none";
+        voicePitch = 0;
+        await syncLiveMicOutput();
+        if (showNotice) {
+          showNoticeBanner("🔒 Host disabled Voice Changer — your voice was reset to Normal.", "denied", 4500);
+        }
+      } else {
+        updateVoiceFxModalUI();
+      }
+    }
+
     function updateRemoteAudioMonitor() {
       if (!lkRoom || !micEnabled || !antiFeedbackEnabled || speakerMuted) {
         remoteAudioLevel = 0;
@@ -5326,14 +5362,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     function needsVoiceFxPipeline() {
-      return antiFeedbackEnabled || hdVoiceEnabled || voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf;
+      const effectiveChanger = canUseVoiceChanger() && (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1);
+      return antiFeedbackEnabled || hdVoiceEnabled || effectiveChanger || voiceMonitorSelf;
     }
     function saveVoiceFxPrefs() {
       try {
         localStorage.setItem("vc_anti_feedback", antiFeedbackEnabled ? "1" : "0");
         localStorage.setItem("vc_hd_voice", hdVoiceEnabled ? "1" : "0");
-        localStorage.setItem("vc_voice_preset", voicePreset);
-        localStorage.setItem("vc_voice_pitch", String(voicePitch));
+        if (canUseVoiceChanger()) {
+          localStorage.setItem("vc_voice_preset", voicePreset);
+          localStorage.setItem("vc_voice_pitch", String(voicePitch));
+        }
       } catch {}
     }
     function makeDistortionCurve(amount = 10) {
@@ -5380,6 +5419,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function stopRawMicStream() { if (rawMicStream) { rawMicStream.getTracks().forEach(t => t.stop()); rawMicStream = null; } }
     async function rebuildVoiceFxGraph() {
       if (!rawMicStream || !rawMicStream.active) return null;
+      if (!canUseVoiceChanger()) { voicePreset = "none"; voicePitch = 0; }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!voiceFxCtx || voiceFxCtx.state === "closed") { voiceFxCtx = new AudioCtx({ latencyHint: "interactive", sampleRate: 48000 }); voiceFxWorkletLoaded = false; }
       if (voiceFxCtx.state === "suspended") await voiceFxCtx.resume().catch(() => {});
@@ -5501,6 +5541,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       return voiceFxDest.stream.getAudioTracks()[0] || null;
     }
     async function syncLiveMicOutput() {
+      if (!canUseVoiceChanger()) { voicePreset = "none"; voicePitch = 0; }
       updateVoiceFxModalUI();
       if (!micEnabled || !rawMicStream) return;
       const rawTrack = rawMicStream.getAudioTracks()[0]; if (!rawTrack) return;
@@ -5530,22 +5571,40 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       updateControlButtons();
     }
     function updateVoiceFxModalUI() {
-      const fxActive = voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf;
-      const info = VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none;
-      document.querySelectorAll("#vfx-preset-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.vfx === voicePreset));
+      const lockedByHost = !canUseVoiceChanger();
+      const effectivePreset = lockedByHost ? "none" : voicePreset;
+      const effectivePitch = lockedByHost ? 0 : voicePitch;
+      const fxActive = effectivePreset !== "none" || Math.abs(effectivePitch) >= 0.1 || voiceMonitorSelf;
+      const info = VOICE_PRESET_INFO[effectivePreset] || VOICE_PRESET_INFO.none;
+      if (vfxHostLockedBanner) vfxHostLockedBanner.classList.toggle("hidden", !lockedByHost);
+      document.querySelectorAll("#vfx-preset-grid .fx-chip").forEach(b => {
+        b.classList.toggle("active-fx", b.dataset.vfx === effectivePreset);
+        b.disabled = lockedByHost;
+      });
       if (vfxAntiFbChk) vfxAntiFbChk.checked = antiFeedbackEnabled;
       if (vfxHdVoiceChk) vfxHdVoiceChk.checked = hdVoiceEnabled;
       if (popoverAntiFbBtn) {
         popoverAntiFbBtn.textContent = antiFeedbackEnabled ? "🛡️ Anti-Feedback: ON" : "🛡️ Anti-Feedback: OFF";
         popoverAntiFbBtn.classList.toggle("selected-mic", antiFeedbackEnabled);
       }
-      vfxPitchSlider.value = String(voicePitch); vfxPitchLabel.textContent = `${voicePitch > 0 ? "+" : ""}${voicePitch} st`;
+      vfxPitchSlider.value = String(effectivePitch);
+      vfxPitchSlider.disabled = lockedByHost;
+      vfxPitchLabel.textContent = `${effectivePitch > 0 ? "+" : ""}${effectivePitch} st`;
       vfxMonitorChk.checked = voiceMonitorSelf;
-      vfxStatusPill.textContent = `Preset: ${info.label}${antiFeedbackEnabled ? " • 🛡️ Anti-FB" : ""}`;
+      const strictHostNote = (!allowVoiceChanger && isHost && currentHostId === clientId) ? " • 🔒 Participants Locked" : "";
+      vfxStatusPill.textContent = lockedByHost
+        ? "Preset: Normal (Disabled by Host)"
+        : `Preset: ${info.label}${antiFeedbackEnabled ? " • 🛡️ Anti-FB" : ""}${strictHostNote}`;
       vfxMicState.textContent = micEnabled ? (fxActive ? "🎙️ FX Live" : (hdVoiceEnabled || antiFeedbackEnabled ? "✨ HD Mic Live" : "🎤 Mic Live")) : "🔇 Mic Off";
       vfxEnableMicBtn.classList.toggle("hidden", micEnabled);
-      if (voiceFxBtn) voiceFxBtn.classList.toggle("active", fxActive || antiFeedbackEnabled);
-      if (modalVfxBtn) modalVfxBtn.classList.toggle("active", fxActive);
+      if (voiceFxBtn) {
+        voiceFxBtn.classList.toggle("active", fxActive || antiFeedbackEnabled);
+        voiceFxBtn.textContent = lockedByHost ? "🔒 Voice FX (Off)" : "🎙️ Voice FX";
+      }
+      if (modalVfxBtn) {
+        modalVfxBtn.classList.toggle("active", fxActive);
+        modalVfxBtn.textContent = lockedByHost ? "🔒 Voice FX" : "🎙️ Voice FX";
+      }
       if (popoverVfxBtn) popoverVfxBtn.classList.toggle("selected-mic", fxActive);
     }
     function openVoiceFxModal() { controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); voiceFxModal.classList.remove("hidden"); updateVoiceFxModalUI(); if (micEnabled) startVoiceFxMeter(); }
@@ -5567,9 +5626,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       };
     }
     document.querySelectorAll("#vfx-preset-grid .fx-chip[data-vfx]").forEach(btn => {
-      btn.onclick = async () => { voicePreset = btn.dataset.vfx; voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
+      btn.onclick = async () => {
+        if (!canUseVoiceChanger()) {
+          showNoticeBanner("🔒 Voice changer has been disabled by the meeting host.", "denied", 3000);
+          updateVoiceFxModalUI();
+          return;
+        }
+        voicePreset = btn.dataset.vfx;
+        voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch;
+        saveVoiceFxPrefs();
+        await syncLiveMicOutput();
+      };
     });
     vfxPitchSlider.oninput = async () => {
+      if (!canUseVoiceChanger()) {
+        vfxPitchSlider.value = "0";
+        showNoticeBanner("🔒 Voice changer has been disabled by the meeting host.", "denied", 3000);
+        updateVoiceFxModalUI();
+        return;
+      }
       voicePitch = Number(vfxPitchSlider.value || 0); saveVoiceFxPrefs();
       if (voiceFxPitchNode && voiceFxCtx) { voiceFxPitchNode.parameters.get("pitchRatio").setTargetAtTime(Math.pow(2, voicePitch / 12), voiceFxCtx.currentTime, 0.02); updateVoiceFxModalUI(); }
       else await syncLiveMicOutput();
@@ -5590,6 +5665,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (!rawMicStream || !rawMicStream.active || rawMicStream.getAudioTracks()[0]?.readyState === "ended") {
           stopRawMicStream(); rawMicStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
         }
+        if (!canUseVoiceChanger()) { voicePreset = "none"; voicePitch = 0; }
         wantMicOnJoin = true; micEnabled = true; await syncLiveMicOutput();
         updateControlButtons(); updateMediaSession(); return true;
       } catch (err) {
@@ -6147,12 +6223,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (keepAwakeEnabled) requestWakeLock();
       if (isHost && currentHostId === clientId && autoRecordOnJoin && !isRecordingLocally) setTimeout(() => { if (hasJoinedRoom && isHost && currentHostId === clientId && !isRecordingLocally) startHostRecording(); }, 400);
     }
-
+    # --- PART 7 OF 8 ---
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
       micMainBtn.innerHTML = micEnabled
-        ? (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1
+        ? ((canUseVoiceChanger() && (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1))
             ? '🎙️ <span class="hide-sm">Mic FX</span> ▾'
             : (antiFeedbackEnabled ? '🎤 <span class="hide-sm">HD Mic</span> ▾' : '🎤 <span class="hide-sm">Mic</span> ▾'))
         : '🔇 <span class="hide-sm">Speaker</span> ▾';
@@ -6177,6 +6253,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (strictHost) { hostJoinPolicyBtn.textContent = requireJoinApproval ? "Entry: Owner Approval" : "Entry: Direct Join"; hostJoinPolicyBtn.classList.toggle("warning", requireJoinApproval); hostJoinPolicyBtn.classList.toggle("active", !requireJoinApproval); }
       hostPolicyBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) { hostPolicyBtn.textContent = requireScreenApproval ? "Screen: Approval Req." : "Screen: Anyone"; hostPolicyBtn.classList.toggle("warning", requireScreenApproval); hostPolicyBtn.classList.toggle("active", !requireScreenApproval); }
+      if (hostVoiceFxBtn) {
+        hostVoiceFxBtn.classList.toggle("hidden", !strictHost);
+        if (strictHost) {
+          hostVoiceFxBtn.textContent = allowVoiceChanger ? "🎙️ Voice FX: Allowed" : "🚫 Voice FX: Disabled";
+          hostVoiceFxBtn.classList.toggle("danger", !allowVoiceChanger);
+          hostVoiceFxBtn.classList.toggle("active", allowVoiceChanger);
+          hostVoiceFxBtn.classList.remove("secondary");
+        }
+      }
       hostChatModeBtn.classList.toggle("hidden", !strictHost);
       if (strictHost) { hostChatModeBtn.textContent = chatViewMode === "discord" ? "🎮 Chat: Discord" : "💬 Chat: Standard"; hostChatModeBtn.classList.toggle("active", chatViewMode === "discord"); hostChatModeBtn.classList.toggle("secondary", chatViewMode !== "discord"); }
       hostRoomsSwitchBtn.classList.toggle("hidden", !(strictHost && numRoomsInMeeting > 1));
@@ -6227,6 +6312,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     modalSpeakerBtn.onclick = async () => { pushMeetingBackGuard(); startBackgroundKeepalive(); ensurePipStreamStarted(); await useSpeakerOnly(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
     cancelWaitingBtn.onclick = () => { performLeaveMeeting(); };
     hostPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_screen_policy", require_approval: !requireScreenApproval }); };
+    if (hostVoiceFxBtn) {
+      hostVoiceFxBtn.onclick = () => {
+        if (!isHost || currentHostId !== clientId) return;
+        sendSignal({ type: "set_voice_changer_policy", allow: !allowVoiceChanger });
+        controlsDock.classList.remove("more-open");
+      };
+    }
     hostChatModeBtn.onclick = () => { if (isHost) sendSignal({ type: "set_chat_view_mode", chat_view_mode: chatViewMode === "discord" ? "standard" : "discord" }); };
     hostRoomsSwitchBtn.onclick = () => { if (isHost && currentHostId === clientId) sendSignal({ type: "set_rooms_allow_switch", allow: !roomsAllowSelfSwitch }); };
     hostAddRoomBtn.onclick = () => {
@@ -6276,7 +6368,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function enterMeetingScreen(roomId, title) {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email to enter this meeting."); return; }
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
-      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {};
+      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; allowVoiceChanger = true;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); kickedModal.classList.add("hidden"); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
@@ -6438,6 +6530,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           }
           roomsAllowSelfSwitch = Boolean(msg.rooms_allow_switch);
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked); autoRecordOnJoin = Boolean(msg.auto_record);
+          allowVoiceChanger = msg.allow_voice_changer !== false;
+          await enforceVoiceChangerPolicy(!isReconnect);
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 500;
           syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           wbOpen = Boolean(msg.whiteboard_open); wbLocked = Boolean(msg.whiteboard_locked); wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : []; redrawWhiteboard();
@@ -6469,10 +6563,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (msg.livekit_url && msg.livekit_token && (!lkRoom || lkRoom.state === "disconnected")) await connectLiveKit(msg.livekit_url, msg.livekit_token);
         } else if (msg.type === "room_policy") {
           const prevSharer = activeSharer;
+          const prevAllowVfx = allowVoiceChanger;
           isHost = msg.host_id === clientId; currentHostId = msg.host_id || null;
           if (typeof msg.num_rooms === "number") numRoomsInMeeting = Math.max(1, msg.num_rooms);
           if (typeof msg.rooms_allow_switch === "boolean") roomsAllowSelfSwitch = msg.rooms_allow_switch;
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked);
+          if (typeof msg.allow_voice_changer === "boolean") allowVoiceChanger = msg.allow_voice_changer;
+          if (prevAllowVfx !== allowVoiceChanger) {
+            const wasUsingFx = !canUseVoiceChanger() && (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1);
+            await enforceVoiceChangerPolicy(true);
+            if (!wasUsingFx) {
+              if (isHost && currentHostId === clientId) {
+                showNoticeBanner(allowVoiceChanger ? "🎙️ Voice Changer enabled for participants." : "🚫 Voice Changer disabled for participants.", allowVoiceChanger ? "approved" : "denied", 3200);
+              } else {
+                showNoticeBanner(allowVoiceChanger ? "🎙️ Host enabled Voice Changer for participants." : "🔒 Host disabled Voice Changer for participants.", allowVoiceChanger ? "approved" : "denied", 3500);
+              }
+            }
+          }
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count ?? waitingCount;
           if (prevSharer && !activeSharer && !isSharingScreen) { try { activeScreenPublication?.track?.detach(screenStageVideo); } catch {} hideScreenStage(); }
           if ("ends_at" in msg) syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
@@ -6542,7 +6649,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       stopFxPipeline(); stopRawCamStream(); stopVoiceFxPipeline(); stopRawMicStream();
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) { lv.srcObject.getTracks().forEach(t => t.stop()); lv.srcObject = null; }
-      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {};
+      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; allowVoiceChanger = true;
       peerNames = {}; peerAvatarVers = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = ""; uploadToken = ""; roomLocked = false; audioLastSpokeAt.clear();
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1; currentVisibleTileIds = new Set(["local"]);
@@ -7162,7 +7269,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try {
         const res = await fetch("/api/launch-desktop-marker", { method: "POST" });
         if (res.ok) {
-          showNoticeBanner("💻 Desktop Marker launched! You can minimize your browser now.", "approved", 4500);
+          const data = await res.json().catch(() => ({}));
+          const label = data.mode === "exe" ? "host_marker.exe" : "Desktop Marker";
+          showNoticeBanner(`💻 ${label} launched! You can minimize your browser now.`, "approved", 4500);
+          return;
+        }
+      } catch {}
+      try {
+        const exeCheck = await fetch("/api/host-marker.exe", { method: "HEAD" });
+        if (exeCheck.ok) {
+          const a = document.createElement("a");
+          a.href = "/api/host-marker.exe";
+          a.download = "host_marker.exe";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showNoticeBanner("💻 Downloaded host_marker.exe — double-click it to float above your desktop even when minimized!", "approved", 6000);
           return;
         }
       } catch {}
@@ -7182,6 +7304,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 </body>
 </html>"""
 # --- Thread-safe SQLite helpers offloaded from event loop ---
+
 
 def _connect_db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
@@ -7211,7 +7334,8 @@ def init_db():
                 host_email TEXT,
                 entry_bell_enabled INTEGER NOT NULL DEFAULT 1,
                 entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic',
-                num_rooms INTEGER NOT NULL DEFAULT 1
+                num_rooms INTEGER NOT NULL DEFAULT 1,
+                allow_voice_changer INTEGER NOT NULL DEFAULT 1
             )
         """)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
@@ -7235,6 +7359,8 @@ def init_db():
             conn.execute("ALTER TABLE meetings ADD COLUMN entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic'")
         if "num_rooms" not in cols:
             conn.execute("ALTER TABLE meetings ADD COLUMN num_rooms INTEGER NOT NULL DEFAULT 1")
+        if "allow_voice_changer" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN allow_voice_changer INTEGER NOT NULL DEFAULT 1")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY,
@@ -7274,7 +7400,7 @@ def _db_get_meeting_row(meeting_id: str) -> dict | None:
 def _db_insert_meeting(values: tuple):
     with _connect_db() as conn:
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             values,
         )
 
@@ -7283,7 +7409,7 @@ def _db_list_meetings() -> list[dict]:
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms "
+            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer "
             "FROM meetings ORDER BY COALESCE(scheduled_at, created_at) ASC"
         ).fetchall()
     return [
@@ -7297,6 +7423,7 @@ def _db_list_meetings() -> list[dict]:
             "entry_bell_enabled": bool(r["entry_bell_enabled"]) if r["entry_bell_enabled"] is not None else True,
             "entry_bell_ringtone": r["entry_bell_ringtone"] if r["entry_bell_ringtone"] in VALID_BELL_RINGTONES else "classic",
             "num_rooms": max(1, min(MAX_SUB_ROOMS, int(r["num_rooms"] or 1))),
+            "allow_voice_changer": bool(r["allow_voice_changer"]) if r["allow_voice_changer"] is not None else True,
         }
         for r in rows
     ]
@@ -7307,7 +7434,7 @@ def _db_delete_meeting(meeting_id: str) -> int:
         return conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount
 
 
-def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str, num_rooms: int):
+def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str, num_rooms: int, allow_voice_changer: bool):
     cvm = "discord" if chat_view_mode == "discord" else "standard"
     bell_rt = entry_bell_ringtone if entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
     n_rooms = max(1, min(MAX_SUB_ROOMS, int(num_rooms or 1)))
@@ -7315,15 +7442,15 @@ def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: 
         existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (room_id,)).fetchone()
         if existing:
             conn.execute(
-                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, entry_bell_enabled = ?, entry_bell_ringtone = ?, num_rooms = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
-                (int(require_join), int(require_screen), cvm, int(entry_bell_enabled), bell_rt, n_rooms, host_secret, room_id),
+                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, entry_bell_enabled = ?, entry_bell_ringtone = ?, num_rooms = ?, allow_voice_changer = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
+                (int(require_join), int(require_screen), cvm, int(entry_bell_enabled), bell_rt, n_rooms, int(allow_voice_changer), host_secret, room_id),
             )
         else:
             conn.execute(
-                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     room_id, f"Room {room_id}", "Host", None, datetime.now(timezone.utc).isoformat(),
-                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, int(entry_bell_enabled), bell_rt, n_rooms,
+                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, int(entry_bell_enabled), bell_rt, n_rooms, int(allow_voice_changer),
                 ),
             )
 
@@ -7345,6 +7472,7 @@ async def upsert_meeting_policy(room_id: str, meta: dict):
         bool(meta.get("entry_bell_enabled", True)),
         meta.get("entry_bell_ringtone", "classic"),
         int(meta.get("num_rooms", 1)),
+        bool(meta.get("allow_voice_changer", True)),
     )
 
 
@@ -7499,6 +7627,7 @@ class MeetingCreate(BaseModel):
     entry_bell_enabled: bool = True
     entry_bell_ringtone: str = "classic"
     num_rooms: int = 1
+    allow_voice_changer: bool = True
 
 
 def _find_favicon() -> tuple[Path | None, str]:
@@ -7533,8 +7662,7 @@ def _find_hero_image() -> tuple[Path | None, str]:
         if p.exists():
             return p, mime
     return None, "image/jpeg"
-
-
+    # --- PART 8 OF 8 ---
 @app.get("/favicon.ico", include_in_schema=False)
 @app.get("/favicon.png", include_in_schema=False)
 async def favicon():
@@ -7830,7 +7958,9 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
-    HOST_MARKER_SCRIPT = r"""import ctypes
+
+
+HOST_MARKER_SCRIPT = r"""import ctypes
 import tkinter as tk
 
 try:
@@ -7877,7 +8007,7 @@ state = {
     "ink_hidden": False,
     "tool": "pen",
     "color": "#ef4444",
-    "size": 6,
+    "size": 5,
     "history": [],
     "cur_items": [],
     "preview_id": None,
@@ -8086,7 +8216,7 @@ size_btns = {}
 for sz, lbl in [(3, "S"), (6, "M"), (12, "L")]:
     sb = tk.Button(
         bar, text=lbl, command=lambda v=sz: set_size(v),
-        bg="#1a73e8" if sz == 6 else "#1e293b", fg="#f8fafc",
+        bg="#1a73e8" if sz == 5 else "#1e293b", fg="#f8fafc",
         relief="flat", padx=6, pady=4, font=("Segoe UI", 8, "bold")
     )
     sb.pack(side="left", padx=1)
@@ -8104,6 +8234,53 @@ toolbar.mainloop()
 """
 
 
+def _find_existing_marker_exe() -> Path | None:
+    for candidate in (MARKER_EXE_PATH, BASE_DIR / "dist" / "host_marker.exe"):
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            return candidate
+    return None
+
+
+def _build_marker_exe() -> Path | None:
+    existing = _find_existing_marker_exe()
+    if existing:
+        return existing
+    if os.name != "nt":
+        return None
+    marker_pyw = BASE_DIR / "host_marker.pyw"
+    marker_pyw.write_text(HOST_MARKER_SCRIPT, encoding="utf-8")
+    pyinstaller_bin = shutil.which("pyinstaller")
+    cmd = (
+        [pyinstaller_bin]
+        if pyinstaller_bin
+        else [sys.executable, "-m", "PyInstaller"]
+    )
+    build_dir = BASE_DIR / "_marker_build"
+    try:
+        proc = subprocess.run(
+            cmd + [
+                "--onefile",
+                "--noconsole",
+                "--name", "host_marker",
+                "--distpath", str(BASE_DIR),
+                "--workpath", str(build_dir),
+                "--specpath", str(build_dir),
+                str(marker_pyw),
+            ],
+            cwd=str(BASE_DIR),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=180,
+        )
+        if proc.returncode == 0 and MARKER_EXE_PATH.is_file():
+            return MARKER_EXE_PATH
+    except Exception:
+        pass
+    finally:
+        shutil.rmtree(build_dir, ignore_errors=True)
+    return None
+
+
 @app.get("/api/host-marker")
 async def download_host_marker(request: Request):
     require_request_user(request)
@@ -8117,20 +8294,42 @@ async def download_host_marker(request: Request):
     )
 
 
+@app.api_route("/api/host-marker.exe", methods=["GET", "HEAD"])
+async def download_host_marker_exe(request: Request):
+    require_request_user(request)
+    exe_path = _find_existing_marker_exe()
+    if not exe_path and request.method == "GET":
+        exe_path = await asyncio.to_thread(_build_marker_exe)
+    if not exe_path:
+        raise HTTPException(status_code=404, detail="host_marker.exe not available yet (install PyInstaller or use host_marker.pyw).")
+    return FileResponse(
+        exe_path,
+        media_type="application/vnd.microsoft.portable-executable",
+        filename="host_marker.exe",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
 @app.post("/api/launch-desktop-marker")
 async def launch_desktop_marker(request: Request):
     require_request_user(request)
     require_main_host(request)
     if os.name != "nt":
         raise HTTPException(status_code=400, detail="Desktop marker launcher is for Windows.")
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    exe_path = _find_existing_marker_exe()
+    if not exe_path:
+        exe_path = await asyncio.to_thread(_build_marker_exe)
+    if exe_path:
+        subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
+        return {"launched": True, "mode": "exe"}
     marker_path = BASE_DIR / "host_marker.pyw"
     await asyncio.to_thread(marker_path.write_text, HOST_MARKER_SCRIPT, encoding="utf-8")
     exe = Path(sys.executable)
     pythonw = exe.with_name("pythonw.exe")
     runner = str(pythonw if pythonw.exists() else exe)
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     subprocess.Popen([runner, str(marker_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
-    return {"launched": True}
+    return {"launched": True, "mode": "pyw"}
 
 
 @app.get("/api/owner-status")
@@ -8172,13 +8371,14 @@ async def create_meeting(payload: MeetingCreate, request: Request):
     entry_bell_enabled = bool(payload.entry_bell_enabled)
     entry_bell_ringtone = payload.entry_bell_ringtone if payload.entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
     num_rooms = max(1, min(MAX_SUB_ROOMS, int(payload.num_rooms or 1)))
+    allow_voice_changer = bool(payload.allow_voice_changer)
     await asyncio.to_thread(
         _db_insert_meeting,
         (
             meeting_id, title, host_name, scheduled_at, created_at, host_key,
             int(payload.require_screen_approval), int(payload.record_meeting),
             int(payload.require_join_approval), duration_minutes, chat_view_mode, user["email"],
-            int(entry_bell_enabled), entry_bell_ringtone, num_rooms,
+            int(entry_bell_enabled), entry_bell_ringtone, num_rooms, int(allow_voice_changer),
         ),
     )
     return {
@@ -8186,7 +8386,8 @@ async def create_meeting(payload: MeetingCreate, request: Request):
         "host_key": host_key, "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
         "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes,
         "chat_view_mode": chat_view_mode, "entry_bell_enabled": entry_bell_enabled,
-        "entry_bell_ringtone": entry_bell_ringtone, "num_rooms": num_rooms, "link": f"/room/{meeting_id}",
+        "entry_bell_ringtone": entry_bell_ringtone, "num_rooms": num_rooms,
+        "allow_voice_changer": allow_voice_changer, "link": f"/room/{meeting_id}",
     }
 
 
@@ -8206,6 +8407,7 @@ async def get_meeting(meeting_id: str):
             "require_screen_approval": True, "record_meeting": False, "require_join_approval": False,
             "duration_minutes": 0, "chat_view_mode": "standard",
             "entry_bell_enabled": True, "entry_bell_ringtone": "classic", "num_rooms": 1,
+            "allow_voice_changer": True,
         }
     return {
         "id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"],
@@ -8215,6 +8417,7 @@ async def get_meeting(meeting_id: str):
         "entry_bell_enabled": bool(row.get("entry_bell_enabled", 1)),
         "entry_bell_ringtone": row["entry_bell_ringtone"] if row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES else "classic",
         "num_rooms": max(1, min(MAX_SUB_ROOMS, int(row.get("num_rooms") or 1))),
+        "allow_voice_changer": bool(row.get("allow_voice_changer", 1)),
     }
 
 
@@ -8313,7 +8516,6 @@ async def get_chat_file(room_id: str, file_id: str, token: str = "", download: i
 
 
 def _convert_webm_to_mp4(src_webm: Path, dst_mp4: Path) -> bool:
-    import shutil
     ffmpeg_exe = shutil.which("ffmpeg")
     if not ffmpeg_exe:
         try:
@@ -8642,6 +8844,7 @@ def build_policy_payload(room_id: str, sub_room: int = 0) -> dict:
         "require_screen_approval": meta["require_screen_approval"],
         "require_join_approval": meta["require_join_approval"],
         "room_locked": meta["room_locked"],
+        "allow_voice_changer": meta.get("allow_voice_changer", True),
         "active_sharer": sharer_id,
         "active_sharer_name": sharer_name,
         "is_recording": meta["is_recording"],
@@ -8718,6 +8921,7 @@ async def admit_user_to_room(
         "require_screen_approval": meta["require_screen_approval"],
         "require_join_approval": meta["require_join_approval"],
         "room_locked": meta["room_locked"],
+        "allow_voice_changer": meta.get("allow_voice_changer", True),
         "auto_record": meta["auto_record"],
         "is_recording": meta["is_recording"],
         "recording_by": meta["recording_by"],
@@ -8886,6 +9090,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "require_screen_approval": bool(meeting_row["require_screen_approval"]) if meeting_row else True,
             "require_join_approval": bool(meeting_row["require_join_approval"]) if meeting_row else False,
             "room_locked": False,
+            "allow_voice_changer": bool(meeting_row["allow_voice_changer"]) if (meeting_row and meeting_row.get("allow_voice_changer") is not None) else True,
             "auto_record": bool(meeting_row["record_meeting"]) if meeting_row else False,
             "duration_minutes": duration_mins,
             "ends_at": ends_at,
@@ -9064,6 +9269,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     await upsert_meeting_policy(room_id, meta)
                     if not new_val and waiting_rooms.get(room_id):
                         await admit_all_waiting_users(room_id)
+                    broadcast_policy_per_subroom(room_id)
+
+            elif msg_type == "set_voice_changer_policy":
+                if client_id == meta["host_id"]:
+                    meta["allow_voice_changer"] = bool(message.get("allow", True))
+                    await upsert_meeting_policy(room_id, meta)
                     broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "extend_meeting":
