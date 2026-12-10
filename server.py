@@ -3915,11 +3915,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     function syncAllAudioToRecorder() {
-      if (!isRecordingLocally || !lkRoom) return;
+      if (!isRecordingLocally) return;
+      const fallbackMic = micEnabled
+        ? (voiceFxDest?.stream?.getAudioTracks?.()[0] || rawMicStream?.getAudioTracks?.()[0])
+        : null;
+
+      if (!lkRoom) {
+        if (fallbackMic) attachAudioTrackToRecorder(fallbackMic);
+        return;
+      }
+
       const lm = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
-      if (lm?.track?.mediaStreamTrack) attachAudioTrackToRecorder(lm.track.mediaStreamTrack);
+      if (lm?.track?.mediaStreamTrack) {
+        attachAudioTrackToRecorder(lm.track.mediaStreamTrack);
+      } else if (fallbackMic) {
+        attachAudioTrackToRecorder(fallbackMic);
+      }
+
       const lsa = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio);
       if (lsa?.track?.mediaStreamTrack) attachAudioTrackToRecorder(lsa.track.mediaStreamTrack);
+
       for (const p of lkRoom.remoteParticipants.values()) {
         for (const pub of p.trackPublications.values()) {
           if (pub.isSubscribed && pub.track?.kind === LivekitClient.Track.Kind.Audio && pub.track.mediaStreamTrack) {
