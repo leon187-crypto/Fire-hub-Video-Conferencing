@@ -1700,6 +1700,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <span id="vfx-mic-state" style="font-size:0.78rem;color:var(--link-color);">Mic Off</span>
         </div>
         <div class="voice-meter-wrap"><div id="vfx-meter-fill" class="voice-meter-fill"></div></div>
+        <div id="vfx-locked-banner" class="wb-lock-pill hidden" style="text-align:center;">🔒 Voice Changer is locked by the host (Normal HD Voice only)</div>
         <div class="row" style="justify-content:space-between;padding-top:0.25rem;gap:0.6rem;">
           <label class="checkbox-row" title="Removes speaker-to-mic feedback loop &amp; squealing when using mic + speaker together"><input id="vfx-antifb-chk" type="checkbox" checked /> 🛡️ Anti-Feedback (Mic + Speaker)</label>
           <label class="checkbox-row" title="Studio clarity EQ + noise gate + smooth vocal compressor"><input id="vfx-hdvoice-chk" type="checkbox" checked /> ✨ HD Clear Voice</label>
@@ -1918,6 +1919,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="host-add-room-btn" class="secondary hidden" type="button">➕ Add Room</button>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
+        <button id="host-vfx-lock-btn" class="secondary hidden" type="button"></button>
         <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
         <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Launch above Windows Desktop (stays visible when browser is minimized)">💻 Desktop Marker</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
@@ -2083,6 +2085,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostRoomsSwitchBtn = document.getElementById("host-rooms-switch-btn");
     const hostAddRoomBtn = document.getElementById("host-add-room-btn");
     const hostBellBtn = document.getElementById("host-bell-btn");
+    const hostVfxLockBtn = document.getElementById("host-vfx-lock-btn");
+    const vfxLockedBanner = document.getElementById("vfx-locked-banner");
     const bellRingtoneSelect = document.getElementById("bell-ringtone-select");
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
     const camFxBtn = document.getElementById("cam-fx-btn");
@@ -2231,6 +2235,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let wantMicOnJoin = false, wantCamOnJoin = false, micEnabled = false, camEnabled = false, speakerMuted = false;
     let isSharingScreen = false, hasJoinedRoom = false, isHost = false;
     let requireScreenApproval = true, requireJoinApproval = false, roomLocked = false, autoRecordOnJoin = false, isMeetingRecording = false;
+    let voiceFxLocked = false;
     let entryBellEnabled = true, entryBellRingtone = localStorage.getItem("vc_bell_ringtone") || "classic";
     let activeSharer = null, activeSharerName = null, screenRequestPending = false, screenShareApproved = false;
 
@@ -5378,6 +5383,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       voiceFxWorkletLoaded = false; voiceFxWorkletLoading = null;
     }
     function stopRawMicStream() { if (rawMicStream) { rawMicStream.getTracks().forEach(t => t.stop()); rawMicStream = null; } }
+    if (voiceFxLocked && !isHost) {
+        voicePreset = "none";
+        voicePitch = 0;
+      }
     async function rebuildVoiceFxGraph() {
       if (!rawMicStream || !rawMicStream.active) return null;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -5529,10 +5538,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       updateControlButtons();
     }
+    async function enforceVoiceFxLock() {
+      if (voiceFxLocked && !isHost) {
+        const changed = voicePreset !== "none" || Math.abs(voicePitch) >= 0.1;
+        voicePreset = "none";
+        voicePitch = 0;
+        if (changed && micEnabled) await syncLiveMicOutput();
+      }
+      updateVoiceFxModalUI();
+    }
     function updateVoiceFxModalUI() {
       const fxActive = voicePreset !== "none" || Math.abs(voicePitch) >= 0.1 || voiceMonitorSelf;
       const info = VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none;
-      document.querySelectorAll("#vfx-preset-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.vfx === voicePreset));
+      const vfxDisallowed = Boolean(voiceFxLocked && !isHost);
+      if (vfxLockedBanner) vfxLockedBanner.classList.toggle("hidden", !vfxDisallowed);
+      document.querySelectorAll("#vfx-preset-grid .fx-chip").forEach(b => {
+        b.classList.toggle("active-fx", b.dataset.vfx === voicePreset);
+        b.disabled = vfxDisallowed && b.dataset.vfx !== "none";
+      });
+      vfxPitchSlider.disabled = vfxDisallowed;
       if (vfxAntiFbChk) vfxAntiFbChk.checked = antiFeedbackEnabled;
       if (vfxHdVoiceChk) vfxHdVoiceChk.checked = hdVoiceEnabled;
       if (popoverAntiFbBtn) {
@@ -5567,9 +5591,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       };
     }
     document.querySelectorAll("#vfx-preset-grid .fx-chip[data-vfx]").forEach(btn => {
-      btn.onclick = async () => { voicePreset = btn.dataset.vfx; voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
+      btn.onclick = async () => {
+        if (voiceFxLocked && !isHost && btn.dataset.vfx !== "none") {
+          showNoticeBanner("🔒 Voice Changer is locked by the host.", "denied", 2500);
+          return;
+        }
+        voicePreset = btn.dataset.vfx;
+        voicePitch = (VOICE_PRESET_INFO[voicePreset] || VOICE_PRESET_INFO.none).defaultPitch;
+        saveVoiceFxPrefs();
+        await syncLiveMicOutput();
+      };
     });
     vfxPitchSlider.oninput = async () => {
+      if (voiceFxLocked && !isHost) { vfxPitchSlider.value = "0"; voicePitch = 0; return; }
       voicePitch = Number(vfxPitchSlider.value || 0); saveVoiceFxPrefs();
       if (voiceFxPitchNode && voiceFxCtx) { voiceFxPitchNode.parameters.get("pitchRatio").setTargetAtTime(Math.pow(2, voicePitch / 12), voiceFxCtx.currentTime, 0.02); updateVoiceFxModalUI(); }
       else await syncLiveMicOutput();
@@ -6192,6 +6226,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         hostBellBtn.classList.toggle("active", entryBellEnabled);
         hostBellBtn.classList.toggle("secondary", !entryBellEnabled);
       }
+      hostVfxLockBtn.classList.toggle("hidden", !strictHost);
+      if (strictHost) {
+        hostVfxLockBtn.textContent = voiceFxLocked ? "🔒 Voice FX: Locked" : "🎙️ Voice FX: Allowed";
+        hostVfxLockBtn.classList.toggle("warning", voiceFxLocked);
+        hostVfxLockBtn.classList.toggle("active", !voiceFxLocked);
+      }
       if (bellRingtoneSelect) {
         bellRingtoneSelect.value = BELL_RINGTONES[entryBellRingtone] ? entryBellRingtone : "classic";
         bellRingtoneSelect.disabled = !entryBellEnabled && !strictHost;
@@ -6239,6 +6279,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     hostBellBtn.onclick = () => {
       if (!isHost || currentHostId !== clientId) return;
       sendSignal({ type: "set_bell_policy", enabled: !entryBellEnabled });
+    };
+    hostVfxLockBtn.onclick = () => {
+      if (isHost && currentHostId === clientId) {
+        sendSignal({ type: "set_voice_fx_lock", locked: !voiceFxLocked });
+      }
     };
     bellRingtoneSelect.onchange = () => {
       const chosen = bellRingtoneSelect.value;
@@ -6438,6 +6483,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           }
           roomsAllowSelfSwitch = Boolean(msg.rooms_allow_switch);
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked); autoRecordOnJoin = Boolean(msg.auto_record);
+          voiceFxLocked = Boolean(msg.voice_fx_locked);
+          enforceVoiceFxLock();
           activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 500;
           syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           wbOpen = Boolean(msg.whiteboard_open); wbLocked = Boolean(msg.whiteboard_locked); wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : []; redrawWhiteboard();
@@ -6481,6 +6528,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (msg.chat_view_mode && msg.chat_view_mode !== chatViewMode) applyChatViewMode(msg.chat_view_mode);
           if (typeof msg.entry_bell_enabled === "boolean") entryBellEnabled = msg.entry_bell_enabled;
           if (msg.entry_bell_ringtone && BELL_RINGTONES[msg.entry_bell_ringtone]) entryBellRingtone = msg.entry_bell_ringtone;
+          if (typeof msg.voice_fx_locked === "boolean") {
+            const prevVfxLock = voiceFxLocked;
+            voiceFxLocked = msg.voice_fx_locked;
+            if (voiceFxLocked && !isHost && !prevVfxLock) {
+              showNoticeBanner("🔒 Host locked the Voice Changer — switched to Normal HD Voice.", "denied", 3500);
+            } else if (!voiceFxLocked && !isHost && prevVfxLock) {
+              showNoticeBanner("🎙️ Host unlocked Voice Changer FX.", "approved", 3000);
+            }
+            enforceVoiceFxLock();
+          }
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (!requireScreenApproval) { screenRequestPending = false; screenShareApproved = false; pendingScreenRequests = {}; }
           updateControlButtons();
@@ -8642,6 +8699,7 @@ def build_policy_payload(room_id: str, sub_room: int = 0) -> dict:
         "require_screen_approval": meta["require_screen_approval"],
         "require_join_approval": meta["require_join_approval"],
         "room_locked": meta["room_locked"],
+        "voice_fx_locked": meta.get("voice_fx_locked", False),
         "active_sharer": sharer_id,
         "active_sharer_name": sharer_name,
         "is_recording": meta["is_recording"],
@@ -8886,6 +8944,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "require_screen_approval": bool(meeting_row["require_screen_approval"]) if meeting_row else True,
             "require_join_approval": bool(meeting_row["require_join_approval"]) if meeting_row else False,
             "room_locked": False,
+            "voice_fx_locked": False,
             "auto_record": bool(meeting_row["record_meeting"]) if meeting_row else False,
             "duration_minutes": duration_mins,
             "ends_at": ends_at,
@@ -9337,6 +9396,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         if rt in VALID_BELL_RINGTONES:
                             meta["entry_bell_ringtone"] = rt
                     await upsert_meeting_policy(room_id, meta)
+                    broadcast_policy_per_subroom(room_id)
+
+                    elif msg_type == "set_voice_fx_lock":
+                if client_id == meta["host_id"]:
+                    meta["voice_fx_locked"] = bool(message.get("locked", False))
                     broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "host_kick_member":
