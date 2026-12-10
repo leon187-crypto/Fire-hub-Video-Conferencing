@@ -7268,25 +7268,49 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function launchDesktopMarkerAboveAll() {
       controlsDock.classList.remove("more-open");
       if (typeof setAppDrawMode === "function") setAppDrawMode(false);
-      const loadingBanner = showNoticeBanner("⏳ Preparing Desktop Marker Installer...", "", 0);
+      const loadingBanner = showNoticeBanner("⏳ Preparing FireHub-Marker-Setup.exe...", "", 0);
       try {
         const res = await fetch("/api/launch-marker-installer", { method: "POST" });
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
           loadingBanner?.remove();
-          const fname = data.filename || (data.mode === "exe" ? "FireHub-Marker-Setup.exe" : "FireHub-Marker-Setup.pyw");
-          const dlUrl = data.download_url || (data.mode === "exe" ? "/api/marker-installer.exe" : "/api/marker-installer");
+          const fname = data.filename || "FireHub-Marker-Setup.exe";
+          const dlUrl = data.download_url || "/api/marker-installer.exe";
           const card = showNoticeBanner(`💿 ${fname} launched! Follow the Setup Wizard to install.`, "approved", 8000);
           const dlBtn = document.createElement("button");
           dlBtn.type = "button";
           dlBtn.className = "secondary";
           dlBtn.style.padding = "0.3rem 0.65rem";
-          dlBtn.textContent = "⬇️ Save Installer";
+          dlBtn.textContent = "⬇️ Save Setup.exe";
           dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
           card.appendChild(dlBtn);
           return;
         }
+        if (res.status !== 403) {
+          const errData = await res.json().catch(() => ({}));
+          loadingBanner?.remove();
+          showNoticeBanner(`❌ Could not build installer: ${errData.detail || res.statusText}`, "denied", 6000);
+          return;
+        }
       } catch {}
+
+      try {
+        const exeResp = await fetch("/api/marker-installer.exe");
+        if (exeResp.ok) {
+          const blob = await exeResp.blob();
+          const url = URL.createObjectURL(blob);
+          loadingBanner?.remove();
+          triggerFileDownload(url, "FireHub-Marker-Setup.exe");
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+          showNoticeBanner("💿 Downloaded FireHub-Marker-Setup.exe — run it to install Desktop Marker!", "approved", 6000);
+          return;
+        }
+      } catch {}
+
+      loadingBanner?.remove();
+      triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.bat");
+      showNoticeBanner("💿 Downloaded FireHub-Marker-Setup.bat — double-click it to install Desktop Marker!", "approved", 6000);
+    }
       try {
         const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
         loadingBanner?.remove();
@@ -8118,7 +8142,8 @@ namespace FireHubMarker {
                 string key = tools[i, 0];
                 string lbl = tools[i, 1];
                 Button b = MakeBtn(lbl, key == "pen" ? Color.FromArgb(26, 115, 232) : Color.FromArgb(30, 41, 59), Color.White);
-                b.Click += delegate { SelectTool(key); };
+                b.Tag = key;
+                b.Click += delegate(object s, EventArgs ev) { SelectTool((string)((Button)s).Tag); };
                 toolBtns[key] = b;
                 bar.Controls.Add(b);
             }
@@ -8132,16 +8157,16 @@ namespace FireHubMarker {
                 Color.FromArgb(17, 17, 17)
             };
             foreach (Color col in palette) {
-                Color cCopy = col;
                 Button cb = new Button();
                 cb.Size = new Size(22, 24);
                 cb.FlatStyle = FlatStyle.Flat;
-                cb.BackColor = cCopy;
-                cb.FlatAppearance.BorderColor = (cCopy == currentColor) ? Color.White : Color.FromArgb(71, 85, 105);
-                cb.FlatAppearance.BorderSize = (cCopy == currentColor) ? 2 : 1;
+                cb.BackColor = col;
+                cb.Tag = col;
+                cb.FlatAppearance.BorderColor = (col == currentColor) ? Color.White : Color.FromArgb(71, 85, 105);
+                cb.FlatAppearance.BorderSize = (col == currentColor) ? 2 : 1;
                 cb.Margin = new Padding(2, 3, 2, 2);
-                cb.Click += delegate { SelectColor(cCopy); };
-                colorBtns[cCopy] = cb;
+                cb.Click += delegate(object s, EventArgs ev) { SelectColor((Color)((Button)s).Tag); };
+                colorBtns[col] = cb;
                 bar.Controls.Add(cb);
             }
 
@@ -8151,7 +8176,8 @@ namespace FireHubMarker {
                 int sv = sizes[i];
                 Button sb = MakeBtn(sizeLbls[i], sv == currentSize ? Color.FromArgb(26, 115, 232) : Color.FromArgb(30, 41, 59), Color.White);
                 sb.Padding = new Padding(4, 2, 4, 2);
-                sb.Click += delegate { SetSize(sv); };
+                sb.Tag = sv;
+                sb.Click += delegate(object s, EventArgs ev) { SetSize((int)((Button)s).Tag); };
                 sizeBtns[sv] = sb;
                 bar.Controls.Add(sb);
             }
@@ -8716,6 +8742,8 @@ namespace FireHubMarkerSetup {
 }
 """
 
+LAST_MARKER_BUILD_ERROR = ""
+
 
 def _find_csc_exe() -> Path | None:
     if os.name != "nt":
@@ -8757,11 +8785,13 @@ def _find_existing_installer_exe() -> Path | None:
 
 
 def _build_marker_exe() -> Path | None:
+    global LAST_MARKER_BUILD_ERROR
     existing = _find_existing_marker_exe()
     if existing:
         return existing
     csc = _find_csc_exe()
     if not csc:
+        LAST_MARKER_BUILD_ERROR = ".NET Framework csc.exe not found on this OS."
         return None
     build_dir = BASE_DIR / "_marker_build"
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -8772,32 +8802,36 @@ def _build_marker_exe() -> Path | None:
         proc = subprocess.run(
             [
                 str(csc), "/nologo", "/target:winexe", "/optimize+",
-                f"/out:{MARKER_EXE_PATH}",
+                "/out:host_marker.exe",
                 "/r:System.Windows.Forms.dll",
                 "/r:System.Drawing.dll",
-                str(cs_path),
+                r"_marker_build\host_marker.cs",
             ],
             cwd=str(BASE_DIR),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
             creationflags=flags,
             timeout=60,
         )
         if proc.returncode == 0 and MARKER_EXE_PATH.is_file():
+            LAST_MARKER_BUILD_ERROR = ""
             return MARKER_EXE_PATH
-    except Exception:
-        pass
+        LAST_MARKER_BUILD_ERROR = (proc.stdout + "\n" + proc.stderr).strip()[:400] or f"csc.exe exited with {proc.returncode}"
+    except Exception as exc:
+        LAST_MARKER_BUILD_ERROR = str(exc)
     finally:
         shutil.rmtree(build_dir, ignore_errors=True)
     return None
 
 
 def _build_marker_installer_exe() -> Path | None:
+    global LAST_MARKER_BUILD_ERROR
     existing = _find_existing_installer_exe()
     if existing:
         return existing
     csc = _find_csc_exe()
     if not csc:
+        LAST_MARKER_BUILD_ERROR = ".NET Framework csc.exe not found on this OS."
         return None
     marker_exe = _build_marker_exe()
     if not marker_exe:
@@ -8811,22 +8845,24 @@ def _build_marker_installer_exe() -> Path | None:
         proc = subprocess.run(
             [
                 str(csc), "/nologo", "/target:winexe", "/optimize+",
-                f"/out:{MARKER_INSTALLER_EXE_PATH}",
+                "/out:FireHub-Marker-Setup.exe",
                 "/r:System.Windows.Forms.dll",
                 "/r:System.Drawing.dll",
-                f"/resource:{marker_exe},host_marker.exe",
-                str(cs_path),
+                "/resource:host_marker.exe,host_marker.exe",
+                r"_installer_build\FireHubMarkerSetup.cs",
             ],
             cwd=str(BASE_DIR),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
             creationflags=flags,
             timeout=60,
         )
         if proc.returncode == 0 and MARKER_INSTALLER_EXE_PATH.is_file():
+            LAST_MARKER_BUILD_ERROR = ""
             return MARKER_INSTALLER_EXE_PATH
-    except Exception:
-        pass
+        LAST_MARKER_BUILD_ERROR = (proc.stdout + "\n" + proc.stderr).strip()[:400] or f"csc.exe exited with {proc.returncode}"
+    except Exception as exc:
+        LAST_MARKER_BUILD_ERROR = str(exc)
     finally:
         shutil.rmtree(build_dir, ignore_errors=True)
     return None
@@ -8834,19 +8870,23 @@ def _build_marker_installer_exe() -> Path | None:
 
 def _render_zero_python_bat() -> str:
     b64 = base64.b64encode(HOST_MARKER_CS.encode("utf-8")).decode("ascii")
+    chunks = [b64[i:i + 200] for i in range(0, len(b64), 200)]
+    echo_lines = "\r\n".join(f'echo {c}>>"%TEMP%\\fh_marker.b64"' for c in chunks)
     return (
         "@echo off\r\n"
         "setlocal\r\n"
-        "set \"DEST=%LOCALAPPDATA%\\Programs\\Fire-Hub Desktop Marker\"\r\n"
-        "mkdir \"%DEST%\" >nul 2>&1\r\n"
-        "set \"CSC=%WINDIR%\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe\"\r\n"
-        "if not exist \"%CSC%\" set \"CSC=%WINDIR%\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe\"\r\n"
-        "if not exist \"%CSC%\" (echo .NET Framework 4.x not found.& pause & exit /b 1)\r\n"
-        f"powershell -NoProfile -Command \"[IO.File]::WriteAllBytes('%TEMP%\\fh_marker.cs',[Convert]::FromBase64String('{b64}'))\"\r\n"
-        "\"%CSC%\" /nologo /target:winexe /optimize+ /out:\"%DEST%\\host_marker.exe\" /r:System.Windows.Forms.dll /r:System.Drawing.dll \"%TEMP%\\fh_marker.cs\"\r\n"
-        "del /f /q \"%TEMP%\\fh_marker.cs\" >nul 2>&1\r\n"
-        "powershell -NoProfile -Command \"$ws=New-Object -ComObject WScript.Shell;$sc=$ws.CreateShortcut('%USERPROFILE%\\Desktop\\Fire-Hub Desktop Marker.lnk');$sc.TargetPath='%DEST%\\host_marker.exe';$sc.WorkingDirectory='%DEST%';$sc.Save()\"\r\n"
-        "start \"\" \"%DEST%\\host_marker.exe\"\r\n"
+        'set "DEST=%LOCALAPPDATA%\\Programs\\Fire-Hub Desktop Marker"\r\n'
+        'mkdir "%DEST%" >nul 2>&1\r\n'
+        'set "CSC=%WINDIR%\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"\r\n'
+        'if not exist "%CSC%" set "CSC=%WINDIR%\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe"\r\n'
+        'if not exist "%CSC%" (echo .NET Framework 4.x not found.& pause & exit /b 1)\r\n'
+        'del /f /q "%TEMP%\\fh_marker.b64" "%TEMP%\\fh_marker.cs" >nul 2>&1\r\n'
+        f"{echo_lines}\r\n"
+        'certutil -decode "%TEMP%\\fh_marker.b64" "%TEMP%\\fh_marker.cs" >nul\r\n'
+        '"%CSC%" /nologo /target:winexe /optimize+ /out:"%DEST%\\host_marker.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "%TEMP%\\fh_marker.cs"\r\n'
+        'del /f /q "%TEMP%\\fh_marker.b64" "%TEMP%\\fh_marker.cs" >nul 2>&1\r\n'
+        'powershell -NoProfile -Command "$ws=New-Object -ComObject WScript.Shell;$sc=$ws.CreateShortcut(\'%USERPROFILE%\\Desktop\\Fire-Hub Desktop Marker.lnk\');$sc.TargetPath=\'%DEST%\\host_marker.exe\';$sc.WorkingDirectory=\'%DEST%\';$sc.Save()"\r\n'
+        'start "" "%DEST%\\host_marker.exe"\r\n'
     )
 
 
@@ -8866,11 +8906,9 @@ async def download_host_marker(request: Request):
 @app.api_route("/api/host-marker.exe", methods=["GET", "HEAD"])
 async def download_host_marker_exe(request: Request):
     require_request_user(request)
-    exe_path = _find_existing_marker_exe()
-    if not exe_path and request.method == "GET":
-        exe_path = await asyncio.to_thread(_build_marker_exe)
+    exe_path = _find_existing_marker_exe() or await asyncio.to_thread(_build_marker_exe)
     if not exe_path:
-        raise HTTPException(status_code=404, detail="host_marker.exe not available on non-Windows server.")
+        raise HTTPException(status_code=404, detail=LAST_MARKER_BUILD_ERROR or "host_marker.exe not available.")
     return FileResponse(
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
@@ -8895,11 +8933,9 @@ async def download_marker_installer(request: Request):
 @app.api_route("/api/marker-installer.exe", methods=["GET", "HEAD"])
 async def download_marker_installer_exe(request: Request):
     require_request_user(request)
-    exe_path = _find_existing_installer_exe()
-    if not exe_path and request.method == "GET":
-        exe_path = await asyncio.to_thread(_build_marker_installer_exe)
+    exe_path = _find_existing_installer_exe() or await asyncio.to_thread(_build_marker_installer_exe)
     if not exe_path:
-        raise HTTPException(status_code=404, detail="FireHub-Marker-Setup.exe not available on non-Windows server.")
+        raise HTTPException(status_code=404, detail=LAST_MARKER_BUILD_ERROR or "FireHub-Marker-Setup.exe not available.")
     return FileResponse(
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
@@ -8917,7 +8953,7 @@ async def launch_marker_installer(request: Request):
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     exe_path = _find_existing_installer_exe() or await asyncio.to_thread(_build_marker_installer_exe)
     if not exe_path:
-        raise HTTPException(status_code=500, detail="Could not build FireHub-Marker-Setup.exe (.NET csc.exe not found).")
+        raise HTTPException(status_code=500, detail=LAST_MARKER_BUILD_ERROR or "Could not build FireHub-Marker-Setup.exe.")
     subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
     return {
         "launched": True,
@@ -8936,7 +8972,7 @@ async def launch_desktop_marker(request: Request):
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     exe_path = _find_existing_marker_exe() or await asyncio.to_thread(_build_marker_exe)
     if not exe_path:
-        raise HTTPException(status_code=500, detail="Could not build host_marker.exe (.NET csc.exe not found).")
+        raise HTTPException(status_code=500, detail=LAST_MARKER_BUILD_ERROR or "Could not build host_marker.exe.")
     subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
     return {"launched": True, "mode": "exe"}
 
