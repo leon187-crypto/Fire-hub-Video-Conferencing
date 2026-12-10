@@ -1,4 +1,3 @@
-# --- PART 1 OF 8 ---
 import asyncio
 import base64
 import hashlib
@@ -468,7 +467,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #controls-dock.more-open .secondary-controls { display: flex; animation: popIn 0.14s ease-out; }
     #controls-dock.more-open #mobile-more-btn { background: #8ab4f8; color: #202124; }
     .secondary-controls button, .secondary-controls select { flex: 1 1 45%; font-size: 0.83rem; padding: 0.55rem 0.7rem; border-radius: 10px; }
-    # --- PART 2 OF 8 ---
     #view-mode-select, #quality-mode-select, #call-theme-select, #lobby-theme-select, #bell-ringtone-select { width: auto; padding: 0.48rem 0.65rem; font-size: 0.83rem; font-weight: 600; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); cursor: pointer; }
     .badge { background: #ea4335; color: #fff; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; margin-left: 3px; }
     .badge.amber { background: #e37400; }
@@ -1263,7 +1261,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .am-sz.active-sz { background: #1a73e8; color: #fff; }
   </style>
 </head>
-# --- PART 3 OF 8 ---
 <body>
   <div id="lobby-view">
     <div id="lobby-bg" aria-hidden="true">
@@ -1933,7 +1930,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </footer>
   </div>
-  # --- PART 4 OF 8 ---
   <script>
   const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
@@ -2906,7 +2902,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     wbCloseBtn.onclick = async () => { if (document.fullscreenElement === whiteboardStage || document.webkitFullscreenElement === whiteboardStage) { try { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } catch {} } wbOpen = false; updateWhiteboardUI(); sendSignal({ type: "wb_toggle", open: false }); };
     wbFullscreenBtn.onclick = async () => { const fsEl = document.fullscreenElement || document.webkitFullscreenElement; try { if (fsEl !== whiteboardStage) { if (whiteboardStage.requestFullscreen) await whiteboardStage.requestFullscreen(); else if (whiteboardStage.webkitRequestFullscreen) await whiteboardStage.webkitRequestFullscreen(); } else { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } } catch {} };
     redrawWhiteboard();
-    # --- PART 5 OF 8 ---
     let lastVadTrackId = "";
     function startLocalVoiceMonitor(mediaStreamTrack) {
       if (!mediaStreamTrack) { stopLocalVoiceMonitor(); return; }
@@ -4745,7 +4740,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
       history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
     };
-    # --- PART 6 OF 8 ---
     function refreshDmDropdown() {
       const prevSelected = dmTarget.value, query = (dmSearch?.value || "").trim().toLowerCase();
       dmTarget.innerHTML = "";
@@ -6223,7 +6217,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (keepAwakeEnabled) requestWakeLock();
       if (isHost && currentHostId === clientId && autoRecordOnJoin && !isRecordingLocally) setTimeout(() => { if (hasJoinedRoom && isHost && currentHostId === clientId && !isRecordingLocally) startHostRecording(); }, 400);
     }
-    # --- PART 7 OF 8 ---
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
@@ -7662,7 +7655,6 @@ def _find_hero_image() -> tuple[Path | None, str]:
         if p.exists():
             return p, mime
     return None, "image/jpeg"
-    # --- PART 8 OF 8 ---
 @app.get("/favicon.ico", include_in_schema=False)
 @app.get("/favicon.png", include_in_schema=False)
 async def favicon():
