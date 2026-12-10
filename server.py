@@ -213,8 +213,7 @@ async def add_security_headers(request: Request, call_next):
     if _is_https_request(request):
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
-
-
+    # === PART 2 OF 8 ===
 HTML_CONTENT = r"""<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -698,7 +697,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     :root[data-theme="light"] .discord-msg:hover { background: rgba(6, 6, 7, 0.03); }
     :root[data-theme="light"] .discord-msg-text { color: #2e3338; }
     :root[data-theme="light"] #chat-panel.discord-mode .chat-input-row input[type="text"], :root[data-theme="light"] #chat-panel.discord-mode .chat-icon-btn { background: #ebedef; border-color: #ebedef; color: #2e3338; }
-
+    # === PART 3 OF 8 ===
     @media (max-width: 900px) {
       .hide-sm { display: none !important; }
       .mobile-only { display: inline-flex !important; }
@@ -1259,6 +1258,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .am-sz.active-sz { background: #1a73e8; color: #fff; }
   </style>
 </head>
+# === PART 4 OF 8 ===
 <body>
   <div id="lobby-view">
     <div id="lobby-bg" aria-hidden="true">
@@ -1926,6 +1926,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
     </footer>
   </div>
+  # === PART 5 OF 8 ===
   <script>
   const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
@@ -5144,6 +5145,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (err.name === "NotReadableError" || err.name === "TrackStartError") showNoticeBanner(`⚠️ ${typeLabel} is already in use by another app.`, "denied", 5000);
       else showNoticeBanner(`❌ Could not enable ${typeLabel}: ${err.message}`, "denied", 5000);
     }
+    # === PART 6 OF 8 ===
     /* --- HD Clear Voice, Anti-Feedback Engine & Live Voice FX --- */
     const VOICE_PRESET_INFO = {
       none: { label: "Normal (HD Clear Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass (HD)", defaultPitch: -4.0 },
@@ -5383,11 +5385,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       voiceFxWorkletLoaded = false; voiceFxWorkletLoading = null;
     }
     function stopRawMicStream() { if (rawMicStream) { rawMicStream.getTracks().forEach(t => t.stop()); rawMicStream = null; } }
-    if (voiceFxLocked && !isHost) {
+    async function rebuildVoiceFxGraph() {
+      if (voiceFxLocked && !isHost) {
         voicePreset = "none";
         voicePitch = 0;
       }
-    async function rebuildVoiceFxGraph() {
       if (!rawMicStream || !rawMicStream.active) return null;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!voiceFxCtx || voiceFxCtx.state === "closed") { voiceFxCtx = new AudioCtx({ latencyHint: "interactive", sampleRate: 48000 }); voiceFxWorkletLoaded = false; }
@@ -6315,7 +6317,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       document.getElementById("approved-banner")?.remove();
       await launchDisplayMedia();
     };
-
+    # === PART 7 OF 8 ===
     function sendSignal(payload) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload)); }
 
     function enterMeetingScreen(roomId, title) {
@@ -7887,7 +7889,8 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
-    HOST_MARKER_SCRIPT = r"""import ctypes
+    # === PART 8 OF 8 ===
+HOST_MARKER_SCRIPT = r"""import ctypes
 import tkinter as tk
 
 try:
@@ -8776,6 +8779,7 @@ async def admit_user_to_room(
         "require_screen_approval": meta["require_screen_approval"],
         "require_join_approval": meta["require_join_approval"],
         "room_locked": meta["room_locked"],
+        "voice_fx_locked": meta.get("voice_fx_locked", False),
         "auto_record": meta["auto_record"],
         "is_recording": meta["is_recording"],
         "recording_by": meta["recording_by"],
@@ -9398,7 +9402,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     await upsert_meeting_policy(room_id, meta)
                     broadcast_policy_per_subroom(room_id)
 
-                    elif msg_type == "set_voice_fx_lock":
+            elif msg_type == "set_voice_fx_lock":
                 if client_id == meta["host_id"]:
                     meta["voice_fx_locked"] = bool(message.get("locked", False))
                     broadcast_policy_per_subroom(room_id)
