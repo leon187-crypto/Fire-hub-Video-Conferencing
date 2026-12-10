@@ -850,31 +850,49 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       grid-row: 1;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
+      align-items: center;
       justify-content: center;
       text-align: left;
-      padding: 2.5rem clamp(1.5rem, 3.8vw, 4rem);
+      padding: 2rem clamp(1.5rem, 3.8vw, 4rem);
       gap: 1.15rem;
     }
-    #lobby-header:not(.auth-centered) .hero-split { display: block; }
+    #lobby-header:not(.auth-centered) .hero-split { display: block; max-width: none; }
     .hero-split {
       width: 100%;
-      display: grid;
-      grid-template-columns: minmax(0, 1.02fr) minmax(290px, 0.98fr);
-      align-items: center;
-      gap: 2rem;
+      max-width: 540px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 1.05rem;
     }
     .hero-copy {
+      width: 100%;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 0.95rem;
+      justify-content: center;
+      gap: 0.78rem;
       min-width: 0;
+      padding: 1.25rem 1.4rem;
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(8, 14, 20, 0.56) 0%, rgba(8, 14, 20, 0.72) 100%);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(0, 238, 255, 0.14);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
     }
-    .hero-visual { width: 100%; min-width: 0; }
+    .hero-visual {
+      width: 100%;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
     .hero-visual-card {
       position: relative;
-      border-radius: 20px;
+      width: 100%;
+      border-radius: 18px;
       overflow: hidden;
       border: 1px solid rgba(0, 238, 255, 0.34);
       background: #0b131b;
@@ -891,14 +909,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: right center;
-      transform: scale(1.18);
-      transform-origin: right center;
+      object-position: center center;
+      transform: scale(1.03);
+      transform-origin: center center;
       transition: transform 0.35s ease;
       display: block;
     }
     .hero-visual-card:hover img {
-      transform: scale(1.22);
+      transform: scale(1.07);
     }
     .hero-visual-card::after {
       content: "";
@@ -906,7 +924,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       inset: 0;
       pointer-events: none;
       background:
-        linear-gradient(90deg, rgba(8, 14, 20, 0.72) 0%, rgba(8, 14, 20, 0.22) 16%, transparent 34%),
+        linear-gradient(90deg, rgba(8, 14, 20, 0.35) 0%, transparent 18%, transparent 82%, rgba(8, 14, 20, 0.35) 100%),
         linear-gradient(180deg, transparent 55%, rgba(6, 11, 16, 0.88) 100%);
     }
     .hero-visual-caption {
@@ -969,16 +987,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #lobby-header.auth-centered .brand-sub { display: none; }
     .hero-headline {
       margin: 0;
-      font-size: clamp(1.35rem, 2.05vw, 1.9rem);
+      font-size: clamp(1.35rem, 2.05vw, 1.85rem);
       font-weight: 700;
       line-height: 1.25;
       color: #f8fafc;
-      max-width: 520px;
       text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
     }
-    .hero-desc { margin: 0; font-size: 0.95rem; line-height: 1.6; color: #cbd5e1; max-width: 500px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.3rem; }
-    .hero-actions button { padding: 0.72rem 1.25rem; border-radius: 10px; font-size: 0.92rem; }
+    .hero-desc { margin: 0; font-size: 0.93rem; line-height: 1.58; color: #cbd5e1; }
     #lobby-view.is-auth-view #auth-card {
       grid-column: 2;
       grid-row: 1;
@@ -1060,8 +1075,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     @media (max-width: 1200px) {
       #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr 1fr; }
-      .hero-split { grid-template-columns: 1fr; gap: 1.25rem; }
-      .hero-visual-card { aspect-ratio: 16 / 9; max-width: 440px; }
+      .hero-split { max-width: 480px; gap: 1rem; }
+      .hero-visual-card { aspect-ratio: 16 / 9; }
     }
 
     @media (max-width: 900px) {
@@ -1092,9 +1107,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #lobby-view.is-auth-view { padding: 60px 0 2.5rem; }
       #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; padding: 1.25rem 0.9rem 1rem; gap: 1.25rem; }
       #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; align-items: center; text-align: center; padding: 0.5rem 0; }
-      .hero-copy { align-items: center; text-align: center; }
-      .hero-actions { justify-content: center; }
-      .hero-visual-card { aspect-ratio: 16 / 9; max-width: 420px; margin: 0 auto; }
+      .hero-split { max-width: 440px; }
+      .hero-copy { align-items: center; text-align: center; padding: 1.1rem; }
+      .hero-visual-card { aspect-ratio: 16 / 9; margin: 0 auto; }
       #lobby-header.auth-centered h1 { justify-content: center !important; }
       #lobby-header.auth-centered h1 img { width: 46px; height: 46px; }
       #lobby-view.is-auth-view #auth-card {
@@ -1362,15 +1377,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <span class="hero-badge hero-only">⚡ Up to 500 Participants • Multi-Room &amp; HD Voice</span>
             <h2 class="hero-headline hero-only">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
             <p class="hero-desc hero-only">Host instant or scheduled meetings with multi-room breakout transfers in one link, anti-feedback HD voice, AI virtual backgrounds, collaborative whiteboard, and Discord-style chat.</p>
-            <div class="hero-actions hero-only">
-              <button type="button" id="hero-start-btn">🚀 Get Started</button>
-              <button type="button" id="hero-features-btn" class="secondary">✨ Explore Features</button>
-              <button type="button" id="hero-about-btn" class="secondary">ℹ️ About</button>
-            </div>
           </div>
           <div class="hero-visual hero-only">
             <div class="hero-visual-card">
-              <img id="hero-meeting-img" src="/hero-image" alt="Fire-Hub Video Conferencing Team" onerror="const sp=this.closest('.hero-split'); this.closest('.hero-visual')?.classList.add('hidden'); if(sp) sp.style.gridTemplateColumns='1fr';" />
+              <img id="hero-meeting-img" src="/hero-image" alt="Fire-Hub Video Conferencing Team" onerror="this.closest('.hero-visual')?.classList.add('hidden');" />
               <div class="hero-visual-caption">
                 <span class="hero-live-pill">● Live 1080p HD</span>
                 <span>Multi-Room &amp; HD Audio</span>
@@ -1916,7 +1926,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </footer>
   </div>
   <script>
-    const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
+  const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
     const MIC_CONSTRAINTS = {
       echoCancellation: { ideal: true },
@@ -3920,15 +3930,95 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
     }
 
-    function drawRecorderFrame(ctx) {
-      const stageEl = document.getElementById("stage");
-      const stageRect = stageEl?.getBoundingClientRect();
-      const sw = Math.max(640, Math.round(stageRect?.width || 1280));
-      const sh = Math.max(360, Math.round(stageRect?.height || 720));
-      const w = recCanvas.width, h = recCanvas.height;
-      const scale = Math.min(w / sw, h / sh);
-      const ox = (w - sw * scale) / 2, oy = (h - sh * scale) / 2;
+    function drawRecorderTile(ctx, tile, rx, ry, rw, rh, bgSurf, textMuted) {
+      if (rw <= 4 || rh <= 4) return;
+      const isSpeaking = tile.classList.contains("speaking");
 
+      ctx.save();
+      drawRoundedRectPath(ctx, rx, ry, rw, rh, 12);
+      ctx.clip();
+      ctx.fillStyle = bgSurf;
+      ctx.fillRect(rx, ry, rw, rh);
+
+      const vid = tile.querySelector("video"), ph = tile.querySelector(".placeholder");
+      if (vid && ph && ph.classList.contains("hidden") && vid.readyState >= 2 && vid.videoWidth > 0) {
+        drawCovered(ctx, vid, rx, ry, rw, rh);
+      } else {
+        const avImg = ph?.querySelector(".avatar-circle img");
+        const avText = ph?.querySelector(".avatar-circle")?.textContent?.trim() || "U";
+        const phText = ph?.querySelector(".ph-text")?.textContent?.trim() || "Camera Off";
+
+        if (avImg && avImg.complete && avImg.naturalWidth > 0) {
+          const sq = Math.min(rw * 0.92, rh * 0.88);
+          drawCovered(ctx, avImg, rx + (rw - sq) / 2, ry + (rh - sq) / 2, sq, sq);
+          ctx.font = "500 11px system-ui, sans-serif";
+          const pw = ctx.measureText(phText).width + 14;
+          ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+          drawRoundedRectPath(ctx, rx + rw - pw - 10, ry + rh - 27, pw, 20, 6);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(phText, rx + rw - pw / 2 - 10, ry + rh - 17);
+        } else {
+          const rad = Math.min(48, Math.max(18, Math.min(rw, rh) * 0.18));
+          const cx = rx + rw / 2, cy = ry + rh / 2 - 10;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.fillStyle = "#1a73e8";
+          ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `700 ${Math.round(rad * 0.68)}px system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(avText.slice(0, 2).toUpperCase(), cx, cy);
+          ctx.restore();
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(138, 180, 248, 0.7)";
+          ctx.stroke();
+
+          ctx.fillStyle = textMuted;
+          ctx.font = "500 11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(phText, cx, cy + rad + 6);
+        }
+      }
+
+      const labelText = tile.querySelector(".label")?.textContent?.trim() || "";
+      if (labelText) {
+        ctx.font = "500 12px system-ui, sans-serif";
+        const tw = Math.min(rw - 20, ctx.measureText(labelText).width + 16);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
+        drawRoundedRectPath(ctx, rx + 8, ry + rh - 26, tw, 20, 6);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(labelText, rx + 16, ry + rh - 16, Math.max(20, tw - 16));
+      }
+
+      const tileReact = tile.querySelector(".tile-reaction")?.textContent?.trim();
+      if (tileReact) {
+        ctx.font = "22px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(tileReact, rx + 10, ry + 8);
+      }
+      ctx.restore();
+
+      drawRoundedRectPath(ctx, rx, ry, rw, rh, 12);
+      ctx.lineWidth = isSpeaking ? 3 : 1;
+      ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "transparent";
+      ctx.stroke();
+    }
+
+    function drawRecorderFrame(ctx) {
+      const w = recCanvas.width, h = recCanvas.height;
       const cs = getComputedStyle(document.documentElement);
       const bgPage = cs.getPropertyValue("--bg-page").trim() || "#202124";
       const bgSurf = cs.getPropertyValue("--bg-surface").trim() || "#3c4043";
@@ -3936,6 +4026,60 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       ctx.fillStyle = bgPage;
       ctx.fillRect(0, 0, w, h);
+
+      /* Dedicated high-clarity layout when Host is actively sharing their own screen */
+      if (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.readyState >= 2 && localScreenMirrorVideo.videoWidth > 0) {
+        const sx = 16, sy = 12, swBox = w - 32, shBox = 532;
+        ctx.save();
+        drawRoundedRectPath(ctx, sx, sy, swBox, shBox, 14);
+        ctx.clip();
+        ctx.fillStyle = "#17181b";
+        ctx.fillRect(sx, sy, swBox, shBox);
+        ctx.fillStyle = "#8ab4f8";
+        ctx.font = "600 13px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(`🖥️ ${getDisplayName()} (Host Screen Share)`, sx + 14, sy + 8);
+        drawContained(ctx, localScreenMirrorVideo, sx + 10, sy + 30, swBox - 20, shBox - 38);
+        ctx.restore();
+
+        const stripTiles = Array.from(videoGrid.querySelectorAll(".video-tile")).slice(0, 6);
+        if (stripTiles.length > 0) {
+          const gap = 12;
+          const tileW = Math.min(252, Math.floor((w - 32 - (stripTiles.length - 1) * gap) / stripTiles.length));
+          const tileH = Math.min(148, Math.round((tileW * 9) / 16));
+          const totalStripW = stripTiles.length * tileW + (stripTiles.length - 1) * gap;
+          const startX = Math.round((w - totalStripW) / 2);
+          const ty = 556 + Math.round((152 - tileH) / 2);
+          stripTiles.forEach((tile, idx) => {
+            drawRecorderTile(ctx, tile, startX + idx * (tileW + gap), ty, tileW, tileH, bgSurf, textMuted);
+          });
+        }
+
+        if (!captionBar.classList.contains("hidden")) {
+          const capMsg = `${captionSpeaker.textContent} ${captionText.textContent}`.trim();
+          if (capMsg) {
+            const cw = Math.min(w - 80, 760), cx = (w - cw) / 2, cy = sy + shBox - 46;
+            ctx.fillStyle = "rgba(32, 33, 36, 0.9)";
+            drawRoundedRectPath(ctx, cx, cy, cw, 34, 10);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "500 14px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(capMsg, cx + cw / 2, cy + 17, cw - 20);
+          }
+        }
+        try { recVideoTrack?.requestFrame?.(); } catch {}
+        return;
+      }
+
+      const stageEl = document.getElementById("stage");
+      const stageRect = stageEl?.getBoundingClientRect();
+      const sw = Math.max(640, Math.round(stageRect?.width || 1280));
+      const sh = Math.max(360, Math.round(stageRect?.height || 720));
+      const scale = Math.min(w / sw, h / sh);
+      const ox = (w - sw * scale) / 2, oy = (h - sh * scale) / 2;
 
       ctx.save();
       ctx.translate(ox, oy);
@@ -3986,90 +4130,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       for (const tile of Array.from(videoGrid.querySelectorAll(".video-tile"))) {
         const r = rel(tile);
-        if (r.w <= 4 || r.h <= 4 || r.y + r.h < 0 || r.y > sh) continue;
-        const isSpeaking = tile.classList.contains("speaking");
-
-        ctx.save();
-        drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12);
-        ctx.clip();
-        ctx.fillStyle = bgSurf;
-        ctx.fillRect(r.x, r.y, r.w, r.h);
-
-        const vid = tile.querySelector("video"), ph = tile.querySelector(".placeholder");
-        if (vid && ph && ph.classList.contains("hidden") && vid.readyState >= 2 && vid.videoWidth > 0) {
-          drawCovered(ctx, vid, r.x, r.y, r.w, r.h);
-        } else {
-          const avImg = ph?.querySelector(".avatar-circle img");
-          const avText = ph?.querySelector(".avatar-circle")?.textContent?.trim() || "U";
-          const phText = ph?.querySelector(".ph-text")?.textContent?.trim() || "Camera Off";
-
-          if (avImg && avImg.complete && avImg.naturalWidth > 0) {
-            const sq = Math.min(r.w * 0.92, r.h * 0.88);
-            drawCovered(ctx, avImg, r.x + (r.w - sq) / 2, r.y + (r.h - sq) / 2, sq, sq);
-            ctx.font = "500 11px system-ui, sans-serif";
-            const pw = ctx.measureText(phText).width + 14;
-            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-            drawRoundedRectPath(ctx, r.x + r.w - pw - 10, r.y + r.h - 27, pw, 20, 6);
-            ctx.fill();
-            ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(phText, r.x + r.w - pw / 2 - 10, r.y + r.h - 17);
-          } else {
-            const rad = Math.min(48, Math.max(20, Math.min(r.w, r.h) * 0.16));
-            const cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 10;
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-            ctx.clip();
-            ctx.fillStyle = "#1a73e8";
-            ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-            ctx.fillStyle = "#ffffff";
-            ctx.font = `700 ${Math.round(rad * 0.68)}px system-ui, sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(avText.slice(0, 2).toUpperCase(), cx, cy);
-            ctx.restore();
-            ctx.beginPath();
-            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "rgba(138, 180, 248, 0.7)";
-            ctx.stroke();
-
-            ctx.fillStyle = textMuted;
-            ctx.font = "500 12px system-ui, sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "top";
-            ctx.fillText(phText, cx, cy + rad + 8);
-          }
-        }
-
-        const labelText = tile.querySelector(".label")?.textContent?.trim() || "";
-        if (labelText) {
-          ctx.font = "500 12px system-ui, sans-serif";
-          const tw = Math.min(r.w - 24, ctx.measureText(labelText).width + 16);
-          ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-          drawRoundedRectPath(ctx, r.x + 10, r.y + r.h - 28, tw, 21, 6);
-          ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.fillText(labelText, r.x + 18, r.y + r.h - 17.5, Math.max(20, tw - 16));
-        }
-
-        const tileReact = tile.querySelector(".tile-reaction")?.textContent?.trim();
-        if (tileReact) {
-          ctx.font = "22px system-ui, sans-serif";
-          ctx.textAlign = "left";
-          ctx.textBaseline = "top";
-          ctx.fillText(tileReact, r.x + 12, r.y + 10);
-        }
-        ctx.restore();
-
-        drawRoundedRectPath(ctx, r.x, r.y, r.w, r.h, 12);
-        ctx.lineWidth = isSpeaking ? 3 : 1;
-        ctx.strokeStyle = isSpeaking ? "#8ab4f8" : "transparent";
-        ctx.stroke();
+        if (r.y + r.h < 0 || r.y > sh) continue;
+        drawRecorderTile(ctx, tile, r.x, r.y, r.w, r.h, bgSurf, textMuted);
       }
 
       if (!captionBar.classList.contains("hidden")) {
@@ -5063,7 +5125,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (err.name === "NotReadableError" || err.name === "TrackStartError") showNoticeBanner(`⚠️ ${typeLabel} is already in use by another app.`, "denied", 5000);
       else showNoticeBanner(`❌ Could not enable ${typeLabel}: ${err.message}`, "denied", 5000);
     }
-
     /* --- HD Clear Voice, Anti-Feedback Engine & Live Voice FX --- */
     const VOICE_PRESET_INFO = {
       none: { label: "Normal (HD Clear Voice)", defaultPitch: 0 }, deep: { label: "Deep Bass (HD)", defaultPitch: -4.0 },
@@ -5814,6 +5875,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       fxPreviewVideo.srcObject = null; stopFxPipeline(); stopRawCamStream();
       setTilePlaceholder("local", false, "Camera Disabled"); updateFxModalUI(); updateControlButtons();
     }
+    function attachLocalScreenMirror(mediaStreamTrack) {
+      if (!mediaStreamTrack) return;
+      if (localScreenMirrorVideo) {
+        try { localScreenMirrorVideo.pause(); localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo.remove(); } catch {}
+        localScreenMirrorVideo = null;
+      }
+      const v = document.createElement("video");
+      v.muted = true;
+      v.autoplay = true;
+      v.playsInline = true;
+      v.style.cssText = "position:fixed;width:2px;height:2px;opacity:0.001;pointer-events:none;left:-9999px;";
+      v.srcObject = new MediaStream([mediaStreamTrack]);
+      audioContainer.appendChild(v);
+      v.play().catch(() => {});
+      localScreenMirrorVideo = v;
+    }
     function updateRemoteScreenAudioLabel(participant, presenterName) {
       if (!participant || screenStage.classList.contains("hidden")) return;
       const audioPub = participant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio);
@@ -5840,7 +5917,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       screenStage.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden"); screenStageVideo.classList.remove("hidden"); screenStageVideo.srcObject = null;
       resetScreenZoom();
       screenZoomStage.style.width = ""; screenZoomStage.style.height = "";
-      if (localScreenMirrorVideo) { localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo = null; }
+      if (localScreenMirrorVideo) {
+        try { localScreenMirrorVideo.pause(); localScreenMirrorVideo.srcObject = null; localScreenMirrorVideo.remove(); } catch {}
+        localScreenMirrorVideo = null;
+      }
       requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
     }
     async function stopScreenShare(notifyServer = true) {
@@ -5863,7 +5943,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       isSharingScreen = true; screenShareApproved = false; screenRequestPending = false;
       sendSignal({ type: "screen_share_started" });
       const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShare);
-      if (pub?.track?.mediaStreamTrack) { localScreenMirrorVideo = document.createElement("video"); localScreenMirrorVideo.muted = true; localScreenMirrorVideo.autoplay = true; localScreenMirrorVideo.playsInline = true; localScreenMirrorVideo.srcObject = new MediaStream([pub.track.mediaStreamTrack]); localScreenMirrorVideo.play().catch(() => {}); }
+      if (pub?.track?.mediaStreamTrack) attachLocalScreenMirror(pub.track.mediaStreamTrack);
+      syncAllAudioToRecorder();
       const hasScreenAudio = Boolean(lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio)?.track);
       screenStage.classList.remove("hidden"); screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
       resetScreenZoom();
@@ -6016,7 +6097,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           setTilePlaceholder("local", true, "Camera Disabled");
         }
         else if (pub.source === LivekitClient.Track.Source.Microphone && pub.track?.mediaStreamTrack) { startLocalVoiceMonitor(pub.track.mediaStreamTrack); attachAudioTrackToRecorder(pub.track.mediaStreamTrack); syncWhisperAudioTracks(); }
-        else if (pub.source === LivekitClient.Track.Source.ScreenShare && pub.track?.mediaStreamTrack) pub.track.mediaStreamTrack.contentHint = "detail";
+        else if (pub.source === LivekitClient.Track.Source.ScreenShare && pub.track?.mediaStreamTrack) {
+          pub.track.mediaStreamTrack.contentHint = "detail";
+          if (!localScreenMirrorVideo) attachLocalScreenMirror(pub.track.mediaStreamTrack);
+        }
         else if (pub.source === LivekitClient.Track.Source.ScreenShareAudio && pub.track?.mediaStreamTrack) { attachAudioTrackToRecorder(pub.track.mediaStreamTrack); syncWhisperAudioTracks(); }
         scheduleParticipantsRender();
       });
@@ -6424,7 +6508,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     copyCallLinkBtn.onclick = () => copyText(getMeetingUrl(currentRoomId), copyCallLinkBtn);
-
     async function performLeaveMeeting() {
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); wsPingTimer = null;
       clearInterval(realtimeSyncTimer); realtimeSyncTimer = null; clearTimeout(subSyncTimer); subSyncTimer = null; appliedTrackQuality.clear();
@@ -6739,9 +6822,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     document.getElementById("nav-action-btn")?.addEventListener("click", redirectToCreateMeetingPage);
-    document.getElementById("hero-start-btn")?.addEventListener("click", redirectToCreateMeetingPage);
-    document.getElementById("hero-features-btn")?.addEventListener("click", () => navigateLobbySection("features"));
-    document.getElementById("hero-about-btn")?.addEventListener("click", () => navigateLobbySection("about"));
     document.querySelectorAll(".feature-card[data-fn]").forEach(card => {
       card.addEventListener("click", () => goToAppFunction(card.dataset.fn));
     });
@@ -7736,8 +7816,7 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
-
-HOST_MARKER_SCRIPT = r"""import ctypes
+    HOST_MARKER_SCRIPT = r"""import ctypes
 import tkinter as tk
 
 try:
@@ -8380,7 +8459,9 @@ async def get_recording_file(filename: str, request: Request, download: int = 0,
         return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type=mime)
     headers["Content-Length"] = str(file_size)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type=mime)
-    # --- Non-blocking WebSocket Queue Fan-Out ---
+
+
+# --- Non-blocking WebSocket Queue Fan-Out ---
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
