@@ -37,7 +37,7 @@ BASE_DIR = Path(__file__).parent
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "meetings.db")))
 RECORDINGS_DIR = Path(os.getenv("RECORDINGS_DIR", str(BASE_DIR / "recordings")))
 CHAT_UPLOADS_DIR = Path(os.getenv("CHAT_UPLOADS_DIR", str(BASE_DIR / "chat_uploads")))
-MARKER_EXE_PATH = BASE_DIR / "host_marker.exe"
+MARKER_INSTALLER_EXE_PATH = BASE_DIR / "FireHub-Marker-Setup.exe"
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
 CHAT_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1925,7 +1925,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
         <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
-        <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Launch above Windows Desktop (.exe marker stays visible when browser is minimized)">💻 Desktop Marker (.exe)</button>
+        <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Open or download the Windows Desktop Marker Installer">💿 Desktop Marker Installer</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
@@ -7256,38 +7256,49 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       amState.history = []; redrawAppMarker(); syncAppMarkerUI();
       return await _origLeaveWithMarker();
     };
-    async function launchDesktopMarkerAboveAll() {
-      controlsDock.classList.remove("more-open");
-      if (typeof setAppDrawMode === "function") setAppDrawMode(false);
-      try {
-        const res = await fetch("/api/launch-desktop-marker", { method: "POST" });
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          const label = data.mode === "exe" ? "host_marker.exe" : "Desktop Marker";
-          showNoticeBanner(`💻 ${label} launched! You can minimize your browser now.`, "approved", 4500);
-          return;
-        }
-      } catch {}
-      try {
-        const exeCheck = await fetch("/api/host-marker.exe", { method: "HEAD" });
-        if (exeCheck.ok) {
-          const a = document.createElement("a");
-          a.href = "/api/host-marker.exe";
-          a.download = "host_marker.exe";
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          showNoticeBanner("💻 Downloaded host_marker.exe — double-click it to float above your desktop even when minimized!", "approved", 6000);
-          return;
-        }
-      } catch {}
+    function triggerFileDownload(url, filename) {
       const a = document.createElement("a");
-      a.href = "/api/host-marker";
-      a.download = "host_marker.pyw";
+      a.href = url;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      showNoticeBanner("💻 Downloaded host_marker.pyw — double-click it to float above your desktop even when minimized!", "approved", 6000);
+    }
+
+    async function launchDesktopMarkerAboveAll() {
+      controlsDock.classList.remove("more-open");
+      if (typeof setAppDrawMode === "function") setAppDrawMode(false);
+      const loadingBanner = showNoticeBanner("⏳ Preparing Desktop Marker Installer...", "", 0);
+      try {
+        const res = await fetch("/api/launch-marker-installer", { method: "POST" });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          loadingBanner?.remove();
+          const fname = data.filename || (data.mode === "exe" ? "FireHub-Marker-Setup.exe" : "FireHub-Marker-Setup.pyw");
+          const dlUrl = data.download_url || (data.mode === "exe" ? "/api/marker-installer.exe" : "/api/marker-installer");
+          const card = showNoticeBanner(`💿 ${fname} launched! Follow the Setup Wizard to install.`, "approved", 8000);
+          const dlBtn = document.createElement("button");
+          dlBtn.type = "button";
+          dlBtn.className = "secondary";
+          dlBtn.style.padding = "0.3rem 0.65rem";
+          dlBtn.textContent = "⬇️ Save Installer";
+          dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
+          card.appendChild(dlBtn);
+          return;
+        }
+      } catch {}
+      try {
+        const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
+        loadingBanner?.remove();
+        if (exeCheck.ok) {
+          triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
+          showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — run it to install Desktop Marker!", "approved", 6000);
+          return;
+        }
+      } catch {}
+      loadingBanner?.remove();
+      triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.pyw");
+      showNoticeBanner("💿 Downloading FireHub-Marker-Setup.pyw — double-click it to install Desktop Marker!", "approved", 6000);
     }
 
     document.getElementById("desktop-marker-menu-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
@@ -8226,8 +8237,227 @@ toolbar.mainloop()
 """
 
 
+HOST_MARKER_INSTALLER_SCRIPT = r"""import base64
+import ctypes
+import os
+import shutil
+import subprocess
+import sys
+import winreg
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox
+
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+EMBEDDED_MARKER_B64 = "__MARKER_B64__"
+APP_NAME = "Fire-Hub Desktop Marker"
+REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\FireHubDesktopMarker"
+CREATE_NO_WINDOW = 0x08000000
+
+
+def find_bundled_marker_exe() -> Path | None:
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "host_marker.exe")
+    candidates.append(Path(__file__).resolve().parent / "host_marker.exe")
+    for p in candidates:
+        if p.is_file() and p.stat().st_size > 0:
+            return p
+    return None
+
+
+def create_shortcut(lnk_path: Path, target: str, args: str, workdir: str):
+    lnk_path.parent.mkdir(parents=True, exist_ok=True)
+    ps_script = (
+        '$ws = New-Object -ComObject WScript.Shell; '
+        '$sc = $ws.CreateShortcut($env:FH_LNK); '
+        '$sc.TargetPath = $env:FH_TARGET; '
+        'if ($env:FH_ARGS) { $sc.Arguments = $env:FH_ARGS }; '
+        '$sc.WorkingDirectory = $env:FH_WORKDIR; '
+        '$sc.Description = "Fire-Hub Desktop Marker"; '
+        '$sc.Save()'
+    )
+    env = os.environ.copy()
+    env["FH_LNK"] = str(lnk_path)
+    env["FH_TARGET"] = target
+    env["FH_ARGS"] = args
+    env["FH_WORKDIR"] = workdir
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=CREATE_NO_WINDOW,
+        check=True,
+    )
+
+
+def default_install_dir() -> str:
+    local_app = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    return str(Path(local_app) / "Programs" / "Fire-Hub Desktop Marker")
+
+
+root = tk.Tk()
+root.title(f"{APP_NAME} Setup")
+root.configure(bg="#0f172a")
+root.resizable(False, False)
+w, h = 500, 350
+sx = max(20, (root.winfo_screenwidth() - w) // 2)
+sy = max(20, (root.winfo_screenheight() - h) // 2)
+root.geometry(f"{w}x{h}+{sx}+{sy}")
+
+install_dir_var = tk.StringVar(value=default_install_dir())
+desktop_sc_var = tk.BooleanVar(value=True)
+start_menu_var = tk.BooleanVar(value=True)
+launch_after_var = tk.BooleanVar(value=True)
+status_var = tk.StringVar(value="Ready to install Fire-Hub Desktop Marker.")
+
+hdr = tk.Frame(root, bg="#111827", padx=18, pady=14)
+hdr.pack(fill="x")
+tk.Label(hdr, text="💿 Fire-Hub Desktop Marker Setup", bg="#111827", fg="#38bdf8", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+tk.Label(hdr, text="Install floating screen annotation toolbar onto this Windows PC", bg="#111827", fg="#94a3b8", font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 0))
+
+body = tk.Frame(root, bg="#0f172a", padx=18, pady=14)
+body.pack(fill="both", expand=True)
+
+tk.Label(body, text="Destination Folder:", bg="#0f172a", fg="#e2e8f0", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+path_row = tk.Frame(body, bg="#0f172a")
+path_row.pack(fill="x", pady=(4, 10))
+path_entry = tk.Entry(path_row, textvariable=install_dir_var, bg="#1e293b", fg="#f8fafc", insertbackground="#f8fafc", relief="flat", font=("Segoe UI", 9))
+path_entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 6))
+
+
+def browse_dir():
+    chosen = filedialog.askdirectory(initialdir=install_dir_var.get() or str(Path.home()))
+    if chosen:
+        install_dir_var.set(str(Path(chosen) / "Fire-Hub Desktop Marker"))
+
+
+tk.Button(path_row, text="Browse...", command=browse_dir, bg="#334155", fg="#f8fafc", relief="flat", padx=10, pady=5, font=("Segoe UI", 9)).pack(side="left")
+
+for var, txt in [
+    (desktop_sc_var, "Create a Desktop shortcut"),
+    (start_menu_var, "Create Start Menu shortcuts (includes Uninstaller)"),
+    (launch_after_var, "Launch Fire-Hub Desktop Marker after installation"),
+]:
+    tk.Checkbutton(
+        body, text=txt, variable=var,
+        bg="#0f172a", fg="#e2e8f0", selectcolor="#1e293b",
+        activebackground="#0f172a", activeforeground="#38bdf8",
+        font=("Segoe UI", 9),
+    ).pack(anchor="w", pady=2)
+
+tk.Label(body, textvariable=status_var, bg="#0f172a", fg="#67e8f9", font=("Segoe UI", 9)).pack(anchor="w", pady=(12, 0))
+
+footer = tk.Frame(root, bg="#111827", padx=18, pady=12)
+footer.pack(fill="x", side="bottom")
+
+
+def run_install():
+    try:
+        dest = Path(install_dir_var.get().strip())
+        if not str(dest):
+            messagebox.showerror("Invalid Path", "Please choose an installation folder.")
+            return
+        install_btn.config(state="disabled")
+        status_var.set("Installing files...")
+        root.update_idletasks()
+
+        try:
+            subprocess.run(["taskkill", "/f", "/im", "host_marker.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+        except Exception:
+            pass
+
+        dest.mkdir(parents=True, exist_ok=True)
+        bundled_exe = find_bundled_marker_exe()
+        if bundled_exe:
+            target_exe = dest / "host_marker.exe"
+            shutil.copy2(bundled_exe, target_exe)
+            launch_cmd = [str(target_exe)]
+            sc_target, sc_args = str(target_exe), ""
+        else:
+            pyw_path = dest / "host_marker.pyw"
+            pyw_path.write_bytes(base64.b64decode(EMBEDDED_MARKER_B64))
+            exe = Path(sys.executable)
+            pythonw = exe.with_name("pythonw.exe")
+            runner = str(pythonw if pythonw.exists() else exe)
+            launch_cmd = [runner, str(pyw_path)]
+            sc_target, sc_args = runner, f'"{pyw_path}"'
+
+        start_dir = Path(os.environ.get("APPDATA") or str(Path.home())) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / APP_NAME
+        desktop_lnk = Path.home() / "Desktop" / f"{APP_NAME}.lnk"
+
+        uninstall_bat = dest / "uninstall.bat"
+        uninstall_bat.write_text(
+            "@echo off\n"
+            "taskkill /f /im host_marker.exe >nul 2>&1\n"
+            f'del /f /q "{desktop_lnk}" >nul 2>&1\n'
+            f'rmdir /s /q "{start_dir}" >nul 2>&1\n'
+            f'reg delete "HKCU\\{REG_KEY}" /f >nul 2>&1\n'
+            f'start "" /b cmd /c "timeout /t 1 /nobreak >nul & rmdir /s /q \\"{dest}\\""\n'
+            "exit /b 0\n",
+            encoding="utf-8",
+        )
+
+        status_var.set("Creating shortcuts...")
+        root.update_idletasks()
+        if desktop_sc_var.get():
+            create_shortcut(desktop_lnk, sc_target, sc_args, str(dest))
+        if start_menu_var.get():
+            create_shortcut(start_dir / f"{APP_NAME}.lnk", sc_target, sc_args, str(dest))
+            create_shortcut(start_dir / f"Uninstall {APP_NAME}.lnk", "cmd.exe", f'/c "{uninstall_bat}"', str(dest))
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_KEY) as k:
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
+            winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, "1.0.0")
+            winreg.SetValueEx(k, "Publisher", 0, winreg.REG_SZ, "Fire-Hub")
+            winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(dest))
+            winreg.SetValueEx(k, "UninstallString", 0, winreg.REG_SZ, f'cmd.exe /c "{uninstall_bat}"')
+            winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
+            winreg.SetValueEx(k, "NoRepair", 0, winreg.REG_DWORD, 1)
+
+        status_var.set("Installation complete!")
+        if launch_after_var.get():
+            flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            subprocess.Popen(launch_cmd, cwd=str(dest), creationflags=flags, close_fds=True)
+        messagebox.showinfo("Setup Complete", f"{APP_NAME} was installed successfully to:\n{dest}")
+        root.destroy()
+    except Exception as exc:
+        install_btn.config(state="normal")
+        status_var.set("Installation failed.")
+        messagebox.showerror("Install Error", str(exc))
+
+
+tk.Button(footer, text="Cancel", command=root.destroy, bg="#334155", fg="#f8fafc", relief="flat", padx=14, pady=6, font=("Segoe UI", 9, "bold")).pack(side="right")
+install_btn = tk.Button(footer, text="Install", command=run_install, bg="#06b6d4", fg="#04131a", relief="flat", padx=18, pady=6, font=("Segoe UI", 9, "bold"))
+install_btn.pack(side="right", padx=(0, 8))
+
+root.mainloop()
+"""
+
+
+def _render_installer_pyw() -> str:
+    b64 = base64.b64encode(HOST_MARKER_SCRIPT.encode("utf-8")).decode("ascii")
+    return HOST_MARKER_INSTALLER_SCRIPT.replace("__MARKER_B64__", b64)
+
+
 def _find_existing_marker_exe() -> Path | None:
     for candidate in (MARKER_EXE_PATH, BASE_DIR / "dist" / "host_marker.exe"):
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            return candidate
+    return None
+
+
+def _find_existing_installer_exe() -> Path | None:
+    for candidate in (MARKER_INSTALLER_EXE_PATH, BASE_DIR / "dist" / "FireHub-Marker-Setup.exe"):
         if candidate.is_file() and candidate.stat().st_size > 0:
             return candidate
     return None
@@ -8242,11 +8472,7 @@ def _build_marker_exe() -> Path | None:
     marker_pyw = BASE_DIR / "host_marker.pyw"
     marker_pyw.write_text(HOST_MARKER_SCRIPT, encoding="utf-8")
     pyinstaller_bin = shutil.which("pyinstaller")
-    cmd = (
-        [pyinstaller_bin]
-        if pyinstaller_bin
-        else [sys.executable, "-m", "PyInstaller"]
-    )
+    cmd = [pyinstaller_bin] if pyinstaller_bin else [sys.executable, "-m", "PyInstaller"]
     build_dir = BASE_DIR / "_marker_build"
     try:
         proc = subprocess.run(
@@ -8266,6 +8492,46 @@ def _build_marker_exe() -> Path | None:
         )
         if proc.returncode == 0 and MARKER_EXE_PATH.is_file():
             return MARKER_EXE_PATH
+    except Exception:
+        pass
+    finally:
+        shutil.rmtree(build_dir, ignore_errors=True)
+    return None
+
+
+def _build_marker_installer_exe() -> Path | None:
+    existing = _find_existing_installer_exe()
+    if existing:
+        return existing
+    if os.name != "nt":
+        return None
+    marker_exe = _build_marker_exe()
+    if not marker_exe:
+        return None
+    setup_pyw = BASE_DIR / "FireHub-Marker-Setup.pyw"
+    setup_pyw.write_text(_render_installer_pyw(), encoding="utf-8")
+    pyinstaller_bin = shutil.which("pyinstaller")
+    cmd = [pyinstaller_bin] if pyinstaller_bin else [sys.executable, "-m", "PyInstaller"]
+    build_dir = BASE_DIR / "_installer_build"
+    try:
+        proc = subprocess.run(
+            cmd + [
+                "--onefile",
+                "--noconsole",
+                "--name", "FireHub-Marker-Setup",
+                "--add-data", f"{marker_exe};.",
+                "--distpath", str(BASE_DIR),
+                "--workpath", str(build_dir),
+                "--specpath", str(build_dir),
+                str(setup_pyw),
+            ],
+            cwd=str(BASE_DIR),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=240,
+        )
+        if proc.returncode == 0 and MARKER_INSTALLER_EXE_PATH.is_file():
+            return MARKER_INSTALLER_EXE_PATH
     except Exception:
         pass
     finally:
@@ -8293,13 +8559,72 @@ async def download_host_marker_exe(request: Request):
     if not exe_path and request.method == "GET":
         exe_path = await asyncio.to_thread(_build_marker_exe)
     if not exe_path:
-        raise HTTPException(status_code=404, detail="host_marker.exe not available yet (install PyInstaller or use host_marker.pyw).")
+        raise HTTPException(status_code=404, detail="host_marker.exe not available yet (install PyInstaller).")
     return FileResponse(
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
         filename="host_marker.exe",
         headers={"X-Content-Type-Options": "nosniff"},
     )
+
+
+@app.get("/api/marker-installer")
+async def download_marker_installer(request: Request):
+    require_request_user(request)
+    return Response(
+        content=_render_installer_pyw(),
+        media_type="text/x-python",
+        headers={
+            "Content-Disposition": 'attachment; filename="FireHub-Marker-Setup.pyw"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@app.api_route("/api/marker-installer.exe", methods=["GET", "HEAD"])
+async def download_marker_installer_exe(request: Request):
+    require_request_user(request)
+    exe_path = _find_existing_installer_exe()
+    if not exe_path and request.method == "GET":
+        exe_path = await asyncio.to_thread(_build_marker_installer_exe)
+    if not exe_path:
+        raise HTTPException(status_code=404, detail="FireHub-Marker-Setup.exe not available yet (install PyInstaller).")
+    return FileResponse(
+        exe_path,
+        media_type="application/vnd.microsoft.portable-executable",
+        filename="FireHub-Marker-Setup.exe",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
+@app.post("/api/launch-marker-installer")
+async def launch_marker_installer(request: Request):
+    require_request_user(request)
+    require_main_host(request)
+    if os.name != "nt":
+        raise HTTPException(status_code=400, detail="Windows installer is only supported on Windows.")
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    exe_path = _find_existing_installer_exe() or await asyncio.to_thread(_build_marker_installer_exe)
+    if exe_path:
+        subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
+        return {
+            "launched": True,
+            "mode": "exe",
+            "filename": "FireHub-Marker-Setup.exe",
+            "download_url": "/api/marker-installer.exe",
+        }
+    setup_path = BASE_DIR / "FireHub-Marker-Setup.pyw"
+    await asyncio.to_thread(setup_path.write_text, _render_installer_pyw(), encoding="utf-8")
+    exe = Path(sys.executable)
+    pythonw = exe.with_name("pythonw.exe")
+    runner = str(pythonw if pythonw.exists() else exe)
+    subprocess.Popen([runner, str(setup_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
+    return {
+        "launched": True,
+        "mode": "pyw",
+        "filename": "FireHub-Marker-Setup.pyw",
+        "download_url": "/api/marker-installer",
+    }
 
 
 @app.post("/api/launch-desktop-marker")
@@ -8309,9 +8634,7 @@ async def launch_desktop_marker(request: Request):
     if os.name != "nt":
         raise HTTPException(status_code=400, detail="Desktop marker launcher is for Windows.")
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    exe_path = _find_existing_marker_exe()
-    if not exe_path:
-        exe_path = await asyncio.to_thread(_build_marker_exe)
+    exe_path = _find_existing_marker_exe() or await asyncio.to_thread(_build_marker_exe)
     if exe_path:
         subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
         return {"launched": True, "mode": "exe"}
@@ -8322,7 +8645,6 @@ async def launch_desktop_marker(request: Request):
     runner = str(pythonw if pythonw.exists() else exe)
     subprocess.Popen([runner, str(marker_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
     return {"launched": True, "mode": "pyw"}
-
 
 @app.get("/api/owner-status")
 async def owner_status(request: Request):
