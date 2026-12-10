@@ -874,13 +874,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       justify-content: center;
       gap: 0.78rem;
       min-width: 0;
-      padding: 1.25rem 1.4rem;
-      border-radius: 18px;
-      background: linear-gradient(180deg, rgba(8, 14, 20, 0.56) 0%, rgba(8, 14, 20, 0.72) 100%);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(0, 238, 255, 0.14);
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
+      padding: 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
     }
     .hero-visual {
       width: 100%;
@@ -993,7 +992,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       color: #f8fafc;
       text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
     }
-    .hero-desc { margin: 0; font-size: 0.93rem; line-height: 1.58; color: #cbd5e1; }
+    .hero-desc { margin: 0; font-size: 0.93rem; line-height: 1.58; color: #e2e8f0; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85); }
     #lobby-view.is-auth-view #auth-card {
       grid-column: 2;
       grid-row: 1;
@@ -1108,7 +1107,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #lobby-view.is-auth-view #hero-home { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; padding: 1.25rem 0.9rem 1rem; gap: 1.25rem; }
       #lobby-view.is-auth-view #lobby-header.auth-centered { grid-column: 1; grid-row: 1; align-items: center; text-align: center; padding: 0.5rem 0; }
       .hero-split { max-width: 440px; }
-      .hero-copy { align-items: center; text-align: center; padding: 1.1rem; }
+      .hero-copy { align-items: center; text-align: center; padding: 0; }
       .hero-visual-card { aspect-ratio: 16 / 9; margin: 0 auto; }
       #lobby-header.auth-centered h1 { justify-content: center !important; }
       #lobby-header.auth-centered h1 img { width: 46px; height: 46px; }
