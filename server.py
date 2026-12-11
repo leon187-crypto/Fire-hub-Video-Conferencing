@@ -4148,8 +4148,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function fixWebmSeekable(rawBlob, durationMs) {
       return new Promise((resolve) => {
-        if (typeof ysFixWebmDuration === "function") { try { ysFixWebmDuration(rawBlob, durationMs, (b) => resolve(b || rawBlob), { logger: false }); return; } catch {} }
-        resolve(rawBlob);
+        let done = false;
+        const finish = (b) => { if (!done) { done = true; resolve(b || rawBlob); } };
+        const timer = setTimeout(() => finish(rawBlob), 1500);
+        if (typeof ysFixWebmDuration === "function") {
+          try {
+            ysFixWebmDuration(rawBlob, durationMs, (b) => { clearTimeout(timer); finish(b || rawBlob); }, { logger: false });
+            return;
+          } catch {}
+        }
+        clearTimeout(timer);
+        finish(rawBlob);
       });
     }
 
@@ -4210,10 +4219,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
 
         const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...recAudioDest.stream.getAudioTracks()]);
-        const isIosOrSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-        const codecCandidates = isIosOrSafari
-          ? ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"]
-          : ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4"];
+        const codecCandidates = [
+          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+          "video/mp4;codecs=avc1,mp4a.40.2",
+          "video/mp4;codecs=h264,aac",
+          "video/mp4",
+          "video/webm;codecs=vp8,opus",
+          "video/webm;codecs=vp9,opus",
+          "video/webm"
+        ];
         let mimeType = "";
         for (const c of codecCandidates) {
           if (MediaRecorder.isTypeSupported(c)) { mimeType = c; break; }
@@ -4232,11 +4246,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (e.data && e.data.size > 0) recordedChunks.push(e.data);
         };
 
+        const activeRecorder = mediaRecorder;
         recStopPromise = new Promise((resolve) => {
-          mediaRecorder.onstop = async () => {
+          activeRecorder.onstop = async () => {
             const totalDurationMs = Math.max(500, Date.now() - recStartTime);
             clearInterval(recAudioSyncTimer); recAudioSyncTimer = null;
-            if (recRafId) { cancelAnimationFrame(recRafId); recRafId = null; }
+            if (typeof recRafId !== "undefined" && recRafId) { cancelAnimationFrame(recRafId); recRafId = null; }
             if (recWorker) { recWorker.postMessage("stop"); recWorker.terminate(); recWorker = null; }
             if (recWorkerUrl) { URL.revokeObjectURL(recWorkerUrl); recWorkerUrl = null; }
             if (recDrawTimer) { clearInterval(recDrawTimer); recDrawTimer = null; }
@@ -4252,14 +4267,38 @@ HTML_CONTENT = r"""<!DOCTYPE html>
               return;
             }
 
-            const actualMime = mediaRecorder?.mimeType || mimeType || (isNativeMp4 ? "video/mp4" : "video/webm");
+            const actualMime = activeRecorder?.mimeType || mimeType || (isNativeMp4 ? "video/mp4" : "video/webm");
             const actualIsMp4 = actualMime.includes("mp4");
             const rawBlob = new Blob(recordedChunks, { type: actualMime });
             recordedChunks = [];
 
             const finalBlob = actualIsMp4 ? rawBlob : await fixWebmSeekable(rawBlob, totalDurationMs);
             const ext = actualIsMp4 ? "mp4" : "webm";
-            let serverRecInfo = null;
+            const dlName = `meeting-${saveRoomId}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext}`;
+
+            /* Save immediately to Downloads BEFORE server upload so nothing can block or delay it */
+            const dlHref = URL.createObjectURL(finalBlob);
+            const triggerRecSave = () => {
+              const a = document.createElement("a");
+              a.href = dlHref;
+              a.download = dlName;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            };
+            triggerRecSave();
+
+            const savedBanner = showNoticeBanner(`💾 Recording saved (${dlName})!`, "approved", 12000);
+            const saveAgainBtn = document.createElement("button");
+            saveAgainBtn.type = "button";
+            saveAgainBtn.className = "secondary";
+            saveAgainBtn.style.padding = "0.3rem 0.65rem";
+            saveAgainBtn.textContent = "⬇️ Save Again";
+            saveAgainBtn.onclick = triggerRecSave;
+            savedBanner.appendChild(saveAgainBtn);
+            setTimeout(() => URL.revokeObjectURL(dlHref), 60000);
+
+            /* Upload copy to server in background */
             try {
               const hk = localStorage.getItem(`vc_host_key_${saveRoomId}`) || sessionStorage.getItem(`vc_host_key_${saveRoomId}`) || "";
               const resp = await fetch(`/api/recordings/${encodeURIComponent(saveRoomId)}`, {
@@ -4267,42 +4306,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 headers: { "Content-Type": actualMime, "X-Rec-Ext": ext, "X-Host-Key": hk },
                 body: finalBlob
               });
-              if (resp.ok) serverRecInfo = await resp.json();
+              if (resp.ok && isMainHostServer) loadRecordings();
             } catch {}
 
-            const fallbackName = `meeting-${saveRoomId}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext}`;
-            let dlBlob = finalBlob;
-            let dlName = fallbackName;
-            if (!actualIsMp4 && serverRecInfo?.download_url && serverRecInfo.filename?.endsWith(".mp4")) {
-              try {
-                const dlResp = await fetch(serverRecInfo.download_url);
-                const dlCt = (dlResp.headers.get("content-type") || "").toLowerCase();
-                if (dlResp.ok && !dlCt.includes("application/json")) {
-                  const fetched = await dlResp.blob();
-                  if (fetched.size > 0) {
-                    dlBlob = fetched;
-                    dlName = serverRecInfo.filename;
-                  }
-                }
-              } catch {}
-            }
-            const dlHref = URL.createObjectURL(dlBlob);
-            const a = document.createElement("a");
-            a.href = dlHref;
-            a.download = dlName;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(dlHref), 8000);
-
-            showNoticeBanner(
-              serverRecInfo?.filename
-                ? `💾 Saved ${serverRecInfo.filename} to recordings/ & Downloads!`
-                : `💾 Recording saved (${dlName})!`,
-              "approved",
-              6000
-            );
-            if (isMainHostServer) loadRecordings();
             resolve();
           };
         });
@@ -4316,7 +4322,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         showNoticeBanner(`🔴 Recording started (${isNativeMp4 ? "MP4" : "HD Video"})...`, "approved", 2500);
       } catch (err) {
         isRecordingLocally = false;
-        if (recRafId) { cancelAnimationFrame(recRafId); recRafId = null; }
+        if (typeof recRafId !== "undefined" && recRafId) { cancelAnimationFrame(recRafId); recRafId = null; }
         clearInterval(recAudioSyncTimer); recAudioSyncTimer = null;
         showNoticeBanner(`❌ Could not start recording: ${err.message}`, "denied");
       }
@@ -4334,9 +4340,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (recCtx) drawRecorderFrame(recCtx);
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
         try { mediaRecorder.requestData(); } catch {}
-        await new Promise(r => setTimeout(r, 120));
-        mediaRecorder.stop();
-        if (recStopPromise) await recStopPromise;
+        await new Promise(r => setTimeout(r, 150));
+        try { mediaRecorder.stop(); } catch {}
+        if (recStopPromise) {
+          await Promise.race([recStopPromise, new Promise(r => setTimeout(r, 4000))]);
+        }
       }
       mediaRecorder = null;
       recStopPromise = null;
