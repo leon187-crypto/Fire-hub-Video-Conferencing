@@ -393,7 +393,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .oauth-mini-btn:hover:not(:disabled) { background: var(--bg-react-hover); border-color: var(--border-strong); opacity: 1; }
     .oauth-mini-btn svg { width: 17px; height: 17px; display: block; flex-shrink: 0; }
     .user-badge-pill { font-size: 0.78rem; background: var(--bg-input); border: 1px solid var(--border-strong); color: var(--link-color); padding: 0.35rem 0.65rem; border-radius: 999px; font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #leave-confirm-modal, #kick-confirm-modal, #kicked-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 65; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    #player-modal, #img-lightbox, #cam-fx-modal, #voice-fx-modal, #leave-confirm-modal, #kick-confirm-modal, #kicked-modal, #unmute-request-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 80; display: flex; align-items: center; justify-content: center; padding: 1rem; }
     .voice-meter-wrap { width: 100%; height: 10px; background: var(--bg-input); border-radius: 999px; overflow: hidden; border: 1px solid var(--border-strong); }
     .voice-meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #1e8e3e, #8ab4f8, #f59e0b); transition: width 0.06s linear; }
     .player-box { background: var(--bg-drawer); border: 1px solid var(--border-strong); border-radius: 14px; padding: 0.85rem; width: min(95vw, 960px); max-width: 95vw; max-height: 92dvh; overflow: hidden; display: flex; flex-direction: column; gap: 0.75rem; }
@@ -490,7 +490,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .join-choice-btn { padding: 0.85rem 1rem; font-size: 0.95rem; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
     .spinner { width: 28px; height: 28px; border: 3px solid var(--border-strong); border-top-color: #8ab4f8; border-radius: 50%; animation: spin 0.9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    #banner-container { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 55; display: flex; flex-direction: column; gap: 0.5rem; width: min(92%, 520px); pointer-events: none; }
+    #banner-container { position: fixed; top: calc(18px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 75; display: flex; flex-direction: column; gap: 0.5rem; width: min(92%, 520px); pointer-events: none; }
     .banner-card { pointer-events: auto; background: var(--bg-banner); color: var(--text-main); border: 1px solid #8ab4f8; border-radius: 12px; padding: 0.75rem 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45); animation: popIn 0.2s ease-out; }
     .banner-card.approved { border-color: #1e8e3e; background: #132a1c; color: #f4f4f5; }
     .banner-card.denied { border-color: #ea4335; background: #3b1212; color: #f4f4f5; }
@@ -731,6 +731,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .hide-sm { display: none !important; }
       .mobile-only { display: inline-flex !important; }
       #mobile-view-bar { display: flex; }
+      #banner-container { top: calc(48px + env(safe-area-inset-top)); }
       input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
       #lobby-view { margin: 0; padding: 64px 0 2.5rem; gap: 1rem; }
       #hero-home, #lobby-home-sections { padding: 0 0.85rem; }
@@ -1664,6 +1665,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <div id="unmute-request-modal" class="hidden">
+    <div class="join-modal" style="max-width:390px; border-color:#fbbc04;">
+      <div style="font-size:2.2rem;">🎤</div>
+      <h2>Microphone Request</h2>
+      <p id="unmute-request-modal-msg">The host is asking you to turn on your microphone.</p>
+      <div class="row" style="width:100%; justify-content:center;">
+        <button id="unmute-request-no" class="secondary" type="button" style="flex:1;">Stay Muted</button>
+        <button id="unmute-request-yes" class="active" type="button" style="flex:1;">🎤 Turn On Mic</button>
+      </div>
+    </div>
+  </div>
+
   <div id="cam-fx-modal" class="hidden">
     <div class="fx-box">
       <div class="player-header"><strong>🎭 Camera Background, Styles &amp; Effects (No Green Screen)</strong><button id="fx-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button></div>
@@ -2088,6 +2101,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const kickedModal = document.getElementById("kicked-modal");
     const kickedModalMsg = document.getElementById("kicked-modal-msg");
     const kickedModalOk = document.getElementById("kicked-modal-ok");
+    const unmuteRequestModal = document.getElementById("unmute-request-modal");
+    const unmuteRequestModalMsg = document.getElementById("unmute-request-modal-msg");
+    const unmuteRequestNo = document.getElementById("unmute-request-no");
+    const unmuteRequestYes = document.getElementById("unmute-request-yes");
     const camFxModal = document.getElementById("cam-fx-modal");
     const fxPreviewVideo = document.getElementById("fx-preview-video");
     const fxPreviewOff = document.getElementById("fx-preview-off");
@@ -3344,7 +3361,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function playChime(notes, waveType = "sine", stepSec = 0.11, peakVol = 0.14) {
       if (speakerMuted) return;
       try {
-        const ctx = unlockUiAudio(); if (!ctx) return;
+        const ctx = (bgKeepaliveCtx && bgKeepaliveCtx.state === "running") ? bgKeepaliveCtx : unlockUiAudio();
+        if (!ctx) return;
         const schedule = () => {
           const now = ctx.currentTime + 0.005;
           notes.forEach(([freq, dur], idx) => {
@@ -3456,6 +3474,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function hostRequestUnmuteMember(targetId, targetName) {
       if (!isHost || currentHostId !== clientId || !targetId || targetId === clientId) return;
       sendSignal({ type: "host_request_unmute", target: targetId });
+      if (lkRoom && lkRoom.state === "connected") {
+        try {
+          const payload = { type: "host_request_unmute", msgId: `${clientId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sender: clientId, sender_name: getDisplayName(), target: targetId };
+          lkRoom.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(payload)), { reliable: true, destinationIdentities: [targetId] }).catch(() => {});
+        } catch {}
+      }
       showNoticeBanner(`🎤 Sent a notification to ${targetName || "member"} to turn on their microphone.`, "approved", 2800);
     }
     function requestKickMember(targetId, targetName) {
@@ -5374,6 +5398,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (!msg.target || msg.target === clientId) { screenRequestPending = false; screenShareApproved = true; updateControlButtons(); showApprovedBanner(); }
       } else if (!fromDataChannel && msg.type === "screen_share_denied") {
         if (!msg.target || msg.target === clientId) { screenRequestPending = false; screenShareApproved = false; updateControlButtons(); showNoticeBanner(msg.reason || "Screen share request was denied.", "denied", 4500); }
+      } else if (msg.type === "host_request_unmute") {
+        if ((!msg.target || msg.target === clientId) && (!currentHostId || senderId === currentHostId)) showUnmuteRequestBanner(senderName);
       } else if (msg.type === "caption") { displayCaption(senderName, msg.text); }
       else if (msg.type === "reaction") { showReaction(msg.emoji, senderName, senderId); }
       else if (msg.type === "chat_public") {
@@ -5946,7 +5972,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     vfxResetBtn.onclick = async () => { voicePreset = "none"; voicePitch = 0; voiceMonitorSelf = false; antiFeedbackEnabled = true; hdVoiceEnabled = true; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
 
     async function enableMicrophone() {
-      if (!(await checkDeviceExists("audioinput"))) { showNoticeBanner("❌ No microphone found on this device. Using Computer Speaker Only.", "denied"); return false; }
+      if (!navigator.mediaDevices?.getUserMedia) { showNoticeBanner("❌ Microphone is not supported in this browser. Using Computer Speaker Only.", "denied"); return false; }
       try {
         if (!rawMicStream || !rawMicStream.active || rawMicStream.getAudioTracks()[0]?.readyState === "ended") {
           stopRawMicStream(); rawMicStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
@@ -5954,6 +5980,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (!canUseVoiceChanger()) { voicePreset = "none"; voicePitch = 0; }
         wantMicOnJoin = true; micEnabled = true;
         document.getElementById("unmute-request-banner")?.remove();
+        unmuteRequestModal?.classList.add("hidden");
         await syncLiveMicOutput();
         updateControlButtons(); updateMediaSession(); return true;
       } catch (err) {
@@ -6695,37 +6722,30 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function sendSignal(payload) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload)); }
 
+    function dismissUnmuteRequestUI() {
+      document.getElementById("unmute-request-banner")?.remove();
+      if (unmuteRequestModal) {
+        unmuteRequestModal.classList.add("hidden");
+        if (unmuteRequestModal.parentElement !== document.body) document.body.appendChild(unmuteRequestModal);
+      }
+      screenWarningPopup?.classList.add("hidden");
+    }
+    if (unmuteRequestNo) unmuteRequestNo.onclick = dismissUnmuteRequestUI;
+    if (unmuteRequestModal) unmuteRequestModal.onclick = (e) => { if (e.target === unmuteRequestModal) dismissUnmuteRequestUI(); };
+    if (unmuteRequestYes) unmuteRequestYes.onclick = async () => { dismissUnmuteRequestUI(); await enableMicrophone(); };
+
     function showUnmuteRequestBanner(byHost) {
       if (micEnabled) return;
-      document.getElementById("unmute-request-banner")?.remove();
       const safeHost = byHost || "Host";
-      const card = document.createElement("div");
-      card.id = "unmute-request-banner";
-      card.className = "banner-card waiting-req";
-      card.innerHTML = `<span class="banner-text">🎤 <b>${escapeHtml(safeHost)}</b> is asking you to turn on your microphone.</span><div class="row" style="flex-shrink:0;"><button class="active accept-unmute-btn" type="button" style="padding:0.4rem 0.75rem;">🎤 Turn On Mic</button><button class="secondary dismiss-unmute-btn" type="button" style="padding:0.4rem 0.65rem;">Stay Muted</button></div>`;
-      card.querySelector(".accept-unmute-btn").onclick = async () => {
-        card.remove();
-        screenWarningPopup.classList.add("hidden");
-        await enableMicrophone();
-      };
-      card.querySelector(".dismiss-unmute-btn").onclick = () => {
-        card.remove();
-        screenWarningPopup.classList.add("hidden");
-      };
-      bannerContainer.appendChild(card);
-      playChime([[523.25, 0.12], [659.25, 0.2]]);
-      if (!screenStage.classList.contains("hidden")) {
-        screenWarningPopup.innerHTML = `<span class="banner-text">🎤 <b>${escapeHtml(safeHost)}</b> is asking you to turn on your microphone.</span><div class="row" style="flex-shrink:0;gap:5px;"><button class="active accept-sw-unmute-btn" type="button" style="padding:0.3rem 0.65rem;font-size:0.78rem;">🎤 Turn On Mic</button><button class="secondary close-sw-btn" type="button" style="padding:0.25rem 0.5rem;font-size:0.75rem;">✕</button></div>`;
-        screenWarningPopup.querySelector(".accept-sw-unmute-btn").onclick = async () => {
-          card.remove();
-          screenWarningPopup.classList.add("hidden");
-          await enableMicrophone();
-        };
-        screenWarningPopup.querySelector(".close-sw-btn").onclick = () => screenWarningPopup.classList.add("hidden");
-        screenWarningPopup.classList.remove("hidden");
-        clearTimeout(screenWarningTimer);
-        screenWarningTimer = setTimeout(() => screenWarningPopup.classList.add("hidden"), 15000);
+      if (unmuteRequestModal && unmuteRequestModalMsg) {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        const targetParent = (fsEl && fsEl !== document.documentElement) ? fsEl : document.body;
+        if (unmuteRequestModal.parentElement !== targetParent) targetParent.appendChild(unmuteRequestModal);
+        unmuteRequestModalMsg.innerHTML = `<b>${escapeHtml(safeHost)}</b> is asking you to turn on your microphone.`;
+        unmuteRequestModal.classList.remove("hidden");
       }
+      playChime([[523.25, 0.12], [659.25, 0.2]]);
+      try { navigator.vibrate?.([120, 60, 120]); } catch {}
     }
 
     function enterMeetingScreen(roomId, title) {
@@ -6734,7 +6754,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; allowVoiceChanger = true;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
-      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); kickedModal.classList.add("hidden"); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
+      clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); kickedModal.classList.add("hidden"); dismissUnmuteRequestUI(); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
       delete publicMessages.dataset.lastSender; delete privateMessages.dataset.lastSender;
       applyChatViewMode("standard");
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
@@ -7000,7 +7020,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); wsPingTimer = null;
       clearInterval(realtimeSyncTimer); realtimeSyncTimer = null; clearTimeout(subSyncTimer); subSyncTimer = null; appliedTrackQuality.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); imgLightboxClose.click();
-      camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
+      camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); dismissUnmuteRequestUI(); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
       delete publicMessages.dataset.lastSender; delete privateMessages.dataset.lastSender;
       applyChatViewMode("standard");
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden"); resetScreenZoom();
