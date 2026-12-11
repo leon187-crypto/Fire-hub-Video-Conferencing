@@ -7997,11 +7997,7 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
-
-
-
-
-    HOST_MARKER_CS = r"""using System;
+HOST_MARKER_CS = r"""using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
