@@ -497,13 +497,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .banner-card.waiting-req { border-color: #fbbc04; background: #2d2612; color: #f4f4f5; }
     .banner-text { font-size: 0.88rem; line-height: 1.4; display: flex; align-items: center; gap: 0.55rem; }
 
-    #screen-stage { background: #17181b; margin: 10px 16px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.55rem 0.9rem; display: flex; flex-direction: column; align-items: center; justify-content: center; max-height: 60dvh; position: relative; flex-shrink: 0; }
+    #stage.has-screen-share #screen-stage { flex: 1 1 0%; min-height: 260px; max-height: none; }
+    #stage.has-screen-share #video-grid { flex: 0 0 auto; max-height: 23dvh; padding: 8px 18px 54px; }
+    #screen-stage { background: #17181b; margin: 10px 14px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.5rem 0.85rem; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1 1 0%; min-height: 260px; position: relative; overflow: hidden; }
     .screen-stage-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; flex-shrink: 0; z-index: 2; flex-wrap: wrap; }
     #screen-stage-label { font-size: 0.84rem; color: var(--link-color); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
     .screen-hdr-btn { padding: 0.28rem 0.6rem; font-size: 0.78rem; border-radius: 999px; flex-shrink: 0; }
     #screen-video-wrap { width: 100%; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; background: #000; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; position: relative; }
     #screen-zoom-stage { position: relative; display: flex; align-items: center; justify-content: center; transform-origin: center center; -webkit-transform-origin: center center; will-change: transform; touch-action: none; max-width: 100%; max-height: 100%; }
-    #screen-stage video { width: 100%; height: 100%; max-height: 46dvh; max-width: 100%; display: block; border-radius: 10px; background: #000; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+    #screen-stage video { width: 100%; height: 100%; max-height: none; max-width: 100%; object-fit: contain; display: block; border-radius: 10px; background: #000; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
     .screen-warning-popup { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 25; background: #2d2612; color: #fde68a; border: 1px solid #f59e0b; border-radius: 12px; padding: 0.6rem 0.95rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; max-width: min(94%, 460px); box-shadow: 0 10px 28px rgba(0,0,0,0.65); animation: popIn 0.2s ease-out; font-size: 0.86rem; }
     #screen-stage:fullscreen, #screen-stage:-webkit-full-screen, #screen-stage.ios-fullscreen { max-height: 100vh; max-height: 100dvh; width: 100vw; height: 100vh; height: 100dvh; margin: 0; border-radius: 0; padding: calc(0.45rem + env(safe-area-inset-top)) 0.75rem calc(0.45rem + env(safe-area-inset-bottom)); background: #000; justify-content: flex-start; }
     #screen-stage.ios-fullscreen { position: fixed !important; inset: 0 !important; z-index: 60 !important; }
@@ -741,8 +743,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .placeholder.has-avatar-img .ph-text { font-size: 0.68rem; padding: 2px 6px; bottom: 5px; right: 6px; }
       .placeholder { font-size: 0.74rem; gap: 0.4rem; }
       .label { font-size: 0.72rem; padding: 2px 6px; bottom: 5px; left: 6px; }
-      #screen-stage { max-height: 46dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
-      #screen-stage video { max-height: 34dvh; }
+      #stage.has-screen-share #screen-stage { flex: 1 1 0%; min-height: 190px; max-height: 58dvh; }
+      #stage.has-screen-share #video-grid { flex: 0 0 auto; max-height: 28dvh; padding: 6px 8px 50px; }
+      #screen-stage { min-height: 190px; max-height: 58dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
+      #screen-stage video { max-height: none; }
       #whiteboard-stage { max-height: 54dvh; margin: 6px 8px 0; padding: 0.45rem 0.55rem; }
       .wb-canvas-wrap { max-height: 36dvh; }
       #reaction-bar { bottom: 6px; padding: 4px 8px; gap: 2px; max-width: 96vw; overflow-x: auto; }
@@ -3048,12 +3052,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function updateGridCols(visibleCount) {
       lastVisibleTileCount = Math.max(1, visibleCount || 1);
       if (currentViewMode !== "grid") { videoGrid.style.removeProperty("--grid-cols"); videoGrid.style.removeProperty("--tile-w"); videoGrid.style.removeProperty("--tile-h"); return; }
-      const isMob = window.innerWidth <= 900, gap = isMob ? 8 : 14, padX = isMob ? 16 : 36, padBottom = isMob ? 64 : 78;
-      const availW = Math.max(220, (videoGrid.clientWidth || window.innerWidth) - padX), availH = Math.max(120, (videoGrid.clientHeight || (window.innerHeight - 160)) - padBottom);
       const stageShared = !screenStage.classList.contains("hidden") || !whiteboardStage.classList.contains("hidden");
-      let cols = isMob ? (lastVisibleTileCount <= 1 ? 1 : (stageShared ? Math.min(3, lastVisibleTileCount) : 2)) : (stageShared ? Math.min(4, lastVisibleTileCount) : (lastVisibleTileCount <= 1 ? 1 : (lastVisibleTileCount <= 4 ? 2 : (lastVisibleTileCount <= 9 ? 3 : 4))));
+      const isMob = window.innerWidth <= 900, gap = isMob ? 8 : 14, padX = isMob ? 16 : 36, padBottom = stageShared ? (isMob ? 48 : 54) : (isMob ? 64 : 78);
+      const availW = Math.max(220, (videoGrid.clientWidth || window.innerWidth) - padX), availH = Math.max(96, (videoGrid.clientHeight || (window.innerHeight - 160)) - padBottom);
+      let cols = isMob ? (lastVisibleTileCount <= 1 ? 1 : (stageShared ? Math.min(4, lastVisibleTileCount) : 2)) : (stageShared ? Math.min(6, lastVisibleTileCount) : (lastVisibleTileCount <= 1 ? 1 : (lastVisibleTileCount <= 4 ? 2 : (lastVisibleTileCount <= 9 ? 3 : 4))));
       const rows = Math.max(1, Math.ceil(lastVisibleTileCount / cols)), maxWByCol = (availW - (cols - 1) * gap) / cols;
-      const maxHByRow = Math.max(isMob ? 92 : 125, (availH - (rows - 1) * gap) / rows);
+      const maxHByRow = Math.max(stageShared ? (isMob ? 68 : 88) : (isMob ? 92 : 125), (availH - (rows - 1) * gap) / rows);
       const tileW = Math.max(130, Math.floor(Math.min(maxWByCol, maxHByRow * 16 / 9))), tileH = Math.max(76, Math.floor(tileW * 9 / 16));
       videoGrid.style.setProperty("--grid-cols", String(cols)); videoGrid.style.setProperty("--tile-w", `${tileW}px`); videoGrid.style.setProperty("--tile-h", `${tileH}px`);
     }
@@ -3683,12 +3687,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function syncScreenStageSize() {
       if (screenStage.classList.contains("hidden") || screenStageVideo.classList.contains("hidden")) return;
       const vw = screenStageVideo.videoWidth || 16, vh = screenStageVideo.videoHeight || 9;
-      const availW = Math.max(180, screenVideoWrap.clientWidth || (screenStage.clientWidth - 20) || window.innerWidth - 32);
-      const isFs = isScreenFullscreen();
-      const nonFsCap = Math.round(window.innerHeight * (window.innerWidth <= 900 ? 0.34 : 0.46));
-      const availH = Math.max(110, isFs ? (screenVideoWrap.clientHeight || window.innerHeight - 90) : Math.min(screenVideoWrap.clientHeight || nonFsCap, nonFsCap));
+      const availW = Math.max(240, screenVideoWrap.clientWidth || (screenStage.clientWidth - 24) || (window.innerWidth - 40));
+      const fallbackH = Math.round(window.innerHeight * (window.innerWidth <= 900 ? 0.45 : 0.62));
+      const availH = Math.max(180, screenVideoWrap.clientHeight || fallbackH);
       const fit = Math.min(availW / vw, availH / vh);
-      const dispW = Math.max(120, Math.floor(vw * fit)), dispH = Math.max(70, Math.floor(vh * fit));
+      const dispW = Math.max(160, Math.floor(vw * fit)), dispH = Math.max(90, Math.floor(vh * fit));
       screenZoomStage.style.width = `${dispW}px`;
       screenZoomStage.style.height = `${dispH}px`;
       applyScreenZoom();
@@ -4042,19 +4045,53 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       ctx.stroke();
     }
 
+    let recRafId = null, recLastFrameAt = 0, recThemeColors = { bgPage: "#202124", bgSurf: "#3c4043", textMuted: "#9aa0a6" };
+
+    function drawRecorderCaption(ctx, w, yBottom) {
+      if (captionBar.classList.contains("hidden")) return;
+      const capMsg = `${captionSpeaker.textContent} ${captionText.textContent}`.trim();
+      if (!capMsg) return;
+      const cw = Math.min(w - 80, 780), cx = (w - cw) / 2, cy = yBottom - 40;
+      ctx.fillStyle = "rgba(32, 33, 36, 0.9)";
+      drawRoundedRectPath(ctx, cx, cy, cw, 32, 10);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "500 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(capMsg, cx + cw / 2, cy + 16, cw - 20);
+    }
+
+    function drawRecorderTileStrip(ctx, w, bgSurf, textMuted) {
+      const stripTiles = Array.from(videoGrid.querySelectorAll(".video-tile")).slice(0, 6);
+      if (stripTiles.length === 0) return;
+      const gap = 12;
+      const tileW = Math.min(252, Math.floor((w - 32 - (stripTiles.length - 1) * gap) / stripTiles.length));
+      const tileH = Math.min(142, Math.round((tileW * 9) / 16));
+      const totalStripW = stripTiles.length * tileW + (stripTiles.length - 1) * gap;
+      const startX = Math.round((w - totalStripW) / 2);
+      const ty = 564 + Math.round((144 - tileH) / 2);
+      for (let i = 0; i < stripTiles.length; i++) {
+        drawRecorderTile(ctx, stripTiles[i], startX + i * (tileW + gap), ty, tileW, tileH, bgSurf, textMuted);
+      }
+    }
+
     function drawRecorderFrame(ctx) {
       const w = recCanvas.width, h = recCanvas.height;
-      const cs = getComputedStyle(document.documentElement);
-      const bgPage = cs.getPropertyValue("--bg-page").trim() || "#202124";
-      const bgSurf = cs.getPropertyValue("--bg-surface").trim() || "#3c4043";
-      const textMuted = cs.getPropertyValue("--text-muted").trim() || "#9aa0a6";
-
+      const { bgPage, bgSurf, textMuted } = recThemeColors;
       ctx.fillStyle = bgPage;
       ctx.fillRect(0, 0, w, h);
 
-      /* Dedicated high-clarity layout when Host is actively sharing their own screen */
-      if (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.readyState >= 2 && localScreenMirrorVideo.videoWidth > 0) {
-        const sx = 16, sy = 12, swBox = w - 32, shBox = 532;
+      /* Record ANYONE sharing their screen (host OR participant) in crisp 1256x546 HD with zero DOM layout thrashing */
+      const activeScreenVid =
+        (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.readyState >= 2 && localScreenMirrorVideo.videoWidth > 0)
+          ? localScreenMirrorVideo
+          : ((!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden") && screenStageVideo.readyState >= 2 && screenStageVideo.videoWidth > 0)
+              ? screenStageVideo
+              : null);
+
+      if (activeScreenVid) {
+        const sx = 12, sy = 10, swBox = w - 24, shBox = 546;
         ctx.save();
         drawRoundedRectPath(ctx, sx, sy, swBox, shBox, 14);
         ctx.clip();
@@ -4064,117 +4101,49 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         ctx.font = "600 13px system-ui, sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText(`🖥️ ${getDisplayName()} (Host Screen Share)`, sx + 14, sy + 8);
-        drawContained(ctx, localScreenMirrorVideo, sx + 10, sy + 30, swBox - 20, shBox - 38);
+        const sLabel = isSharingScreen ? `🖥️ ${getDisplayName()} (Host Screen Share)` : (screenStageLabel.textContent || "Screen Share");
+        ctx.fillText(sLabel, sx + 14, sy + 8, swBox - 28);
+        drawContained(ctx, activeScreenVid, sx + 8, sy + 28, swBox - 16, shBox - 34);
         ctx.restore();
-
-        const stripTiles = Array.from(videoGrid.querySelectorAll(".video-tile")).slice(0, 6);
-        if (stripTiles.length > 0) {
-          const gap = 12;
-          const tileW = Math.min(252, Math.floor((w - 32 - (stripTiles.length - 1) * gap) / stripTiles.length));
-          const tileH = Math.min(148, Math.round((tileW * 9) / 16));
-          const totalStripW = stripTiles.length * tileW + (stripTiles.length - 1) * gap;
-          const startX = Math.round((w - totalStripW) / 2);
-          const ty = 556 + Math.round((152 - tileH) / 2);
-          stripTiles.forEach((tile, idx) => {
-            drawRecorderTile(ctx, tile, startX + idx * (tileW + gap), ty, tileW, tileH, bgSurf, textMuted);
-          });
-        }
-
-        if (!captionBar.classList.contains("hidden")) {
-          const capMsg = `${captionSpeaker.textContent} ${captionText.textContent}`.trim();
-          if (capMsg) {
-            const cw = Math.min(w - 80, 760), cx = (w - cw) / 2, cy = sy + shBox - 46;
-            ctx.fillStyle = "rgba(32, 33, 36, 0.9)";
-            drawRoundedRectPath(ctx, cx, cy, cw, 34, 10);
-            ctx.fill();
-            ctx.fillStyle = "#ffffff";
-            ctx.font = "500 14px system-ui, sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(capMsg, cx + cw / 2, cy + 17, cw - 20);
-          }
-        }
-        try { recVideoTrack?.requestFrame?.(); } catch {}
+        drawRecorderTileStrip(ctx, w, bgSurf, textMuted);
+        drawRecorderCaption(ctx, w, sy + shBox);
         return;
       }
 
-      const stageEl = document.getElementById("stage");
-      const stageRect = stageEl?.getBoundingClientRect();
-      const sw = Math.max(640, Math.round(stageRect?.width || 1280));
-      const sh = Math.max(360, Math.round(stageRect?.height || 720));
-      const scale = Math.min(w / sw, h / sh);
-      const ox = (w - sw * scale) / 2, oy = (h - sh * scale) / 2;
-
-      ctx.save();
-      ctx.translate(ox, oy);
-      ctx.scale(scale, scale);
-
-      const rel = (el) => {
-        const r = el.getBoundingClientRect();
-        return {
-          x: r.left - (stageRect?.left || 0),
-          y: r.top - (stageRect?.top || 0),
-          w: r.width,
-          h: r.height
-        };
-      };
-
-      if (!screenStage.classList.contains("hidden")) {
-        const sr = rel(screenStage);
-        if (sr.w > 4 && sr.h > 4) {
-          ctx.save();
-          drawRoundedRectPath(ctx, sr.x, sr.y, sr.w, sr.h, 14);
-          ctx.clip();
-          ctx.fillStyle = "#17181b";
-          ctx.fillRect(sr.x, sr.y, sr.w, sr.h);
-          ctx.fillStyle = "#8ab4f8";
-          ctx.font = "600 13px system-ui, sans-serif";
-          ctx.textAlign = "left";
-          ctx.textBaseline = "top";
-          ctx.fillText(screenStageLabel.textContent || "Screen Share", sr.x + 12, sr.y + 8);
-          const vid = !screenStageVideo.classList.contains("hidden") ? screenStageVideo : localScreenMirrorVideo;
-          if (vid && vid.readyState >= 2 && vid.videoWidth > 0) {
-            const vr = !screenStageVideo.classList.contains("hidden")
-              ? rel(screenStageVideo)
-              : { x: sr.x + 10, y: sr.y + 30, w: sr.w - 20, h: sr.h - 38 };
-            drawContained(ctx, vid, vr.x, vr.y, Math.max(10, vr.w), Math.max(10, vr.h));
-          }
-          ctx.restore();
-        }
-      }
-
       if (wbOpen && !whiteboardStage.classList.contains("hidden")) {
-        const wr = rel(wbCanvas);
-        if (wr.w > 4 && wr.h > 4) {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(wr.x, wr.y, wr.w, wr.h);
-          ctx.drawImage(wbCanvas, wr.x, wr.y, wr.w, wr.h);
-        }
+        const sx = 12, sy = 10, swBox = w - 24, shBox = 546;
+        ctx.save();
+        drawRoundedRectPath(ctx, sx, sy, swBox, shBox, 14);
+        ctx.clip();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(sx, sy, swBox, shBox);
+        drawContained(ctx, wbCanvas, sx + 6, sy + 6, swBox - 12, shBox - 12);
+        ctx.restore();
+        drawRecorderTileStrip(ctx, w, bgSurf, textMuted);
+        drawRecorderCaption(ctx, w, sy + shBox);
+        return;
       }
 
-      for (const tile of Array.from(videoGrid.querySelectorAll(".video-tile"))) {
-        const r = rel(tile);
-        if (r.y + r.h < 0 || r.y > sh) continue;
-        drawRecorderTile(ctx, tile, r.x, r.y, r.w, r.h, bgSurf, textMuted);
-      }
+      const tiles = Array.from(videoGrid.querySelectorAll(".video-tile"));
+      const n = Math.max(1, tiles.length);
+      const cols = n <= 1 ? 1 : (n <= 4 ? 2 : (n <= 9 ? 3 : 4));
+      const rows = Math.ceil(n / cols);
+      const gap = 12, padX = 20, padY = 16;
+      const availW = w - padX * 2, availH = h - padY * 2;
+      const cellW = (availW - (cols - 1) * gap) / cols;
+      const cellH = (availH - (rows - 1) * gap) / rows;
+      const tileW = Math.floor(Math.min(cellW, (cellH * 16) / 9));
+      const tileH = Math.floor((tileW * 9) / 16);
+      const gridW = cols * tileW + (cols - 1) * gap;
+      const gridH = rows * tileH + (rows - 1) * gap;
+      const ox = Math.round((w - gridW) / 2), oy = Math.round((h - gridH) / 2);
 
-      if (!captionBar.classList.contains("hidden")) {
-        const cr = rel(captionBar);
-        if (cr.w > 10 && cr.h > 10) {
-          ctx.fillStyle = "rgba(32, 33, 36, 0.9)";
-          drawRoundedRectPath(ctx, cr.x, cr.y, cr.w, cr.h, 10);
-          ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "500 14px system-ui, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(`${captionSpeaker.textContent} ${captionText.textContent}`.trim(), cr.x + cr.w / 2, cr.y + cr.h / 2, cr.w - 16);
-        }
+      for (let i = 0; i < tiles.length; i++) {
+        const rIdx = Math.floor(i / cols), cIdx = i % cols;
+        const rx = ox + cIdx * (tileW + gap), ry = oy + rIdx * (tileH + gap);
+        drawRecorderTile(ctx, tiles[i], rx, ry, tileW, tileH, bgSurf, textMuted);
       }
-
-      ctx.restore();
-      try { recVideoTrack?.requestFrame?.(); } catch {}
+      drawRecorderCaption(ctx, w, h - 18);
     }
 
     function fixWebmSeekable(rawBlob, durationMs) {
@@ -4193,6 +4162,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         recCanvas.width = 1280;
         recCanvas.height = 720;
         recCtx = recCanvas.getContext("2d", { alpha: false, desynchronized: true });
+        const cs = getComputedStyle(document.documentElement);
+        recThemeColors = {
+          bgPage: cs.getPropertyValue("--bg-page").trim() || "#202124",
+          bgSurf: cs.getPropertyValue("--bg-surface").trim() || "#3c4043",
+          textMuted: cs.getPropertyValue("--text-muted").trim() || "#9aa0a6"
+        };
 
         recAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
         if (recAudioCtx.state === "suspended") await recAudioCtx.resume();
@@ -4209,38 +4184,45 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         syncAllAudioToRecorder();
         recAudioSyncTimer = setInterval(syncAllAudioToRecorder, 1000);
 
-        const canvasStream = recCanvas.captureStream(30);
+        const canvasStream = recCanvas.captureStream(25);
         recVideoTrack = canvasStream.getVideoTracks()[0] || null;
+        recLastFrameAt = 0;
         drawRecorderFrame(recCtx);
 
+        const stepRecRaf = (ts) => {
+          if (!isRecordingLocally || !recCtx) { recRafId = null; return; }
+          if (!document.hidden && (ts - recLastFrameAt >= 38)) {
+            recLastFrameAt = ts;
+            drawRecorderFrame(recCtx);
+          }
+          recRafId = requestAnimationFrame(stepRecRaf);
+        };
+        recRafId = requestAnimationFrame(stepRecRaf);
+
         try {
-          const workerCode = `let t=null; self.onmessage=(e)=>{ if(e.data==="start"){clearInterval(t);t=setInterval(()=>self.postMessage(0),33);} else if(e.data==="stop"){clearInterval(t);t=null;} };`;
+          const workerCode = `let t=null; self.onmessage=(e)=>{ if(e.data==="start"){clearInterval(t);t=setInterval(()=>self.postMessage(0),40);} else if(e.data==="stop"){clearInterval(t);t=null;} };`;
           recWorkerUrl = URL.createObjectURL(new Blob([workerCode], { type: "application/javascript" }));
           recWorker = new Worker(recWorkerUrl);
-          recWorker.onmessage = () => { if (recCtx) drawRecorderFrame(recCtx); };
+          recWorker.onmessage = () => { if (document.hidden && isRecordingLocally && recCtx) drawRecorderFrame(recCtx); };
           recWorker.postMessage("start");
         } catch {
-          recDrawTimer = setInterval(() => { if (recCtx) drawRecorderFrame(recCtx); }, 33);
+          recDrawTimer = setInterval(() => { if (document.hidden && isRecordingLocally && recCtx) drawRecorderFrame(recCtx); }, 40);
         }
 
         const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...recAudioDest.stream.getAudioTracks()]);
+        const isIosOrSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+        const codecCandidates = isIosOrSafari
+          ? ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"]
+          : ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4"];
         let mimeType = "";
-        for (const c of [
-          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-          "video/mp4;codecs=avc1,mp4a.40.2",
-          "video/mp4;codecs=h264,aac",
-          "video/mp4",
-          "video/webm;codecs=vp8,opus",
-          "video/webm;codecs=vp9,opus",
-          "video/webm"
-        ]) {
+        for (const c of codecCandidates) {
           if (MediaRecorder.isTypeSupported(c)) { mimeType = c; break; }
         }
         const isNativeMp4 = mimeType.includes("mp4");
         recordedChunks = [];
         try {
           mediaRecorder = mimeType
-            ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 3_500_000, audioBitsPerSecond: 128_000 })
+            ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 })
             : new MediaRecorder(combinedStream);
         } catch {
           mediaRecorder = new MediaRecorder(combinedStream);
@@ -4254,6 +4236,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           mediaRecorder.onstop = async () => {
             const totalDurationMs = Math.max(500, Date.now() - recStartTime);
             clearInterval(recAudioSyncTimer); recAudioSyncTimer = null;
+            if (recRafId) { cancelAnimationFrame(recRafId); recRafId = null; }
             if (recWorker) { recWorker.postMessage("stop"); recWorker.terminate(); recWorker = null; }
             if (recWorkerUrl) { URL.revokeObjectURL(recWorkerUrl); recWorkerUrl = null; }
             if (recDrawTimer) { clearInterval(recDrawTimer); recDrawTimer = null; }
@@ -4325,7 +4308,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         });
 
         recStartTime = Date.now();
-        mediaRecorder.start(250);
+        mediaRecorder.start(1000);
         isMeetingRecording = true;
         sendSignal({ type: "recording_started" });
         updateRecordingUI(true, getDisplayName());
@@ -4333,6 +4316,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         showNoticeBanner(`🔴 Recording started (${isNativeMp4 ? "MP4" : "HD Video"})...`, "approved", 2500);
       } catch (err) {
         isRecordingLocally = false;
+        if (recRafId) { cancelAnimationFrame(recRafId); recRafId = null; }
         clearInterval(recAudioSyncTimer); recAudioSyncTimer = null;
         showNoticeBanner(`❌ Could not start recording: ${err.message}`, "denied");
       }
@@ -5983,6 +5967,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     function showRemoteScreenStage(presenterName, track, publication) {
       activeScreenPublication = publication || null; tuneLowLatencyTrack(track);
+      document.getElementById("stage")?.classList.add("has-screen-share");
       screenStage.classList.remove("hidden"); screenStageVideo.classList.remove("hidden"); screenFullscreenBtn.classList.remove("hidden");
       resetScreenZoom();
       onFullscreenChange();
@@ -5998,6 +5983,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       activeScreenPublication = null;
       await exitScreenFullscreenIfActive();
       clearTimeout(screenWarningTimer); screenWarningPopup.classList.add("hidden");
+      document.getElementById("stage")?.classList.remove("has-screen-share");
       screenStage.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden"); screenStageVideo.classList.remove("hidden"); screenStageVideo.srcObject = null;
       resetScreenZoom();
       screenZoomStage.style.width = ""; screenZoomStage.style.height = "";
@@ -6030,6 +6016,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (pub?.track?.mediaStreamTrack) attachLocalScreenMirror(pub.track.mediaStreamTrack);
       syncAllAudioToRecorder();
       const hasScreenAudio = Boolean(lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio)?.track);
+      document.getElementById("stage")?.classList.add("has-screen-share");
       screenStage.classList.remove("hidden"); screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
       resetScreenZoom();
       screenStageLabel.textContent = hasScreenAudio ? "🖥️ You are sharing your screen (1080p HD + Audio)" : "🖥️ You are sharing your screen in 1080p HD (No Audio)";
