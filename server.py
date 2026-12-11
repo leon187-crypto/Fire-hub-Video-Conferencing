@@ -7266,28 +7266,50 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       a.remove();
     }
 
+    let isPreparingMarker = false;
     async function launchDesktopMarkerAboveAll() {
+      if (isPreparingMarker) return;
+      isPreparingMarker = true;
       controlsDock.classList.remove("more-open");
       if (typeof setAppDrawMode === "function") setAppDrawMode(false);
       const loadingBanner = showNoticeBanner("⏳ Preparing standalone Desktop Marker Setup (No Python needed)...", "", 0);
       try {
-        const res = await fetch("/api/launch-marker-installer", { method: "POST" });
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          loadingBanner?.remove();
-          const fname = data.filename || "FireHub-Marker-Setup.exe";
-          const dlUrl = data.download_url || "/api/marker-installer.exe";
-          const card = showNoticeBanner(`💿 ${fname} launched! Standalone Windows installer (no Python required).`, "approved", 8000);
-          const dlBtn = document.createElement("button");
-          dlBtn.type = "button";
-          dlBtn.className = "secondary";
-          dlBtn.style.padding = "0.3rem 0.65rem";
-          dlBtn.textContent = "⬇️ Save Setup";
-          dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
-          card.appendChild(dlBtn);
-          return;
-        }
-      } catch {}
+        try {
+          const res = await fetch("/api/launch-marker-installer", { method: "POST" });
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            loadingBanner?.remove();
+            const fname = data.filename || "FireHub-Marker-Setup.exe";
+            const dlUrl = data.download_url || "/api/marker-installer.exe";
+            const card = showNoticeBanner(`💿 ${fname} launched! Standalone Windows installer (no Python required).`, "approved", 8000);
+            const dlBtn = document.createElement("button");
+            dlBtn.type = "button";
+            dlBtn.className = "secondary";
+            dlBtn.style.padding = "0.3rem 0.65rem";
+            dlBtn.textContent = "⬇️ Save Setup";
+            dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
+            card.appendChild(dlBtn);
+            return;
+          }
+        } catch {}
+
+        try {
+          const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
+          if (exeCheck.ok) {
+            loadingBanner?.remove();
+            triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
+            showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — double-click to install (no Python required)!", "approved", 6500);
+            return;
+          }
+        } catch {}
+
+        loadingBanner?.remove();
+        triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.zip");
+        showNoticeBanner("📦 Downloading FireHub-Marker-Setup.zip — Extract All and run FireHub-Marker-Setup.bat (No Python required)!", "approved", 8000);
+      } finally {
+        setTimeout(() => { isPreparingMarker = false; }, 1200);
+      }
+    }
       try {
         const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
         loadingBanner?.remove();
@@ -8707,44 +8729,59 @@ def _marker_build_sig() -> str:
     return hashlib.sha256((HOST_MARKER_CS + HOST_MARKER_INSTALLER_CS).encode("utf-8")).hexdigest()[:16]
 
 
-def _render_cmd_installer() -> str:
-    cs_b64 = base64.b64encode(HOST_MARKER_CS.encode("utf-8")).decode("ascii")
-    return (
+def _render_installer_zip() -> bytes:
+    import io
+    import zipfile
+
+    bat_script = (
         "@echo off\r\n"
         "setlocal\r\n"
         "title Fire-Hub Desktop Marker Setup (No Python Required)\r\n"
-        "echo Installing Fire-Hub Desktop Marker...\r\n"
-        "powershell -NoProfile -ExecutionPolicy Bypass -Command \""
-        "$dest = Join-Path $env:LOCALAPPDATA 'Programs\\Fire-Hub Desktop Marker'; "
-        "New-Item -ItemType Directory -Force -Path $dest | Out-Null; "
-        "$cs = Join-Path $env:TEMP 'fh_host_marker.cs'; "
-        "[IO.File]::WriteAllBytes($cs, [Convert]::FromBase64String('" + cs_b64 + "')); "
-        "$csc = @($env:WINDIR + '\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe', $env:WINDIR + '\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1; "
-        "if (-not $csc) { throw 'Windows .NET Framework 4 compiler (csc.exe) not found.' }; "
-        "$exe = Join-Path $dest 'host_marker.exe'; "
-        "taskkill /f /im host_marker.exe 2>$null | Out-Null; "
-        "& $csc /nologo /optimize+ /target:winexe /out:$exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll $cs; "
-        "Remove-Item $cs -ErrorAction SilentlyContinue; "
-        "$ws = New-Object -ComObject WScript.Shell; "
-        "$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Fire-Hub Desktop Marker.lnk'; "
-        "$sc = $ws.CreateShortcut($lnk); $sc.TargetPath = $exe; $sc.WorkingDirectory = $dest; $sc.Save(); "
-        "Start-Process $exe\"\r\n"
-        "if errorlevel 1 (echo Installation failed! & pause) else (echo Installed to Desktop!)\r\n"
+        "if not exist \"%~dp0host_marker.cs\" (\r\n"
+        "    echo Please right-click FireHub-Marker-Setup.zip and click 'Extract All...' first!\r\n"
+        "    pause\r\n"
+        "    exit /b 1\r\n"
+        ")\r\n"
+        "set \"CSC=\"\r\n"
+        "if exist \"%WINDIR%\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe\" set \"CSC=%WINDIR%\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe\"\r\n"
+        "if not defined CSC if exist \"%WINDIR%\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe\" set \"CSC=%WINDIR%\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe\"\r\n"
+        "if not defined CSC (\r\n"
+        "    echo ERROR: Windows .NET Framework 4 compiler ^(csc.exe^) was not found.\r\n"
+        "    pause\r\n"
+        "    exit /b 1\r\n"
+        ")\r\n"
+        "echo Building standalone Fire-Hub Desktop Marker Setup...\r\n"
+        "set \"WORKDIR=%TEMP%\\FireHubMarkerBuild\"\r\n"
+        "if not exist \"%WORKDIR%\" mkdir \"%WORKDIR%\"\r\n"
+        "\"%CSC%\" /nologo /optimize+ /target:winexe /out:\"%WORKDIR%\\host_marker.exe\" /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll \"%~dp0host_marker.cs\"\r\n"
+        "if errorlevel 1 ( echo Failed to build host_marker.exe & pause & exit /b 1 )\r\n"
+        "\"%CSC%\" /nologo /optimize+ /target:winexe /out:\"%WORKDIR%\\FireHub-Marker-Setup.exe\" /resource:\"%WORKDIR%\\host_marker.exe\",host_marker.exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll \"%~dp0setup.cs\"\r\n"
+        "if errorlevel 1 ( echo Failed to build FireHub-Marker-Setup.exe & pause & exit /b 1 )\r\n"
+        "start \"\" \"%WORKDIR%\\FireHub-Marker-Setup.exe\"\r\n"
+        "exit /b 0\r\n"
     )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("FireHub-Marker-Setup.bat", bat_script.encode("ascii"))
+        zf.writestr("host_marker.cs", HOST_MARKER_CS.encode("utf-8-sig"))
+        zf.writestr("setup.cs", HOST_MARKER_INSTALLER_CS.encode("utf-8-sig"))
+    return buf.getvalue()
 
 
-def _find_csc_exe() -> str | None:
-    if os.name != "nt":
-        return None
-    win_dir = os.environ.get("WINDIR", r"C:\Windows")
-    for rel in (
-        r"Microsoft.NET\Framework64\v4.0.30319\csc.exe",
-        r"Microsoft.NET\Framework\v4.0.30319\csc.exe",
-    ):
-        cand = Path(win_dir) / rel
-        if cand.is_file():
-            return str(cand)
-    return shutil.which("csc")
+def _find_csc_exe() -> tuple[str | None, bool]:
+    if os.name == "nt":
+        win_dir = os.environ.get("WINDIR", r"C:\Windows")
+        for rel in (
+            r"Microsoft.NET\Framework64\v4.0.30319\csc.exe",
+            r"Microsoft.NET\Framework\v4.0.30319\csc.exe",
+        ):
+            cand = Path(win_dir) / rel
+            if cand.is_file():
+                return str(cand), False
+        csc = shutil.which("csc")
+        return (csc, False) if csc else (None, False)
+    mcs = shutil.which("mcs")
+    return (mcs, True) if mcs else (None, True)
 
 
 def _build_is_current() -> bool:
@@ -8763,14 +8800,16 @@ def _save_build_sig():
 
 
 def _find_existing_marker_exe() -> Path | None:
-    if MARKER_EXE_PATH.is_file() and MARKER_EXE_PATH.stat().st_size > 0 and _build_is_current():
-        return MARKER_EXE_PATH
+    if MARKER_EXE_PATH.is_file() and MARKER_EXE_PATH.stat().st_size > 0:
+        if os.name != "nt" or _build_is_current():
+            return MARKER_EXE_PATH
     return None
 
 
 def _find_existing_installer_exe() -> Path | None:
-    if MARKER_INSTALLER_EXE_PATH.is_file() and MARKER_INSTALLER_EXE_PATH.stat().st_size > 0 and _build_is_current():
-        return MARKER_INSTALLER_EXE_PATH
+    if MARKER_INSTALLER_EXE_PATH.is_file() and MARKER_INSTALLER_EXE_PATH.stat().st_size > 0:
+        if os.name != "nt" or _build_is_current():
+            return MARKER_INSTALLER_EXE_PATH
     return None
 
 
@@ -8778,9 +8817,7 @@ def _build_marker_exe() -> Path | None:
     existing = _find_existing_marker_exe()
     if existing:
         return existing
-    if os.name != "nt":
-        return None
-    csc = _find_csc_exe()
+    csc, is_mono = _find_csc_exe()
     if not csc:
         return None
     build_dir = BASE_DIR / "_marker_build"
@@ -8788,25 +8825,13 @@ def _build_marker_exe() -> Path | None:
     cs_path = build_dir / "host_marker.cs"
     try:
         cs_path.write_text(HOST_MARKER_CS, encoding="utf-8-sig")
-        create_no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.run(
-            [
-                csc,
-                "/nologo",
-                "/optimize+",
-                "/target:winexe",
-                f"/out:{MARKER_EXE_PATH}",
-                "/r:System.dll",
-                "/r:System.Drawing.dll",
-                "/r:System.Windows.Forms.dll",
-                str(cs_path),
-            ],
-            cwd=str(BASE_DIR),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=create_no_win,
-            timeout=60,
+        create_no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        cmd = (
+            [csc, "-nologo", "-optimize+", "-target:winexe", f"-out:{MARKER_EXE_PATH}", "-r:System.dll", "-r:System.Drawing.dll", "-r:System.Windows.Forms.dll", str(cs_path)]
+            if is_mono
+            else [csc, "/nologo", "/optimize+", "/target:winexe", f"/out:{MARKER_EXE_PATH}", "/r:System.dll", "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll", str(cs_path)]
         )
+        proc = subprocess.run(cmd, cwd=str(BASE_DIR), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=create_no_win, timeout=60)
         if proc.returncode == 0 and MARKER_EXE_PATH.is_file() and MARKER_EXE_PATH.stat().st_size > 0:
             _save_build_sig()
             return MARKER_EXE_PATH
@@ -8821,9 +8846,7 @@ def _build_marker_installer_exe() -> Path | None:
     existing = _find_existing_installer_exe()
     if existing:
         return existing
-    if os.name != "nt":
-        return None
-    csc = _find_csc_exe()
+    csc, is_mono = _find_csc_exe()
     if not csc:
         return None
     marker_exe = _build_marker_exe()
@@ -8834,26 +8857,13 @@ def _build_marker_installer_exe() -> Path | None:
     cs_path = build_dir / "setup.cs"
     try:
         cs_path.write_text(HOST_MARKER_INSTALLER_CS, encoding="utf-8-sig")
-        create_no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.run(
-            [
-                csc,
-                "/nologo",
-                "/optimize+",
-                "/target:winexe",
-                f"/out:{MARKER_INSTALLER_EXE_PATH}",
-                f"/resource:{marker_exe},host_marker.exe",
-                "/r:System.dll",
-                "/r:System.Drawing.dll",
-                "/r:System.Windows.Forms.dll",
-                str(cs_path),
-            ],
-            cwd=str(BASE_DIR),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=create_no_win,
-            timeout=60,
+        create_no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        cmd = (
+            [csc, "-nologo", "-optimize+", "-target:winexe", f"-out:{MARKER_INSTALLER_EXE_PATH}", f"-resource:{marker_exe},host_marker.exe", "-r:System.dll", "-r:System.Drawing.dll", "-r:System.Windows.Forms.dll", str(cs_path)]
+            if is_mono
+            else [csc, "/nologo", "/optimize+", "/target:winexe", f"/out:{MARKER_INSTALLER_EXE_PATH}", f"/resource:{marker_exe},host_marker.exe", "/r:System.dll", "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll", str(cs_path)]
         )
+        proc = subprocess.run(cmd, cwd=str(BASE_DIR), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=create_no_win, timeout=60)
         if proc.returncode == 0 and MARKER_INSTALLER_EXE_PATH.is_file() and MARKER_INSTALLER_EXE_PATH.stat().st_size > 0:
             _save_build_sig()
             return MARKER_INSTALLER_EXE_PATH
@@ -8871,7 +8881,7 @@ async def download_host_marker_exe(request: Request):
     if not exe_path and request.method == "GET":
         exe_path = await asyncio.to_thread(_build_marker_exe)
     if not exe_path:
-        raise HTTPException(status_code=404, detail="host_marker.exe not available on this OS.")
+        raise HTTPException(status_code=404, detail="host_marker.exe not available on this server.")
     return FileResponse(
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
@@ -8883,11 +8893,12 @@ async def download_host_marker_exe(request: Request):
 @app.get("/api/marker-installer")
 async def download_marker_installer(request: Request):
     require_request_user(request)
+    zip_bytes = await asyncio.to_thread(_render_installer_zip)
     return Response(
-        content=_render_cmd_installer(),
-        media_type="text/plain",
+        content=zip_bytes,
+        media_type="application/zip",
         headers={
-            "Content-Disposition": 'attachment; filename="FireHub-Marker-Setup.cmd"',
+            "Content-Disposition": 'attachment; filename="FireHub-Marker-Setup.zip"',
             "X-Content-Type-Options": "nosniff",
         },
     )
@@ -8900,7 +8911,7 @@ async def download_marker_installer_exe(request: Request):
     if not exe_path:
         exe_path = await asyncio.to_thread(_build_marker_installer_exe)
     if not exe_path:
-        raise HTTPException(status_code=404, detail="FireHub-Marker-Setup.exe not available on this OS.")
+        raise HTTPException(status_code=404, detail="FireHub-Marker-Setup.exe not available on this server.")
     return FileResponse(
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
