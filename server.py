@@ -754,7 +754,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #chat-panel.discord-mode .discord-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 25; width: 215px; box-shadow: 8px 0 24px rgba(0, 0, 0, 0.55); transform: translateX(-105%); transition: transform 0.18s ease; }
       #chat-panel.discord-mode.channels-open .discord-sidebar { transform: translateX(0); }
     }
-
     /* Top Fixed Glass Navigation Bar (Always Shows When Scrolling) */
     #site-nav.site-nav {
       position: fixed;
@@ -1595,7 +1594,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </select>
     </footer>
   </div>
-
   <div id="player-modal" class="hidden"><div class="player-box"><div class="player-header"><strong id="player-title">Recording</strong><button id="player-close-btn" class="danger" style="padding: 0.35rem 0.75rem;">✕ Close</button></div><video id="player-video" controls autoplay playsinline></video></div></div>
   <div id="img-lightbox" class="hidden"><div class="player-box"><div class="player-header"><strong id="img-lightbox-title">Image Preview</strong><div class="row"><a id="img-lightbox-download" class="btn-link" href="#" download>⬇️ Download</a><button id="img-lightbox-close" class="danger" type="button" style="padding: 0.35rem 0.75rem;">✕ Close</button></div></div><img id="img-lightbox-img" alt="Preview" /></div></div>
   <div id="legal-modal" class="hidden">
@@ -3205,7 +3203,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     prevPageBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderVisibleTiles(); } };
     nextPageBtn.onclick = () => { if (currentPage < Math.max(1, Math.ceil(tileOrder.length / getPageSize()))) { currentPage++; renderVisibleTiles(); } };
-
     const BELL_RINGTONES = {
       classic: { wave: "sine", step: 0.11, vol: 0.14, notes: [[523.25, 0.18], [659.25, 0.28]] },
       doorbell: { wave: "triangle", step: 0.24, vol: 0.15, notes: [[659.25, 0.26], [523.25, 0.55]] },
@@ -7259,13 +7256,35 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       amState.history = []; redrawAppMarker(); syncAppMarkerUI();
       return await _origLeaveWithMarker();
     };
-    function triggerFileDownload(url, filename) {
+    async function triggerFileDownload(url, filename) {
+      const res = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      if (!res.ok) {
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          if (ct.includes("application/json")) {
+            const j = await res.json();
+            if (j?.detail) errMsg = j.detail;
+          } else {
+            const t = (await res.text()).trim();
+            if (t) errMsg = t.slice(0, 140);
+          }
+        } catch {}
+        throw new Error(errMsg);
+      }
+      if (ct.includes("text/plain") || ct.includes("text/html") || ct.includes("application/json")) {
+        throw new Error("Server returned an unexpected text response instead of an installer file.");
+      }
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) throw new Error("Downloaded file is empty.");
+      const objUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
+      a.href = objUrl;
       a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 15000);
     }
 
     let isPreparingMarker = false;
@@ -7277,7 +7296,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const loadingBanner = showNoticeBanner("⏳ Preparing standalone Desktop Marker Setup (No Python needed)...", "", 0);
       try {
         try {
-          const res = await fetch("/api/launch-marker-installer", { method: "POST" });
+          const res = await fetch("/api/launch-marker-installer", { method: "POST", credentials: "same-origin" });
           if (res.ok) {
             const data = await res.json().catch(() => ({}));
             loadingBanner?.remove();
@@ -7289,25 +7308,28 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             dlBtn.className = "secondary";
             dlBtn.style.padding = "0.3rem 0.65rem";
             dlBtn.textContent = "⬇️ Save Setup";
-            dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
+            dlBtn.onclick = () => triggerFileDownload(dlUrl, fname).catch(err => showNoticeBanner(`❌ Could not save setup: ${err?.message || err}`, "denied", 5000));
             card.appendChild(dlBtn);
             return;
           }
         } catch {}
 
         try {
-          const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
+          const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD", credentials: "same-origin", cache: "no-store" });
           if (exeCheck.ok) {
+            await triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
             loadingBanner?.remove();
-            triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
             showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — double-click to install (no Python required)!", "approved", 6500);
             return;
           }
         } catch {}
 
+        await triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.zip");
         loadingBanner?.remove();
-        triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.zip");
         showNoticeBanner("📦 Downloading FireHub-Marker-Setup.zip — Extract All and run FireHub-Marker-Setup.bat (No Python required)!", "approved", 8000);
+      } catch (err) {
+        loadingBanner?.remove();
+        showNoticeBanner(`❌ Desktop Marker download failed: ${err?.message || err}`, "denied", 5500);
       } finally {
         setTimeout(() => { isPreparingMarker = false; }, 1200);
       }
@@ -8872,7 +8894,7 @@ async def download_host_marker_exe(request: Request):
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
         filename="host_marker.exe",
-        headers={"X-Content-Type-Options": "nosniff"},
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
     )
 
 
@@ -8885,6 +8907,8 @@ async def download_marker_installer(request: Request):
         media_type="application/zip",
         headers={
             "Content-Disposition": 'attachment; filename="FireHub-Marker-Setup.zip"',
+            "Content-Length": str(len(zip_bytes)),
+            "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
     )
@@ -8902,7 +8926,7 @@ async def download_marker_installer_exe(request: Request):
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
         filename="FireHub-Marker-Setup.exe",
-        headers={"X-Content-Type-Options": "nosniff"},
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
     )
 
 
