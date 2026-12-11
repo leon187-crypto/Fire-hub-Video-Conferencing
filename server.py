@@ -470,7 +470,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #controls-dock.more-open .secondary-controls { display: flex; animation: popIn 0.14s ease-out; }
     #controls-dock.more-open #mobile-more-btn { background: #8ab4f8; color: #202124; }
     .secondary-controls button, .secondary-controls select { flex: 1 1 45%; font-size: 0.83rem; padding: 0.55rem 0.7rem; border-radius: 10px; }
-    #view-mode-select, #quality-mode-select, #call-theme-select, #lobby-theme-select, #bell-ringtone-select { width: auto; padding: 0.48rem 0.65rem; font-size: 0.83rem; font-weight: 600; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); cursor: pointer; }
+    #view-mode-select, #quality-mode-select, #call-theme-select, #lobby-theme-select, #bell-ringtone-select, #chat-sound-tone-menu { width: auto; padding: 0.48rem 0.65rem; font-size: 0.83rem; font-weight: 600; background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--border-strong); cursor: pointer; }
     .badge { background: #ea4335; color: #fff; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; margin-left: 3px; }
     .badge.amber { background: #e37400; }
     #mobile-view-bar { display: none; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.35rem 0.5rem; background: var(--bg-mobile-bar); flex-shrink: 0; overflow-x: auto; }
@@ -602,6 +602,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .chat-tabs { display: flex; flex: 1; }
     .chat-tab { flex: 1; background: transparent; border-radius: 0; padding: 0.78rem 0.5rem; color: var(--text-muted); border-bottom: 2px solid transparent; font-size: 0.88rem; }
     .chat-tab.active-tab { color: var(--text-main); border-bottom-color: #8ab4f8; background: var(--tab-active-bg); }
+    /* Chat Sound Controls Bar */
+    .chat-sound-bar { display: flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--border); background: var(--bg-input); flex-shrink: 0; }
+    .chat-sound-toggle { padding: 0.28rem 0.6rem; font-size: 0.76rem; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+    .chat-sound-select { flex: 1; min-width: 0; padding: 0.28rem 0.5rem !important; font-size: 0.78rem !important; border-radius: 8px !important; }
+    .chat-sound-preview { padding: 0.28rem 0.5rem; font-size: 0.76rem; border-radius: 8px; flex-shrink: 0; }
+    #chat-panel.discord-mode .chat-sound-bar { background: #2b2d31; border-bottom-color: #1f2023; }
+    #chat-panel.discord-mode .chat-sound-select { background: #1e1f22; border-color: #3f4147; color: #dbdee1; }
+    :root[data-theme="light"] #chat-panel.discord-mode .chat-sound-bar { background: #f2f3f5; border-bottom-color: #e3e5e8; }
+    :root[data-theme="light"] #chat-panel.discord-mode .chat-sound-select { background: #ffffff; border-color: #d4d7dc; color: #060607; }
     .dm-bar { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border); background: var(--bg-input); display: flex; flex-direction: column; gap: 0.4rem; }
     .chat-messages { flex: 1; overflow-y: auto; padding: 0.85rem; display: flex; flex-direction: column; gap: 0.65rem; }
     .msg-item { display: flex; flex-direction: column; max-width: 88%; align-self: flex-start; contain: layout style; content-visibility: auto; contain-intrinsic-size: 48px; }
@@ -1863,6 +1872,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             </div>
           </div>
           <div class="discord-main-col">
+            <div id="chat-sound-bar" class="chat-sound-bar">
+              <button id="chat-sound-toggle-btn" type="button" class="secondary chat-sound-toggle" title="Turn chat send &amp; receive sound On or Off">🔔 Sound: On</button>
+              <select id="chat-sound-tone-select" class="chat-sound-select" title="Select chat send &amp; receive tone">
+                <option value="pop">🫧 Bubble Pop</option>
+                <option value="chime">🔔 Soft Chime</option>
+                <option value="crystal">✨ Crystal Ping</option>
+                <option value="tap">🪵 Soft Tap</option>
+                <option value="blip">🎮 Arcade Blip</option>
+                <option value="piano">🎹 Soft Piano</option>
+                <option value="retro">🕹️ Retro Beep</option>
+              </select>
+              <button id="chat-sound-test-btn" type="button" class="secondary chat-sound-preview" title="Preview selected tone">▶</button>
+            </div>
             <div id="dm-bar" class="dm-bar hidden"><label for="dm-target" style="margin-bottom: 0;">Send Private Message To:</label><input id="dm-search" type="text" placeholder="Filter person..." style="padding: 0.35rem 0.6rem; font-size: 0.84rem;" /><select id="dm-target"></select></div>
             <div id="public-messages" class="chat-messages"></div>
             <div id="private-messages" class="chat-messages hidden"></div>
@@ -1914,6 +1936,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="cc-btn" class="secondary" type="button">💬 CC: Off</button>
         <button id="cam-fx-btn" class="secondary" type="button" title="Change background (no green screen), styles &amp; camera effects">🎭 Cam FX</button>
         <button id="voice-fx-btn" class="secondary" type="button" title="HD Voice, Anti-Feedback &amp; Voice Changer">🎙️ Voice FX</button>
+        <button id="chat-sound-menu-btn" class="secondary" type="button" title="Toggle chat send &amp; receive sound">🔔 Chat Sound: On</button>
+        <select id="chat-sound-tone-menu" title="Chat Send &amp; Receive Sound Tone"><option value="pop">🫧 Chat Tone: Pop</option><option value="chime">🔔 Chat Tone: Chime</option><option value="crystal">✨ Chat Tone: Crystal</option><option value="tap">🪵 Chat Tone: Tap</option><option value="blip">🎮 Chat Tone: Blip</option><option value="piano">🎹 Chat Tone: Piano</option><option value="retro">🕹️ Chat Tone: Retro</option></select>
         <select id="view-mode-select" title="Switch Meeting View"><option value="grid">📐 Grid View</option><option value="speaker">🎤 Speaker View</option><option value="sidebar">◫ Sidebar View</option><option value="compact">🪪 Compact View</option></select>
         <select id="quality-mode-select" title="Video Quality &amp; Smoothness"><option value="auto">🎥 Auto HD (Smooth)</option><option value="hd">🌟 Full HD (1080p Real-Time)</option><option value="saver">📶 Data Saver (360p)</option></select>
         <select id="call-theme-select" title="Appearance Mode"><option value="dark">🌙 Night</option><option value="system">🌓 System</option><option value="light">☀️ Light</option></select>
@@ -2104,6 +2128,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
     const camFxBtn = document.getElementById("cam-fx-btn");
     const voiceFxBtn = document.getElementById("voice-fx-btn");
+    const chatSoundMenuBtn = document.getElementById("chat-sound-menu-btn");
+    const chatSoundToneMenu = document.getElementById("chat-sound-tone-menu");
     const viewModeSelect = document.getElementById("view-mode-select");
     const qualityModeSelect = document.getElementById("quality-mode-select");
     const callThemeSelect = document.getElementById("call-theme-select");
@@ -2204,6 +2230,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const discordSelfAvatar = document.getElementById("discord-self-avatar");
     const discordSelfName = document.getElementById("discord-self-name");
     const discordSelfStatus = document.getElementById("discord-self-status");
+    const chatSoundToggleBtn = document.getElementById("chat-sound-toggle-btn");
+    const chatSoundToneSelect = document.getElementById("chat-sound-tone-select");
+    const chatSoundTestBtn = document.getElementById("chat-sound-test-btn");
     const tabPublic = document.getElementById("tab-public");
     const tabPrivate = document.getElementById("tab-private");
     const badgePublic = document.getElementById("badge-public");
@@ -2250,6 +2279,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let requireScreenApproval = true, requireJoinApproval = false, roomLocked = false, autoRecordOnJoin = false, isMeetingRecording = false;
     let allowVoiceChanger = true;
     let entryBellEnabled = true, entryBellRingtone = localStorage.getItem("vc_bell_ringtone") || "classic";
+    let chatSoundEnabled = localStorage.getItem("vc_chat_sound_enabled") !== "0";
+    let chatSoundTone = localStorage.getItem("vc_chat_sound_tone") || "pop";
     let activeSharer = null, activeSharerName = null, screenRequestPending = false, screenShareApproved = false;
 
     let screenZoomScale = 1, screenZoomTx = 0, screenZoomTy = 0;
@@ -3218,6 +3249,45 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       retro: { wave: "square", step: 0.08, vol: 0.07, notes: [[987.77, 0.09], [1318.51, 0.26]] }
     };
 
+    const CHAT_SOUND_TONES = {
+      pop: {
+        wave: "sine",
+        send: { step: 0.045, vol: 0.09, notes: [[520, 0.055], [740, 0.085]] },
+        receive: { step: 0.06, vol: 0.115, notes: [[660, 0.075], [880, 0.14]] }
+      },
+      chime: {
+        wave: "sine",
+        send: { step: 0.05, vol: 0.085, notes: [[587.33, 0.09]] },
+        receive: { step: 0.08, vol: 0.115, notes: [[587.33, 0.11], [880, 0.2]] }
+      },
+      crystal: {
+        wave: "sine",
+        send: { step: 0.045, vol: 0.075, notes: [[880, 0.06], [1174.66, 0.095]] },
+        receive: { step: 0.06, vol: 0.1, notes: [[783.99, 0.08], [1046.5, 0.09], [1318.51, 0.17]] }
+      },
+      tap: {
+        wave: "triangle",
+        send: { step: 0.03, vol: 0.1, notes: [[380, 0.045]] },
+        receive: { step: 0.055, vol: 0.11, notes: [[440, 0.05], [587.33, 0.085]] }
+      },
+      blip: {
+        wave: "triangle",
+        send: { step: 0.04, vol: 0.085, notes: [[480, 0.05], [640, 0.07]] },
+        receive: { step: 0.055, vol: 0.1, notes: [[523.25, 0.065], [659.25, 0.065], [783.99, 0.12]] }
+      },
+      piano: {
+        wave: "triangle",
+        send: { step: 0.05, vol: 0.085, notes: [[523.25, 0.1], [659.25, 0.14]] },
+        receive: { step: 0.07, vol: 0.105, notes: [[440, 0.12], [554.37, 0.12], [659.25, 0.22]] }
+      },
+      retro: {
+        wave: "square",
+        send: { step: 0.04, vol: 0.045, notes: [[660, 0.045], [880, 0.065]] },
+        receive: { step: 0.06, vol: 0.055, notes: [[784, 0.055], [1046.5, 0.12]] }
+      }
+    };
+    if (!CHAT_SOUND_TONES[chatSoundTone]) chatSoundTone = "pop";
+
     function playChime(notes, waveType = "sine", stepSec = 0.11, peakVol = 0.14) {
       if (speakerMuted) return;
       try {
@@ -3239,6 +3309,54 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         else schedule();
       } catch {}
     }
+
+    function playChatSound(kind = "receive", forcePreview = false) {
+      if (!forcePreview && !chatSoundEnabled) return;
+      if (forcePreview && speakerMuted) {
+        showNoticeBanner("🔇 Speaker is currently muted — tap 🔊 to unmute and hear tones.", "", 2500);
+        return;
+      }
+      const preset = CHAT_SOUND_TONES[chatSoundTone] || CHAT_SOUND_TONES.pop;
+      const spec = kind === "send" ? preset.send : preset.receive;
+      playChime(spec.notes, preset.wave, spec.step, spec.vol);
+    }
+
+    function updateChatSoundUI() {
+      if (!CHAT_SOUND_TONES[chatSoundTone]) chatSoundTone = "pop";
+      if (chatSoundToggleBtn) {
+        chatSoundToggleBtn.textContent = chatSoundEnabled ? "🔔 Sound: On" : "🔕 Sound: Off";
+        chatSoundToggleBtn.classList.toggle("active", chatSoundEnabled);
+        chatSoundToggleBtn.classList.toggle("secondary", !chatSoundEnabled);
+      }
+      if (chatSoundMenuBtn) {
+        chatSoundMenuBtn.textContent = chatSoundEnabled ? "🔔 Chat Sound: On" : "🔕 Chat Sound: Off";
+        chatSoundMenuBtn.classList.toggle("active", chatSoundEnabled);
+        chatSoundMenuBtn.classList.toggle("secondary", !chatSoundEnabled);
+      }
+      if (chatSoundToneSelect) chatSoundToneSelect.value = chatSoundTone;
+      if (chatSoundToneMenu) chatSoundToneMenu.value = chatSoundTone;
+    }
+
+    function toggleChatSound() {
+      chatSoundEnabled = !chatSoundEnabled;
+      try { localStorage.setItem("vc_chat_sound_enabled", chatSoundEnabled ? "1" : "0"); } catch {}
+      updateChatSoundUI();
+      if (chatSoundEnabled) playChatSound("receive", true);
+    }
+
+    function setChatSoundTone(toneKey) {
+      chatSoundTone = CHAT_SOUND_TONES[toneKey] ? toneKey : "pop";
+      try { localStorage.setItem("vc_chat_sound_tone", chatSoundTone); } catch {}
+      updateChatSoundUI();
+      playChatSound("receive", true);
+    }
+
+    chatSoundToggleBtn?.addEventListener("click", toggleChatSound);
+    chatSoundMenuBtn?.addEventListener("click", () => { toggleChatSound(); controlsDock.classList.remove("more-open"); });
+    chatSoundToneSelect?.addEventListener("change", () => setChatSoundTone(chatSoundToneSelect.value));
+    chatSoundToneMenu?.addEventListener("change", () => { setChatSoundTone(chatSoundToneMenu.value); controlsDock.classList.remove("more-open"); });
+    chatSoundTestBtn?.addEventListener("click", () => playChatSound("receive", true));
+    updateChatSoundUI();
 
     function playBellTone(ringtoneKey = entryBellRingtone, forcePreview = false) {
       if (!forcePreview && !entryBellEnabled) return;
@@ -5088,10 +5206,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (msg.type === "reaction") { showReaction(msg.emoji, senderName, senderId); }
       else if (msg.type === "chat_public") {
         appendChatMessage({ container: publicMessages, senderId, senderName, text: msg.text || "", attachments: msg.attachments || [], isSelf: false });
+        playChatSound("receive");
         if (chatPanel.classList.contains("hidden") || activeChatTab !== "public") { unreadPublic++; updateUnreadBadges(); }
       } else if (msg.type === "chat_private") {
         if (msg.target && msg.target !== clientId) return;
         appendChatMessage({ container: privateMessages, senderId, senderName, text: msg.text || "", attachments: msg.attachments || [], isSelf: false, isDm: true, dmLabel: "Private", replyToId: senderId });
+        playChatSound("receive");
         if (chatPanel.classList.contains("hidden") || activeChatTab !== "private") { unreadPrivate++; updateUnreadBadges(); }
       }
     }
@@ -5123,6 +5243,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           sendRoomData({ type: "chat_private", text, attachments: uploadedAttachments }, targetId);
           appendChatMessage({ container: privateMessages, senderId: clientId, senderName: "You", text, attachments: uploadedAttachments, isSelf: true, isDm: true, dmLabel: `To ${targetLabelName}` });
         }
+        playChatSound("send");
         chatInput.value = ""; clearPendingAttachments(); emojiPicker.classList.add("hidden");
       } catch (err) {
         showNoticeBanner(`❌ Attachment upload failed: ${err?.message || err}`, "denied", 4000);
@@ -6284,7 +6405,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       else if (requireScreenApproval && !strictHost && !screenShareApproved) { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Request Screen Share"; screenBtn.classList.add("warning"); }
       else if (screenShareApproved) { screenBtn.disabled = false; screenBtn.classList.remove("icon-only"); screenBtn.textContent = "🖥️ Share"; screenBtn.title = "Approved — Share Screen Now"; screenBtn.classList.add("active"); }
       else { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Present / Share Screen"; }
-      updateWhiteboardUI(); updateFxModalUI(); updateVoiceFxModalUI(); scheduleParticipantsRender();
+      updateWhiteboardUI(); updateFxModalUI(); updateVoiceFxModalUI(); updateChatSoundUI(); scheduleParticipantsRender();
     }
     hostRecordBtn.onclick = async () => { if (!isHost || currentHostId !== clientId) return; controlsDock.classList.remove("more-open"); if (isRecordingLocally) await stopHostRecording(true); else await startHostRecording(); };
     hostLockRoomBtn.onclick = () => { if (isHost && currentHostId === clientId) sendSignal({ type: "set_room_locked", locked: !roomLocked }); };
