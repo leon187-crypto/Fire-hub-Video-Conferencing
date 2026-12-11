@@ -37,6 +37,7 @@ BASE_DIR = Path(__file__).parent
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "meetings.db")))
 RECORDINGS_DIR = Path(os.getenv("RECORDINGS_DIR", str(BASE_DIR / "recordings")))
 CHAT_UPLOADS_DIR = Path(os.getenv("CHAT_UPLOADS_DIR", str(BASE_DIR / "chat_uploads")))
+MARKER_EXE_PATH = BASE_DIR / "host_marker.exe"
 MARKER_INSTALLER_EXE_PATH = BASE_DIR / "FireHub-Marker-Setup.exe"
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1925,13 +1926,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <select id="bell-ringtone-select" title="Entry Bell Ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select>
         <button id="host-bell-btn" class="secondary hidden" type="button"></button>
         <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
-        <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Open or download the Windows Desktop Marker Installer">💿 Desktop Marker Installer</button>
+        <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Install Fire-Hub Desktop Marker Setup (No Python Required)">💿 Desktop Marker Setup</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
       </div>
     </footer>
   </div>
   <script>
-  const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
+    const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
     const MIC_CONSTRAINTS = {
       echoCancellation: { ideal: true },
@@ -7268,20 +7269,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     async function launchDesktopMarkerAboveAll() {
       controlsDock.classList.remove("more-open");
       if (typeof setAppDrawMode === "function") setAppDrawMode(false);
-      const loadingBanner = showNoticeBanner("⏳ Preparing Desktop Marker Installer...", "", 0);
+      const loadingBanner = showNoticeBanner("⏳ Preparing standalone Desktop Marker Setup (No Python needed)...", "", 0);
       try {
         const res = await fetch("/api/launch-marker-installer", { method: "POST" });
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
           loadingBanner?.remove();
-          const fname = data.filename || (data.mode === "exe" ? "FireHub-Marker-Setup.exe" : "FireHub-Marker-Setup.pyw");
-          const dlUrl = data.download_url || (data.mode === "exe" ? "/api/marker-installer.exe" : "/api/marker-installer");
-          const card = showNoticeBanner(`💿 ${fname} launched! Follow the Setup Wizard to install.`, "approved", 8000);
+          const fname = data.filename || "FireHub-Marker-Setup.exe";
+          const dlUrl = data.download_url || "/api/marker-installer.exe";
+          const card = showNoticeBanner(`💿 ${fname} launched! Standalone Windows installer (no Python required).`, "approved", 8000);
           const dlBtn = document.createElement("button");
           dlBtn.type = "button";
           dlBtn.className = "secondary";
           dlBtn.style.padding = "0.3rem 0.65rem";
-          dlBtn.textContent = "⬇️ Save Installer";
+          dlBtn.textContent = "⬇️ Save Setup";
           dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
           card.appendChild(dlBtn);
           return;
@@ -7292,13 +7293,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         loadingBanner?.remove();
         if (exeCheck.ok) {
           triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
-          showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — run it to install Desktop Marker!", "approved", 6000);
+          showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — double-click to install (no Python required)!", "approved", 6500);
           return;
         }
       } catch {}
       loadingBanner?.remove();
-      triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.pyw");
-      showNoticeBanner("💿 Downloading FireHub-Marker-Setup.pyw — double-click it to install Desktop Marker!", "approved", 6000);
+      triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.cmd");
+      showNoticeBanner("💿 Downloading FireHub-Marker-Setup.cmd — run it to install Desktop Marker (no Python required)!", "approved", 6500);
     }
 
     document.getElementById("desktop-marker-menu-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
@@ -7666,6 +7667,8 @@ def _find_hero_image() -> tuple[Path | None, str]:
         if p.exists():
             return p, mime
     return None, "image/jpeg"
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 @app.get("/favicon.png", include_in_schema=False)
 async def favicon():
@@ -7961,505 +7964,813 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
+    HOST_MARKER_CS = r"""using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
 
+namespace FireHubMarker {
+    internal class Stroke {
+        public string Tool;
+        public Color Color;
+        public int Size;
+        public List<PointF> Points;
+        public PointF Start;
+        public PointF End;
+    }
 
-HOST_MARKER_SCRIPT = r"""import ctypes
-import tkinter as tk
+    internal class InkForm : Form {
+        private static readonly Color TransKey = Color.FromArgb(1, 2, 3);
+        public List<Stroke> History = new List<Stroke>();
+        public Stroke CurrentStroke = null;
+        private const int WS_EX_TRANSPARENT = 0x20;
+        private const int WS_EX_TOOLWINDOW = 0x80;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
 
-try:
-    ctypes.windll.shcore.SetProcessDpiAwareness(1)
-except Exception:
-    try:
-        ctypes.windll.user32.SetProcessDPIAware()
-    except Exception:
-        pass
+        public InkForm() {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = TransKey;
+            TransparencyKey = TransKey;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = SystemInformation.VirtualScreen;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
+        }
 
-TRANSPARENT_KEY = "#010203"
+        protected override CreateParams CreateParams {
+            get {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
 
-toolbar = tk.Tk()
-toolbar.title("Fire-Hub Host Marker")
-toolbar.configure(bg="#111827")
-toolbar.attributes("-topmost", True)
-toolbar.resizable(False, False)
+        protected override bool ShowWithoutActivation {
+            get { return true; }
+        }
 
-sw = toolbar.winfo_screenwidth()
-sh = toolbar.winfo_screenheight()
-toolbar.geometry(f"+{max(20, (sw - 680) // 2)}+18")
+        protected override void OnPaint(PaintEventArgs e) {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.None;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
 
-ink_win = tk.Toplevel(toolbar)
-ink_win.overrideredirect(True)
-ink_win.configure(bg=TRANSPARENT_KEY)
-ink_win.attributes("-topmost", True)
-ink_win.wm_attributes("-transparentcolor", TRANSPARENT_KEY)
-ink_win.geometry(f"{sw}x{sh}+0+0")
+            for (int i = 0; i < History.Count; i++) {
+                DrawStroke(g, History[i]);
+            }
+            if (CurrentStroke != null) {
+                DrawStroke(g, CurrentStroke);
+            }
+        }
 
-ink_canvas = tk.Canvas(ink_win, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
-ink_canvas.pack(fill="both", expand=True)
+        private void DrawStroke(Graphics g, Stroke s) {
+            if (s == null) return;
+            if (s.Tool == "pen" || s.Tool == "marker" || s.Tool == "eraser") {
+                if (s.Points == null || s.Points.Count == 0) return;
+                float w = s.Tool == "eraser" ? s.Size * 5f : (s.Tool == "marker" ? s.Size * 3f : (float)s.Size);
+                if (s.Points.Count == 1) {
+                    PointF pt = s.Points[0];
+                    if (s.Tool == "eraser") {
+                        using (SolidBrush br = new SolidBrush(TransKey)) {
+                            g.FillEllipse(br, pt.X - w / 2f, pt.Y - w / 2f, w, w);
+                        }
+                    } else if (s.Tool == "marker") {
+                        using (HatchBrush hb = new HatchBrush(HatchStyle.Percent50, s.Color, TransKey)) {
+                            g.FillEllipse(hb, pt.X - w / 2f, pt.Y - w / 2f, w, w);
+                        }
+                    } else {
+                        using (SolidBrush br = new SolidBrush(s.Color)) {
+                            g.FillEllipse(br, pt.X - w / 2f, pt.Y - w / 2f, w, w);
+                        }
+                    }
+                    return;
+                }
+                if (s.Tool == "eraser") {
+                    using (Pen p = new Pen(TransKey, w)) {
+                        p.StartCap = LineCap.Round;
+                        p.EndCap = LineCap.Round;
+                        p.LineJoin = LineJoin.Round;
+                        g.DrawLines(p, s.Points.ToArray());
+                    }
+                } else if (s.Tool == "marker") {
+                    using (HatchBrush hb = new HatchBrush(HatchStyle.Percent50, s.Color, TransKey))
+                    using (Pen p = new Pen(hb, w)) {
+                        p.StartCap = LineCap.Round;
+                        p.EndCap = LineCap.Round;
+                        p.LineJoin = LineJoin.Round;
+                        g.DrawLines(p, s.Points.ToArray());
+                    }
+                } else {
+                    using (Pen p = new Pen(s.Color, w)) {
+                        p.StartCap = LineCap.Round;
+                        p.EndCap = LineCap.Round;
+                        p.LineJoin = LineJoin.Round;
+                        g.DrawLines(p, s.Points.ToArray());
+                    }
+                }
+            } else if (s.Tool == "arrow") {
+                using (Pen p = new Pen(s.Color, (float)s.Size))
+                using (AdjustableArrowCap cap = new AdjustableArrowCap(Math.Max(4f, s.Size * 0.9f), Math.Max(5f, s.Size * 1.15f), true)) {
+                    p.StartCap = LineCap.Round;
+                    p.CustomEndCap = cap;
+                    g.DrawLine(p, s.Start, s.End);
+                }
+            } else if (s.Tool == "circle") {
+                float x = Math.Min(s.Start.X, s.End.X);
+                float y = Math.Min(s.Start.Y, s.End.Y);
+                float rw = Math.Max(1f, Math.Abs(s.End.X - s.Start.X));
+                float rh = Math.Max(1f, Math.Abs(s.End.Y - s.Start.Y));
+                using (Pen p = new Pen(s.Color, (float)s.Size)) {
+                    g.DrawEllipse(p, x, y, rw, rh);
+                }
+            } else if (s.Tool == "rect") {
+                float x = Math.Min(s.Start.X, s.End.X);
+                float y = Math.Min(s.Start.Y, s.End.Y);
+                float rw = Math.Max(1f, Math.Abs(s.End.X - s.Start.X));
+                float rh = Math.Max(1f, Math.Abs(s.End.Y - s.Start.Y));
+                using (Pen p = new Pen(s.Color, (float)s.Size)) {
+                    g.DrawRectangle(p, x, y, rw, rh);
+                }
+            }
+        }
+    }
 
-catch_win = tk.Toplevel(toolbar)
-catch_win.overrideredirect(True)
-catch_win.configure(bg="#000000")
-catch_win.attributes("-topmost", True)
-catch_win.attributes("-alpha", 0.01)
-catch_win.configure(cursor="crosshair")
-catch_win.geometry(f"{sw}x{sh}+0+0")
-catch_win.withdraw()
+    internal class CatchForm : Form {
+        private const int WS_EX_TOOLWINDOW = 0x80;
+        public CatchForm() {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = Color.Black;
+            Opacity = 0.01;
+            Cursor = Cursors.Cross;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = SystemInformation.VirtualScreen;
+        }
+        protected override CreateParams CreateParams {
+            get {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TOOLWINDOW;
+                return cp;
+            }
+        }
+    }
 
-state = {
-    "draw": False,
-    "ink_hidden": False,
-    "tool": "pen",
-    "color": "#ef4444",
-    "size": 5,
-    "history": [],
-    "cur_items": [],
-    "preview_id": None,
-    "x0": 0,
-    "y0": 0,
-    "lx": 0,
-    "ly": 0,
+    internal class ToolbarForm : Form {
+        private InkForm inkWin;
+        private CatchForm catchWin;
+        private bool drawEnabled = false;
+        private bool inkHidden = false;
+        private string currentTool = "pen";
+        private Color currentColor = Color.FromArgb(239, 68, 68);
+        private int currentSize = 6;
+        private bool isDrawing = false;
+        private Stroke activeStroke = null;
+        private Point dragStart;
+        private bool isDragging = false;
+
+        private Button drawBtn;
+        private Button hideBtn;
+        private Dictionary<string, Button> toolBtns = new Dictionary<string, Button>();
+        private Dictionary<Color, Button> colorBtns = new Dictionary<Color, Button>();
+        private Dictionary<int, Button> sizeBtns = new Dictionary<int, Button>();
+
+        public ToolbarForm() {
+            Text = "Fire-Hub Host Marker";
+            FormBorderStyle = FormBorderStyle.None;
+            TopMost = true;
+            BackColor = Color.FromArgb(17, 24, 39);
+            StartPosition = FormStartPosition.Manual;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(6, 5, 6, 5);
+            KeyPreview = true;
+
+            inkWin = new InkForm();
+            catchWin = new CatchForm();
+            inkWin.Show();
+
+            BuildToolbarUI();
+            Rectangle scr = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(Math.Max(20, (scr.Width - Width) / 2), 16);
+
+            catchWin.MouseDown += CatchWin_MouseDown;
+            catchWin.MouseMove += CatchWin_MouseMove;
+            catchWin.MouseUp += CatchWin_MouseUp;
+            catchWin.KeyDown += Any_KeyDown;
+            KeyDown += Any_KeyDown;
+            Resize += ToolbarForm_Resize;
+            FormClosed += delegate {
+                try { catchWin.Close(); } catch { }
+                try { inkWin.Close(); } catch { }
+            };
+        }
+
+        private void ToolbarForm_Resize(object sender, EventArgs e) {
+            if (WindowState == FormWindowState.Normal) {
+                LiftStack();
+            }
+        }
+
+        private void Any_KeyDown(object sender, KeyEventArgs e) {
+            if (e.KeyCode == Keys.Escape && drawEnabled) {
+                SetDrawMode(false);
+            }
+        }
+
+        private void BuildToolbarUI() {
+            FlowLayoutPanel bar = new FlowLayoutPanel();
+            bar.AutoSize = true;
+            bar.WrapContents = false;
+            bar.BackColor = Color.FromArgb(17, 24, 39);
+            bar.Margin = new Padding(0);
+            bar.Padding = new Padding(0);
+
+            Label grip = new Label();
+            grip.Text = "::";
+            grip.ForeColor = Color.FromArgb(148, 163, 184);
+            grip.BackColor = Color.FromArgb(30, 41, 59);
+            grip.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            grip.AutoSize = false;
+            grip.Size = new Size(24, 30);
+            grip.TextAlign = ContentAlignment.MiddleCenter;
+            grip.Cursor = Cursors.SizeAll;
+            grip.Margin = new Padding(2, 1, 4, 1);
+            grip.MouseDown += delegate(object s, MouseEventArgs e) {
+                if (e.Button == MouseButtons.Left) { isDragging = true; dragStart = e.Location; }
+            };
+            grip.MouseMove += delegate(object s, MouseEventArgs e) {
+                if (isDragging) {
+                    Point p = PointToScreen(e.Location);
+                    Location = new Point(p.X - dragStart.X, p.Y - dragStart.Y);
+                }
+            };
+            grip.MouseUp += delegate { isDragging = false; };
+            bar.Controls.Add(grip);
+
+            drawBtn = MakeBtn("Draw: OFF", Color.FromArgb(51, 65, 85), Color.FromArgb(248, 250, 252));
+            drawBtn.Click += delegate { SetDrawMode(!drawEnabled); };
+            bar.Controls.Add(drawBtn);
+
+            string[][] tools = new string[][] {
+                new string[] { "pen", "Pen" },
+                new string[] { "marker", "Marker" },
+                new string[] { "arrow", "Arrow" },
+                new string[] { "circle", "Circle" },
+                new string[] { "rect", "Box" },
+                new string[] { "eraser", "Eraser" }
+            };
+            for (int i = 0; i < tools.Length; i++) {
+                string key = tools[i][0];
+                string lbl = tools[i][1];
+                Button tb = MakeBtn(lbl, key == "pen" ? Color.FromArgb(26, 115, 232) : Color.FromArgb(30, 41, 59), Color.FromArgb(248, 250, 252));
+                tb.Click += delegate { SelectTool(key); };
+                toolBtns[key] = tb;
+                bar.Controls.Add(tb);
+            }
+
+            Color[] colors = new Color[] {
+                Color.FromArgb(239, 68, 68),
+                Color.FromArgb(250, 204, 21),
+                Color.FromArgb(34, 211, 238),
+                Color.FromArgb(34, 197, 94),
+                Color.White,
+                Color.FromArgb(17, 24, 39)
+            };
+            for (int i = 0; i < colors.Length; i++) {
+                Color col = colors[i];
+                Button cb = new Button();
+                cb.Text = "";
+                cb.BackColor = col;
+                cb.FlatStyle = FlatStyle.Flat;
+                cb.Size = new Size(24, 24);
+                cb.Margin = new Padding(2, 4, 2, 1);
+                cb.FlatAppearance.BorderColor = col == currentColor ? Color.FromArgb(56, 189, 248) : Color.FromArgb(100, 116, 139);
+                cb.FlatAppearance.BorderSize = col == currentColor ? 2 : 1;
+                cb.Click += delegate { SelectColor(col); };
+                colorBtns[col] = cb;
+                bar.Controls.Add(cb);
+            }
+
+            int[] sizes = new int[] { 3, 6, 12 };
+            string[] sizeLabels = new string[] { "S", "M", "L" };
+            for (int i = 0; i < sizes.Length; i++) {
+                int sz = sizes[i];
+                Button sb = MakeBtn(sizeLabels[i], sz == currentSize ? Color.FromArgb(26, 115, 232) : Color.FromArgb(30, 41, 59), Color.FromArgb(248, 250, 252));
+                sb.Click += delegate { SelectSize(sz); };
+                sizeBtns[sz] = sb;
+                bar.Controls.Add(sb);
+            }
+
+            Button undoBtn = MakeBtn("Undo", Color.FromArgb(51, 65, 85), Color.FromArgb(248, 250, 252));
+            undoBtn.Click += delegate {
+                if (inkWin.History.Count > 0) {
+                    inkWin.History.RemoveAt(inkWin.History.Count - 1);
+                    inkWin.Invalidate();
+                }
+            };
+            bar.Controls.Add(undoBtn);
+
+            Button clearBtn = MakeBtn("Clear", Color.FromArgb(185, 28, 28), Color.White);
+            clearBtn.Click += delegate {
+                inkWin.History.Clear();
+                inkWin.CurrentStroke = null;
+                inkWin.Invalidate();
+            };
+            bar.Controls.Add(clearBtn);
+
+            Button minBtn = MakeBtn("Min", Color.FromArgb(2, 132, 199), Color.White);
+            minBtn.Click += delegate {
+                SetDrawMode(false);
+                WindowState = FormWindowState.Minimized;
+            };
+            bar.Controls.Add(minBtn);
+
+            hideBtn = MakeBtn("Hide", Color.FromArgb(71, 85, 105), Color.White);
+            hideBtn.Click += delegate {
+                SetDrawMode(false);
+                inkHidden = true;
+                hideBtn.Text = "Hidden";
+                hideBtn.BackColor = Color.FromArgb(15, 118, 110);
+                inkWin.Hide();
+                WindowState = FormWindowState.Minimized;
+            };
+            bar.Controls.Add(hideBtn);
+
+            Button closeBtn = MakeBtn("X", Color.FromArgb(220, 38, 38), Color.White);
+            closeBtn.Click += delegate { Close(); };
+            bar.Controls.Add(closeBtn);
+
+            Controls.Add(bar);
+        }
+
+        private Button MakeBtn(string text, Color bg, Color fg) {
+            Button b = new Button();
+            b.Text = text;
+            b.BackColor = bg;
+            b.ForeColor = fg;
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderSize = 0;
+            b.AutoSize = true;
+            b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            b.Padding = new Padding(6, 3, 6, 3);
+            b.Margin = new Padding(2, 1, 2, 1);
+            b.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            b.Cursor = Cursors.Hand;
+            return b;
+        }
+
+        private void LiftStack() {
+            if (inkHidden) {
+                inkHidden = false;
+                hideBtn.Text = "Hide";
+                hideBtn.BackColor = Color.FromArgb(71, 85, 105);
+            }
+            inkWin.Bounds = SystemInformation.VirtualScreen;
+            if (!inkWin.Visible) inkWin.Show();
+            inkWin.TopMost = true;
+            if (drawEnabled) {
+                catchWin.Bounds = SystemInformation.VirtualScreen;
+                if (!catchWin.Visible) catchWin.Show();
+                catchWin.TopMost = true;
+            }
+            TopMost = true;
+            BringToFront();
+        }
+
+        private void SetDrawMode(bool enabled) {
+            drawEnabled = enabled;
+            if (enabled) {
+                drawBtn.Text = "Draw: ON";
+                drawBtn.BackColor = Color.FromArgb(22, 163, 74);
+                drawBtn.ForeColor = Color.White;
+                LiftStack();
+            } else {
+                drawBtn.Text = "Draw: OFF";
+                drawBtn.BackColor = Color.FromArgb(51, 65, 85);
+                drawBtn.ForeColor = Color.FromArgb(248, 250, 252);
+                catchWin.Hide();
+                TopMost = true;
+                BringToFront();
+            }
+        }
+
+        private void SelectTool(string tool) {
+            currentTool = tool;
+            foreach (KeyValuePair<string, Button> kv in toolBtns) {
+                kv.Value.BackColor = kv.Key == tool ? Color.FromArgb(26, 115, 232) : Color.FromArgb(30, 41, 59);
+            }
+            if (!drawEnabled) SetDrawMode(true);
+        }
+
+        private void SelectColor(Color col) {
+            currentColor = col;
+            foreach (KeyValuePair<Color, Button> kv in colorBtns) {
+                kv.Value.FlatAppearance.BorderColor = kv.Key == col ? Color.FromArgb(56, 189, 248) : Color.FromArgb(100, 116, 139);
+                kv.Value.FlatAppearance.BorderSize = kv.Key == col ? 2 : 1;
+            }
+            if (currentTool == "eraser") SelectTool("pen");
+        }
+
+        private void SelectSize(int sz) {
+            currentSize = sz;
+            foreach (KeyValuePair<int, Button> kv in sizeBtns) {
+                kv.Value.BackColor = kv.Key == sz ? Color.FromArgb(26, 115, 232) : Color.FromArgb(30, 41, 59);
+            }
+        }
+
+        private PointF ToInkPoint(Point screenPt) {
+            Rectangle vs = SystemInformation.VirtualScreen;
+            return new PointF(screenPt.X - vs.Left, screenPt.Y - vs.Top);
+        }
+
+        private void CatchWin_MouseDown(object sender, MouseEventArgs e) {
+            if (!drawEnabled || e.Button != MouseButtons.Left) return;
+            PointF pt = ToInkPoint(catchWin.PointToScreen(e.Location));
+            isDrawing = true;
+            activeStroke = new Stroke();
+            activeStroke.Tool = currentTool;
+            activeStroke.Color = currentColor;
+            activeStroke.Size = currentSize;
+            activeStroke.Start = pt;
+            activeStroke.End = pt;
+            activeStroke.Points = new List<PointF>();
+            activeStroke.Points.Add(pt);
+            inkWin.CurrentStroke = activeStroke;
+            inkWin.Invalidate();
+        }
+
+        private void CatchWin_MouseMove(object sender, MouseEventArgs e) {
+            if (!isDrawing || activeStroke == null) return;
+            PointF pt = ToInkPoint(catchWin.PointToScreen(e.Location));
+            if (activeStroke.Tool == "pen" || activeStroke.Tool == "marker" || activeStroke.Tool == "eraser") {
+                activeStroke.Points.Add(pt);
+            } else {
+                activeStroke.End = pt;
+            }
+            inkWin.Invalidate();
+        }
+
+        private void CatchWin_MouseUp(object sender, MouseEventArgs e) {
+            if (!isDrawing || activeStroke == null) return;
+            isDrawing = false;
+            inkWin.History.Add(activeStroke);
+            inkWin.CurrentStroke = null;
+            activeStroke = null;
+            inkWin.Invalidate();
+            TopMost = true;
+            BringToFront();
+        }
+    }
+
+    internal static class Program {
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        [STAThread]
+        static void Main() {
+            try { SetProcessDPIAware(); } catch { }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new ToolbarForm());
+        }
+    }
 }
-
-tool_btns = {}
-color_btns = {}
-
-
-def lift_stack():
-    try:
-        if state.get("ink_hidden"):
-            state["ink_hidden"] = False
-            hide_btn.config(text="🙈 Hide", bg="#475569")
-        ink_win.deiconify()
-        ink_win.lift()
-        if state["draw"]:
-            catch_win.deiconify()
-            catch_win.lift()
-        toolbar.attributes("-topmost", True)
-        toolbar.lift()
-    except Exception:
-        pass
-
-
-def set_draw_mode(enabled: bool):
-    state["draw"] = enabled
-    if enabled:
-        draw_btn.config(text="⛶ Fullscreen Draw: ON", bg="#16a34a", fg="#ffffff")
-        catch_win.deiconify()
-        lift_stack()
-    else:
-        draw_btn.config(text="⛶ Fullscreen Draw: OFF", bg="#334155", fg="#f8fafc")
-        catch_win.withdraw()
-        toolbar.attributes("-topmost", True)
-        toolbar.lift()
-
-
-def toggle_draw():
-    set_draw_mode(not state["draw"])
-
-
-def minimize_to_taskbar():
-    set_draw_mode(False)
-    toolbar.iconify()
-
-
-def hide_all_to_taskbar():
-    set_draw_mode(False)
-    state["ink_hidden"] = True
-    hide_btn.config(text="👁️ Hidden", bg="#0f766e")
-    ink_win.withdraw()
-    toolbar.iconify()
-
-
-def select_tool(t: str):
-    state["tool"] = t
-    for k, b in tool_btns.items():
-        b.config(bg="#1a73e8" if k == t else "#1e293b")
-    if not state["draw"]:
-        set_draw_mode(True)
-
-
-def select_color(c: str):
-    state["color"] = c
-    for k, b in color_btns.items():
-        b.config(relief="solid" if k == c else "flat", bd=2 if k == c else 1)
-    if state["tool"] == "eraser":
-        select_tool("pen")
-
-
-def set_size(val: int):
-    state["size"] = val
-    for s_val, b in size_btns.items():
-        b.config(bg="#1a73e8" if s_val == val else "#1e293b")
-
-
-def undo_last():
-    if state["history"]:
-        for item in state["history"].pop():
-            ink_canvas.delete(item)
-
-
-def clear_all():
-    ink_canvas.delete("all")
-    state["history"].clear()
-
-
-def on_down(e):
-    if not state["draw"]:
-        return
-    state["x0"], state["y0"] = e.x_root, e.y_root
-    state["lx"], state["ly"] = e.x_root, e.y_root
-    state["cur_items"] = []
-    state["preview_id"] = None
-    t = state["tool"]
-    w = state["size"]
-    if t == "pen":
-        cid = ink_canvas.create_oval(
-            e.x_root - w / 2, e.y_root - w / 2, e.x_root + w / 2, e.y_root + w / 2,
-            fill=state["color"], outline=""
-        )
-        state["cur_items"].append(cid)
-    elif t == "eraser":
-        ew = w * 5
-        cid = ink_canvas.create_oval(
-            e.x_root - ew / 2, e.y_root - ew / 2, e.x_root + ew / 2, e.y_root + ew / 2,
-            fill=TRANSPARENT_KEY, outline=""
-        )
-        state["cur_items"].append(cid)
-
-
-def on_move(e):
-    if not state["draw"]:
-        return
-    t = state["tool"]
-    w = state["size"]
-    x, y = e.x_root, e.y_root
-    if t in ("pen", "marker", "eraser"):
-        if t == "eraser":
-            cid = ink_canvas.create_line(
-                state["lx"], state["ly"], x, y,
-                fill=TRANSPARENT_KEY, width=w * 5, capstyle=tk.ROUND
-            )
-        elif t == "marker":
-            cid = ink_canvas.create_line(
-                state["lx"], state["ly"], x, y,
-                fill=state["color"], width=w * 3, capstyle=tk.ROUND, stipple="gray50"
-            )
-        else:
-            cid = ink_canvas.create_line(
-                state["lx"], state["ly"], x, y,
-                fill=state["color"], width=w, capstyle=tk.ROUND, smooth=True
-            )
-        state["cur_items"].append(cid)
-        state["lx"], state["ly"] = x, y
-    else:
-        if state["preview_id"] is not None:
-            ink_canvas.delete(state["preview_id"])
-        if t == "arrow":
-            state["preview_id"] = ink_canvas.create_line(
-                state["x0"], state["y0"], x, y,
-                fill=state["color"], width=w, arrow=tk.LAST, arrowshape=(14, 18, 6), capstyle=tk.ROUND
-            )
-        elif t == "circle":
-            state["preview_id"] = ink_canvas.create_oval(
-                state["x0"], state["y0"], x, y, outline=state["color"], width=w
-            )
-        elif t == "rect":
-            state["preview_id"] = ink_canvas.create_rectangle(
-                state["x0"], state["y0"], x, y, outline=state["color"], width=w
-            )
-
-
-def on_up(e):
-    if not state["draw"]:
-        return
-    if state["preview_id"] is not None:
-        state["cur_items"].append(state["preview_id"])
-        state["preview_id"] = None
-    if state["cur_items"]:
-        state["history"].append(state["cur_items"])
-        state["cur_items"] = []
-    toolbar.lift()
-
-
-catch_win.bind("<ButtonPress-1>", on_down)
-catch_win.bind("<B1-Motion>", on_move)
-catch_win.bind("<ButtonRelease-1>", on_up)
-catch_win.bind("<Escape>", lambda _e: set_draw_mode(False))
-toolbar.bind("<Escape>", lambda _e: set_draw_mode(False))
-toolbar.bind("<Map>", lambda _e: toolbar.after(50, lift_stack))
-
-bar = tk.Frame(toolbar, bg="#111827", padx=6, pady=5)
-bar.pack()
-
-draw_btn = tk.Button(
-    bar, text="⛶ Fullscreen Draw: OFF", command=toggle_draw,
-    bg="#334155", fg="#f8fafc", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")
-)
-draw_btn.pack(side="left", padx=3)
-
-for key, label in [("pen", "✏️ Pen"), ("marker", "🖍️"), ("arrow", "➡️"), ("circle", "⭕"), ("rect", "⬜"), ("eraser", "🧹")]:
-    b = tk.Button(
-        bar, text=label, command=lambda k=key: select_tool(k),
-        bg="#1a73e8" if key == "pen" else "#1e293b", fg="#f8fafc",
-        relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")
-    )
-    b.pack(side="left", padx=2)
-    tool_btns[key] = b
-
-for col in ["#ef4444", "#facc15", "#22d3ee", "#22c55e", "#ffffff", "#111827"]:
-    cb = tk.Button(
-        bar, text="  ", command=lambda c=col: select_color(c),
-        bg=col, activebackground=col, relief="solid" if col == "#ef4444" else "flat",
-        bd=2 if col == "#ef4444" else 1, width=2, pady=2
-    )
-    cb.pack(side="left", padx=2)
-    color_btns[col] = cb
-
-size_btns = {}
-for sz, lbl in [(3, "S"), (6, "M"), (12, "L")]:
-    sb = tk.Button(
-        bar, text=lbl, command=lambda v=sz: set_size(v),
-        bg="#1a73e8" if sz == 5 else "#1e293b", fg="#f8fafc",
-        relief="flat", padx=6, pady=4, font=("Segoe UI", 8, "bold")
-    )
-    sb.pack(side="left", padx=1)
-    size_btns[sz] = sb
-set_size(6)
-
-tk.Button(bar, text="↩️ Undo", command=undo_last, bg="#334155", fg="#f8fafc", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-tk.Button(bar, text="🗑️ Clear", command=clear_all, bg="#b91c1c", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-tk.Button(bar, text="🗕 Min", command=minimize_to_taskbar, bg="#0284c7", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-hide_btn = tk.Button(bar, text="🙈 Hide", command=hide_all_to_taskbar, bg="#475569", fg="#ffffff", relief="flat", padx=7, pady=4, font=("Segoe UI", 9, "bold"))
-hide_btn.pack(side="left", padx=2)
-tk.Button(bar, text="✕", command=toolbar.destroy, bg="#dc2626", fg="#ffffff", relief="flat", padx=8, pady=4, font=("Segoe UI", 9, "bold")).pack(side="left", padx=2)
-
-toolbar.mainloop()
 """
 
 
-HOST_MARKER_INSTALLER_SCRIPT = r"""import base64
-import ctypes
-import os
-import shutil
-import subprocess
-import sys
-import winreg
-import tkinter as tk
-from pathlib import Path
-from tkinter import filedialog, messagebox
+HOST_MARKER_INSTALLER_CS = r"""using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+using Microsoft.Win32;
 
-try:
-    ctypes.windll.shcore.SetProcessDpiAwareness(1)
-except Exception:
-    try:
-        ctypes.windll.user32.SetProcessDPIAware()
-    except Exception:
-        pass
+namespace FireHubSetup {
+    internal class SetupForm : Form {
+        private const string AppName = "Fire-Hub Desktop Marker";
+        private const string RegKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\FireHubDesktopMarker";
 
-EMBEDDED_MARKER_B64 = "__MARKER_B64__"
-APP_NAME = "Fire-Hub Desktop Marker"
-REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\FireHubDesktopMarker"
-CREATE_NO_WINDOW = 0x08000000
+        private TextBox pathBox;
+        private CheckBox desktopChk;
+        private CheckBox startMenuChk;
+        private CheckBox launchChk;
+        private Label statusLbl;
+        private Button installBtn;
 
+        public SetupForm() {
+            Text = AppName + " Setup";
+            BackColor = Color.FromArgb(15, 23, 42);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(510, 345);
 
-def find_bundled_marker_exe() -> Path | None:
-    candidates = []
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        candidates.append(Path(meipass) / "host_marker.exe")
-    candidates.append(Path(__file__).resolve().parent / "host_marker.exe")
-    for p in candidates:
-        if p.is_file() and p.stat().st_size > 0:
-            return p
-    return None
+            Panel hdr = new Panel();
+            hdr.Dock = DockStyle.Top;
+            hdr.Height = 68;
+            hdr.BackColor = Color.FromArgb(17, 24, 39);
+            hdr.Padding = new Padding(18, 12, 18, 8);
 
+            Label titleLbl = new Label();
+            titleLbl.Text = "Fire-Hub Desktop Marker Setup";
+            titleLbl.ForeColor = Color.FromArgb(56, 189, 248);
+            titleLbl.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
+            titleLbl.AutoSize = true;
+            titleLbl.Location = new Point(18, 12);
 
-def create_shortcut(lnk_path: Path, target: str, args: str, workdir: str):
-    lnk_path.parent.mkdir(parents=True, exist_ok=True)
-    ps_script = (
-        '$ws = New-Object -ComObject WScript.Shell; '
-        '$sc = $ws.CreateShortcut($env:FH_LNK); '
-        '$sc.TargetPath = $env:FH_TARGET; '
-        'if ($env:FH_ARGS) { $sc.Arguments = $env:FH_ARGS }; '
-        '$sc.WorkingDirectory = $env:FH_WORKDIR; '
-        '$sc.Description = "Fire-Hub Desktop Marker"; '
-        '$sc.Save()'
-    )
-    env = os.environ.copy()
-    env["FH_LNK"] = str(lnk_path)
-    env["FH_TARGET"] = target
-    env["FH_ARGS"] = args
-    env["FH_WORKDIR"] = workdir
-    subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=CREATE_NO_WINDOW,
-        check=True,
-    )
+            Label subLbl = new Label();
+            subLbl.Text = "Standalone Windows installer (No Python required)";
+            subLbl.ForeColor = Color.FromArgb(148, 163, 184);
+            subLbl.Font = new Font("Segoe UI", 9f);
+            subLbl.AutoSize = true;
+            subLbl.Location = new Point(18, 40);
 
+            hdr.Controls.Add(titleLbl);
+            hdr.Controls.Add(subLbl);
 
-def default_install_dir() -> str:
-    local_app = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    return str(Path(local_app) / "Programs" / "Fire-Hub Desktop Marker")
+            Label destLbl = new Label();
+            destLbl.Text = "Destination Folder:";
+            destLbl.ForeColor = Color.FromArgb(226, 232, 240);
+            destLbl.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            destLbl.AutoSize = true;
+            destLbl.Location = new Point(18, 84);
 
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            pathBox = new TextBox();
+            pathBox.Text = Path.Combine(localApp, "Programs", AppName);
+            pathBox.BackColor = Color.FromArgb(30, 41, 59);
+            pathBox.ForeColor = Color.FromArgb(248, 250, 252);
+            pathBox.BorderStyle = BorderStyle.FixedSingle;
+            pathBox.Font = new Font("Segoe UI", 9f);
+            pathBox.Location = new Point(18, 108);
+            pathBox.Size = new Size(382, 26);
 
-root = tk.Tk()
-root.title(f"{APP_NAME} Setup")
-root.configure(bg="#0f172a")
-root.resizable(False, False)
-w, h = 500, 350
-sx = max(20, (root.winfo_screenwidth() - w) // 2)
-sy = max(20, (root.winfo_screenheight() - h) // 2)
-root.geometry(f"{w}x{h}+{sx}+{sy}")
+            Button browseBtn = new Button();
+            browseBtn.Text = "Browse...";
+            browseBtn.BackColor = Color.FromArgb(51, 65, 85);
+            browseBtn.ForeColor = Color.White;
+            browseBtn.FlatStyle = FlatStyle.Flat;
+            browseBtn.FlatAppearance.BorderSize = 0;
+            browseBtn.Font = new Font("Segoe UI", 9f);
+            browseBtn.Location = new Point(408, 107);
+            browseBtn.Size = new Size(84, 27);
+            browseBtn.Click += delegate {
+                using (FolderBrowserDialog fbd = new FolderBrowserDialog()) {
+                    fbd.SelectedPath = pathBox.Text;
+                    if (fbd.ShowDialog() == DialogResult.OK && !string.IsNullOrEmpty(fbd.SelectedPath)) {
+                        pathBox.Text = Path.Combine(fbd.SelectedPath, AppName);
+                    }
+                }
+            };
 
-install_dir_var = tk.StringVar(value=default_install_dir())
-desktop_sc_var = tk.BooleanVar(value=True)
-start_menu_var = tk.BooleanVar(value=True)
-launch_after_var = tk.BooleanVar(value=True)
-status_var = tk.StringVar(value="Ready to install Fire-Hub Desktop Marker.")
+            desktopChk = MakeCheck("Create a Desktop shortcut", true, 152);
+            startMenuChk = MakeCheck("Create Start Menu shortcuts (includes Uninstaller)", true, 180);
+            launchChk = MakeCheck("Launch Fire-Hub Desktop Marker after installation", true, 208);
 
-hdr = tk.Frame(root, bg="#111827", padx=18, pady=14)
-hdr.pack(fill="x")
-tk.Label(hdr, text="💿 Fire-Hub Desktop Marker Setup", bg="#111827", fg="#38bdf8", font=("Segoe UI", 13, "bold")).pack(anchor="w")
-tk.Label(hdr, text="Install floating screen annotation toolbar onto this Windows PC", bg="#111827", fg="#94a3b8", font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 0))
+            statusLbl = new Label();
+            statusLbl.Text = "Ready to install Fire-Hub Desktop Marker.";
+            statusLbl.ForeColor = Color.FromArgb(103, 232, 249);
+            statusLbl.Font = new Font("Segoe UI", 9f);
+            statusLbl.AutoSize = true;
+            statusLbl.Location = new Point(18, 248);
 
-body = tk.Frame(root, bg="#0f172a", padx=18, pady=14)
-body.pack(fill="both", expand=True)
+            Panel footer = new Panel();
+            footer.Dock = DockStyle.Bottom;
+            footer.Height = 56;
+            footer.BackColor = Color.FromArgb(17, 24, 39);
 
-tk.Label(body, text="Destination Folder:", bg="#0f172a", fg="#e2e8f0", font=("Segoe UI", 9, "bold")).pack(anchor="w")
-path_row = tk.Frame(body, bg="#0f172a")
-path_row.pack(fill="x", pady=(4, 10))
-path_entry = tk.Entry(path_row, textvariable=install_dir_var, bg="#1e293b", fg="#f8fafc", insertbackground="#f8fafc", relief="flat", font=("Segoe UI", 9))
-path_entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 6))
+            Button cancelBtn = new Button();
+            cancelBtn.Text = "Cancel";
+            cancelBtn.BackColor = Color.FromArgb(51, 65, 85);
+            cancelBtn.ForeColor = Color.White;
+            cancelBtn.FlatStyle = FlatStyle.Flat;
+            cancelBtn.FlatAppearance.BorderSize = 0;
+            cancelBtn.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            cancelBtn.Size = new Size(86, 32);
+            cancelBtn.Location = new Point(406, 12);
+            cancelBtn.Click += delegate { Close(); };
 
+            installBtn = new Button();
+            installBtn.Text = "Install";
+            installBtn.BackColor = Color.FromArgb(6, 182, 212);
+            installBtn.ForeColor = Color.FromArgb(4, 19, 26);
+            installBtn.FlatStyle = FlatStyle.Flat;
+            installBtn.FlatAppearance.BorderSize = 0;
+            installBtn.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            installBtn.Size = new Size(92, 32);
+            installBtn.Location = new Point(304, 12);
+            installBtn.Click += InstallBtn_Click;
 
-def browse_dir():
-    chosen = filedialog.askdirectory(initialdir=install_dir_var.get() or str(Path.home()))
-    if chosen:
-        install_dir_var.set(str(Path(chosen) / "Fire-Hub Desktop Marker"))
+            footer.Controls.Add(installBtn);
+            footer.Controls.Add(cancelBtn);
 
+            Controls.Add(hdr);
+            Controls.Add(destLbl);
+            Controls.Add(pathBox);
+            Controls.Add(browseBtn);
+            Controls.Add(desktopChk);
+            Controls.Add(startMenuChk);
+            Controls.Add(launchChk);
+            Controls.Add(statusLbl);
+            Controls.Add(footer);
+        }
 
-tk.Button(path_row, text="Browse...", command=browse_dir, bg="#334155", fg="#f8fafc", relief="flat", padx=10, pady=5, font=("Segoe UI", 9)).pack(side="left")
+        private CheckBox MakeCheck(string text, bool checkedVal, int top) {
+            CheckBox cb = new CheckBox();
+            cb.Text = text;
+            cb.Checked = checkedVal;
+            cb.ForeColor = Color.FromArgb(226, 232, 240);
+            cb.Font = new Font("Segoe UI", 9f);
+            cb.AutoSize = true;
+            cb.Location = new Point(18, top);
+            return cb;
+        }
 
-for var, txt in [
-    (desktop_sc_var, "Create a Desktop shortcut"),
-    (start_menu_var, "Create Start Menu shortcuts (includes Uninstaller)"),
-    (launch_after_var, "Launch Fire-Hub Desktop Marker after installation"),
-]:
-    tk.Checkbutton(
-        body, text=txt, variable=var,
-        bg="#0f172a", fg="#e2e8f0", selectcolor="#1e293b",
-        activebackground="#0f172a", activeforeground="#38bdf8",
-        font=("Segoe UI", 9),
-    ).pack(anchor="w", pady=2)
+        private void CreateShortcut(string lnkPath, string targetPath, string args, string workDir) {
+            string dir = Path.GetDirectoryName(lnkPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+            object shell = Activator.CreateInstance(shellType);
+            object sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+            Type scType = sc.GetType();
+            scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetPath });
+            if (!string.IsNullOrEmpty(args)) {
+                scType.InvokeMember("Arguments", BindingFlags.SetProperty, null, sc, new object[] { args });
+            }
+            scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { workDir });
+            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { AppName });
+            scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+        }
 
-tk.Label(body, textvariable=status_var, bg="#0f172a", fg="#67e8f9", font=("Segoe UI", 9)).pack(anchor="w", pady=(12, 0))
+        private void InstallBtn_Click(object sender, EventArgs e) {
+            try {
+                string dest = (pathBox.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(dest)) {
+                    MessageBox.Show("Please choose an installation folder.", "Invalid Path", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                installBtn.Enabled = false;
+                statusLbl.Text = "Installing Fire-Hub Desktop Marker...";
+                Application.DoEvents();
 
-footer = tk.Frame(root, bg="#111827", padx=18, pady=12)
-footer.pack(fill="x", side="bottom")
+                Process[] running = Process.GetProcessesByName("host_marker");
+                for (int i = 0; i < running.Length; i++) {
+                    try { running[i].Kill(); running[i].WaitForExit(1500); } catch { }
+                }
 
+                Directory.CreateDirectory(dest);
+                string exeOut = Path.Combine(dest, "host_marker.exe");
+                using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream("host_marker.exe")) {
+                    if (res == null) throw new Exception("Embedded host_marker.exe resource missing.");
+                    using (FileStream fs = File.Create(exeOut)) {
+                        res.CopyTo(fs);
+                    }
+                }
 
-def run_install():
-    try:
-        dest = Path(install_dir_var.get().strip())
-        if not str(dest):
-            messagebox.showerror("Invalid Path", "Please choose an installation folder.")
-            return
-        install_btn.config(state="disabled")
-        status_var.set("Installing files...")
-        root.update_idletasks()
+                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                string startDir = Path.Combine(appData, "Microsoft", "Windows", "Start Menu", "Programs", AppName);
+                string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string desktopLnk = Path.Combine(desktopDir, AppName + ".lnk");
 
-        try:
-            subprocess.run(["taskkill", "/f", "/im", "host_marker.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
-        except Exception:
-            pass
+                string uninstallBat = Path.Combine(dest, "uninstall.bat");
+                StringBuilder ub = new StringBuilder();
+                ub.AppendLine("@echo off");
+                ub.AppendLine("taskkill /f /im host_marker.exe >nul 2>&1");
+                ub.AppendLine("del /f /q \"" + desktopLnk + "\" >nul 2>&1");
+                ub.AppendLine("rmdir /s /q \"" + startDir + "\" >nul 2>&1");
+                ub.AppendLine("reg delete \"HKCU\\" + RegKeyPath + "\" /f >nul 2>&1");
+                ub.AppendLine("start \"\" /b cmd /c \"timeout /t 1 /nobreak >nul & rmdir /s /q \"\"" + dest + "\"\"\"");
+                ub.AppendLine("exit /b 0");
+                File.WriteAllText(uninstallBat, ub.ToString(), Encoding.ASCII);
 
-        dest.mkdir(parents=True, exist_ok=True)
-        bundled_exe = find_bundled_marker_exe()
-        if bundled_exe:
-            target_exe = dest / "host_marker.exe"
-            shutil.copy2(bundled_exe, target_exe)
-            launch_cmd = [str(target_exe)]
-            sc_target, sc_args = str(target_exe), ""
-        else:
-            pyw_path = dest / "host_marker.pyw"
-            pyw_path.write_bytes(base64.b64decode(EMBEDDED_MARKER_B64))
-            exe = Path(sys.executable)
-            pythonw = exe.with_name("pythonw.exe")
-            runner = str(pythonw if pythonw.exists() else exe)
-            launch_cmd = [runner, str(pyw_path)]
-            sc_target, sc_args = runner, f'"{pyw_path}"'
+                statusLbl.Text = "Creating shortcuts...";
+                Application.DoEvents();
+                if (desktopChk.Checked) {
+                    CreateShortcut(desktopLnk, exeOut, "", dest);
+                }
+                if (startMenuChk.Checked) {
+                    CreateShortcut(Path.Combine(startDir, AppName + ".lnk"), exeOut, "", dest);
+                    CreateShortcut(Path.Combine(startDir, "Uninstall " + AppName + ".lnk"), "cmd.exe", "/c \"" + uninstallBat + "\"", dest);
+                }
 
-        start_dir = Path(os.environ.get("APPDATA") or str(Path.home())) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / APP_NAME
-        desktop_lnk = Path.home() / "Desktop" / f"{APP_NAME}.lnk"
+                using (RegistryKey rk = Registry.CurrentUser.CreateSubKey(RegKeyPath)) {
+                    rk.SetValue("DisplayName", AppName, RegistryValueKind.String);
+                    rk.SetValue("DisplayVersion", "1.0.0", RegistryValueKind.String);
+                    rk.SetValue("Publisher", "Fire-Hub", RegistryValueKind.String);
+                    rk.SetValue("InstallLocation", dest, RegistryValueKind.String);
+                    rk.SetValue("DisplayIcon", exeOut, RegistryValueKind.String);
+                    rk.SetValue("UninstallString", "cmd.exe /c \"" + uninstallBat + "\"", RegistryValueKind.String);
+                    rk.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                    rk.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                }
 
-        uninstall_bat = dest / "uninstall.bat"
-        uninstall_bat.write_text(
-            "@echo off\n"
-            "taskkill /f /im host_marker.exe >nul 2>&1\n"
-            f'del /f /q "{desktop_lnk}" >nul 2>&1\n'
-            f'rmdir /s /q "{start_dir}" >nul 2>&1\n'
-            f'reg delete "HKCU\\{REG_KEY}" /f >nul 2>&1\n'
-            f'start "" /b cmd /c "timeout /t 1 /nobreak >nul & rmdir /s /q \\"{dest}\\""\n'
-            "exit /b 0\n",
-            encoding="utf-8",
-        )
+                statusLbl.Text = "Installation complete!";
+                if (launchChk.Checked) {
+                    ProcessStartInfo psi = new ProcessStartInfo(exeOut);
+                    psi.WorkingDirectory = dest;
+                    Process.Start(psi);
+                }
+                MessageBox.Show(AppName + " was installed successfully to:\n" + dest, "Setup Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Close();
+            } catch (Exception ex) {
+                installBtn.Enabled = true;
+                statusLbl.Text = "Installation failed.";
+                MessageBox.Show(ex.Message, "Install Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+    }
 
-        status_var.set("Creating shortcuts...")
-        root.update_idletasks()
-        if desktop_sc_var.get():
-            create_shortcut(desktop_lnk, sc_target, sc_args, str(dest))
-        if start_menu_var.get():
-            create_shortcut(start_dir / f"{APP_NAME}.lnk", sc_target, sc_args, str(dest))
-            create_shortcut(start_dir / f"Uninstall {APP_NAME}.lnk", "cmd.exe", f'/c "{uninstall_bat}"', str(dest))
+    internal static class Program {
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
 
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_KEY) as k:
-            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
-            winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, "1.0.0")
-            winreg.SetValueEx(k, "Publisher", 0, winreg.REG_SZ, "Fire-Hub")
-            winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(dest))
-            winreg.SetValueEx(k, "UninstallString", 0, winreg.REG_SZ, f'cmd.exe /c "{uninstall_bat}"')
-            winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
-            winreg.SetValueEx(k, "NoRepair", 0, winreg.REG_DWORD, 1)
-
-        status_var.set("Installation complete!")
-        if launch_after_var.get():
-            flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            subprocess.Popen(launch_cmd, cwd=str(dest), creationflags=flags, close_fds=True)
-        messagebox.showinfo("Setup Complete", f"{APP_NAME} was installed successfully to:\n{dest}")
-        root.destroy()
-    except Exception as exc:
-        install_btn.config(state="normal")
-        status_var.set("Installation failed.")
-        messagebox.showerror("Install Error", str(exc))
-
-
-tk.Button(footer, text="Cancel", command=root.destroy, bg="#334155", fg="#f8fafc", relief="flat", padx=14, pady=6, font=("Segoe UI", 9, "bold")).pack(side="right")
-install_btn = tk.Button(footer, text="Install", command=run_install, bg="#06b6d4", fg="#04131a", relief="flat", padx=18, pady=6, font=("Segoe UI", 9, "bold"))
-install_btn.pack(side="right", padx=(0, 8))
-
-root.mainloop()
+        [STAThread]
+        static void Main() {
+            try { SetProcessDPIAware(); } catch { }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new SetupForm());
+        }
+    }
+}
 """
 
 
-def _render_installer_pyw() -> str:
-    b64 = base64.b64encode(HOST_MARKER_SCRIPT.encode("utf-8")).decode("ascii")
-    return HOST_MARKER_INSTALLER_SCRIPT.replace("__MARKER_B64__", b64)
+def _marker_build_sig() -> str:
+    return hashlib.sha256((HOST_MARKER_CS + HOST_MARKER_INSTALLER_CS).encode("utf-8")).hexdigest()[:16]
+
+
+def _render_cmd_installer() -> str:
+    cs_b64 = base64.b64encode(HOST_MARKER_CS.encode("utf-8")).decode("ascii")
+    return (
+        "@echo off\r\n"
+        "setlocal\r\n"
+        "title Fire-Hub Desktop Marker Setup (No Python Required)\r\n"
+        "echo Installing Fire-Hub Desktop Marker...\r\n"
+        "powershell -NoProfile -ExecutionPolicy Bypass -Command \""
+        "$dest = Join-Path $env:LOCALAPPDATA 'Programs\\Fire-Hub Desktop Marker'; "
+        "New-Item -ItemType Directory -Force -Path $dest | Out-Null; "
+        "$cs = Join-Path $env:TEMP 'fh_host_marker.cs'; "
+        "[IO.File]::WriteAllBytes($cs, [Convert]::FromBase64String('" + cs_b64 + "')); "
+        "$csc = @($env:WINDIR + '\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe', $env:WINDIR + '\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1; "
+        "if (-not $csc) { throw 'Windows .NET Framework 4 compiler (csc.exe) not found.' }; "
+        "$exe = Join-Path $dest 'host_marker.exe'; "
+        "taskkill /f /im host_marker.exe 2>$null | Out-Null; "
+        "& $csc /nologo /optimize+ /target:winexe /out:$exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll $cs; "
+        "Remove-Item $cs -ErrorAction SilentlyContinue; "
+        "$ws = New-Object -ComObject WScript.Shell; "
+        "$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Fire-Hub Desktop Marker.lnk'; "
+        "$sc = $ws.CreateShortcut($lnk); $sc.TargetPath = $exe; $sc.WorkingDirectory = $dest; $sc.Save(); "
+        "Start-Process $exe\"\r\n"
+        "if errorlevel 1 (echo Installation failed! & pause) else (echo Installed to Desktop!)\r\n"
+    )
+
+
+def _find_csc_exe() -> str | None:
+    if os.name != "nt":
+        return None
+    win_dir = os.environ.get("WINDIR", r"C:\Windows")
+    for rel in (
+        r"Microsoft.NET\Framework64\v4.0.30319\csc.exe",
+        r"Microsoft.NET\Framework\v4.0.30319\csc.exe",
+    ):
+        cand = Path(win_dir) / rel
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("csc")
+
+
+def _build_is_current() -> bool:
+    sig_file = BASE_DIR / ".marker_build_sig"
+    try:
+        return sig_file.is_file() and sig_file.read_text(encoding="utf-8").strip() == _marker_build_sig()
+    except Exception:
+        return False
+
+
+def _save_build_sig():
+    try:
+        (BASE_DIR / ".marker_build_sig").write_text(_marker_build_sig(), encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _find_existing_marker_exe() -> Path | None:
-    for candidate in (MARKER_EXE_PATH, BASE_DIR / "dist" / "host_marker.exe"):
-        if candidate.is_file() and candidate.stat().st_size > 0:
-            return candidate
+    if MARKER_EXE_PATH.is_file() and MARKER_EXE_PATH.stat().st_size > 0 and _build_is_current():
+        return MARKER_EXE_PATH
     return None
 
 
 def _find_existing_installer_exe() -> Path | None:
-    for candidate in (MARKER_INSTALLER_EXE_PATH, BASE_DIR / "dist" / "FireHub-Marker-Setup.exe"):
-        if candidate.is_file() and candidate.stat().st_size > 0:
-            return candidate
+    if MARKER_INSTALLER_EXE_PATH.is_file() and MARKER_INSTALLER_EXE_PATH.stat().st_size > 0 and _build_is_current():
+        return MARKER_INSTALLER_EXE_PATH
     return None
 
 
@@ -8469,28 +8780,35 @@ def _build_marker_exe() -> Path | None:
         return existing
     if os.name != "nt":
         return None
-    marker_pyw = BASE_DIR / "host_marker.pyw"
-    marker_pyw.write_text(HOST_MARKER_SCRIPT, encoding="utf-8")
-    pyinstaller_bin = shutil.which("pyinstaller")
-    cmd = [pyinstaller_bin] if pyinstaller_bin else [sys.executable, "-m", "PyInstaller"]
+    csc = _find_csc_exe()
+    if not csc:
+        return None
     build_dir = BASE_DIR / "_marker_build"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    cs_path = build_dir / "host_marker.cs"
     try:
+        cs_path.write_text(HOST_MARKER_CS, encoding="utf-8-sig")
+        create_no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.run(
-            cmd + [
-                "--onefile",
-                "--noconsole",
-                "--name", "host_marker",
-                "--distpath", str(BASE_DIR),
-                "--workpath", str(build_dir),
-                "--specpath", str(build_dir),
-                str(marker_pyw),
+            [
+                csc,
+                "/nologo",
+                "/optimize+",
+                "/target:winexe",
+                f"/out:{MARKER_EXE_PATH}",
+                "/r:System.dll",
+                "/r:System.Drawing.dll",
+                "/r:System.Windows.Forms.dll",
+                str(cs_path),
             ],
             cwd=str(BASE_DIR),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=180,
+            creationflags=create_no_win,
+            timeout=60,
         )
-        if proc.returncode == 0 and MARKER_EXE_PATH.is_file():
+        if proc.returncode == 0 and MARKER_EXE_PATH.is_file() and MARKER_EXE_PATH.stat().st_size > 0:
+            _save_build_sig()
             return MARKER_EXE_PATH
     except Exception:
         pass
@@ -8505,51 +8823,45 @@ def _build_marker_installer_exe() -> Path | None:
         return existing
     if os.name != "nt":
         return None
+    csc = _find_csc_exe()
+    if not csc:
+        return None
     marker_exe = _build_marker_exe()
     if not marker_exe:
         return None
-    setup_pyw = BASE_DIR / "FireHub-Marker-Setup.pyw"
-    setup_pyw.write_text(_render_installer_pyw(), encoding="utf-8")
-    pyinstaller_bin = shutil.which("pyinstaller")
-    cmd = [pyinstaller_bin] if pyinstaller_bin else [sys.executable, "-m", "PyInstaller"]
     build_dir = BASE_DIR / "_installer_build"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    cs_path = build_dir / "setup.cs"
     try:
+        cs_path.write_text(HOST_MARKER_INSTALLER_CS, encoding="utf-8-sig")
+        create_no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.run(
-            cmd + [
-                "--onefile",
-                "--noconsole",
-                "--name", "FireHub-Marker-Setup",
-                "--add-data", f"{marker_exe};.",
-                "--distpath", str(BASE_DIR),
-                "--workpath", str(build_dir),
-                "--specpath", str(build_dir),
-                str(setup_pyw),
+            [
+                csc,
+                "/nologo",
+                "/optimize+",
+                "/target:winexe",
+                f"/out:{MARKER_INSTALLER_EXE_PATH}",
+                f"/resource:{marker_exe},host_marker.exe",
+                "/r:System.dll",
+                "/r:System.Drawing.dll",
+                "/r:System.Windows.Forms.dll",
+                str(cs_path),
             ],
             cwd=str(BASE_DIR),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=240,
+            creationflags=create_no_win,
+            timeout=60,
         )
-        if proc.returncode == 0 and MARKER_INSTALLER_EXE_PATH.is_file():
+        if proc.returncode == 0 and MARKER_INSTALLER_EXE_PATH.is_file() and MARKER_INSTALLER_EXE_PATH.stat().st_size > 0:
+            _save_build_sig()
             return MARKER_INSTALLER_EXE_PATH
     except Exception:
         pass
     finally:
         shutil.rmtree(build_dir, ignore_errors=True)
     return None
-
-
-@app.get("/api/host-marker")
-async def download_host_marker(request: Request):
-    require_request_user(request)
-    return Response(
-        content=HOST_MARKER_SCRIPT,
-        media_type="text/x-python",
-        headers={
-            "Content-Disposition": 'attachment; filename="host_marker.pyw"',
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
 
 
 @app.api_route("/api/host-marker.exe", methods=["GET", "HEAD"])
@@ -8559,7 +8871,7 @@ async def download_host_marker_exe(request: Request):
     if not exe_path and request.method == "GET":
         exe_path = await asyncio.to_thread(_build_marker_exe)
     if not exe_path:
-        raise HTTPException(status_code=404, detail="host_marker.exe not available yet (install PyInstaller).")
+        raise HTTPException(status_code=404, detail="host_marker.exe not available on this OS.")
     return FileResponse(
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
@@ -8572,10 +8884,10 @@ async def download_host_marker_exe(request: Request):
 async def download_marker_installer(request: Request):
     require_request_user(request)
     return Response(
-        content=_render_installer_pyw(),
-        media_type="text/x-python",
+        content=_render_cmd_installer(),
+        media_type="text/plain",
         headers={
-            "Content-Disposition": 'attachment; filename="FireHub-Marker-Setup.pyw"',
+            "Content-Disposition": 'attachment; filename="FireHub-Marker-Setup.cmd"',
             "X-Content-Type-Options": "nosniff",
         },
     )
@@ -8585,10 +8897,10 @@ async def download_marker_installer(request: Request):
 async def download_marker_installer_exe(request: Request):
     require_request_user(request)
     exe_path = _find_existing_installer_exe()
-    if not exe_path and request.method == "GET":
+    if not exe_path:
         exe_path = await asyncio.to_thread(_build_marker_installer_exe)
     if not exe_path:
-        raise HTTPException(status_code=404, detail="FireHub-Marker-Setup.exe not available yet (install PyInstaller).")
+        raise HTTPException(status_code=404, detail="FireHub-Marker-Setup.exe not available on this OS.")
     return FileResponse(
         exe_path,
         media_type="application/vnd.microsoft.portable-executable",
@@ -8605,25 +8917,14 @@ async def launch_marker_installer(request: Request):
         raise HTTPException(status_code=400, detail="Windows installer is only supported on Windows.")
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     exe_path = _find_existing_installer_exe() or await asyncio.to_thread(_build_marker_installer_exe)
-    if exe_path:
-        subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
-        return {
-            "launched": True,
-            "mode": "exe",
-            "filename": "FireHub-Marker-Setup.exe",
-            "download_url": "/api/marker-installer.exe",
-        }
-    setup_path = BASE_DIR / "FireHub-Marker-Setup.pyw"
-    await asyncio.to_thread(setup_path.write_text, _render_installer_pyw(), encoding="utf-8")
-    exe = Path(sys.executable)
-    pythonw = exe.with_name("pythonw.exe")
-    runner = str(pythonw if pythonw.exists() else exe)
-    subprocess.Popen([runner, str(setup_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
+    if not exe_path:
+        raise HTTPException(status_code=500, detail="Could not compile FireHub-Marker-Setup.exe (missing .NET csc.exe).")
+    subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
     return {
         "launched": True,
-        "mode": "pyw",
-        "filename": "FireHub-Marker-Setup.pyw",
-        "download_url": "/api/marker-installer",
+        "mode": "exe",
+        "filename": "FireHub-Marker-Setup.exe",
+        "download_url": "/api/marker-installer.exe",
     }
 
 
@@ -8635,16 +8936,11 @@ async def launch_desktop_marker(request: Request):
         raise HTTPException(status_code=400, detail="Desktop marker launcher is for Windows.")
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     exe_path = _find_existing_marker_exe() or await asyncio.to_thread(_build_marker_exe)
-    if exe_path:
-        subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
-        return {"launched": True, "mode": "exe"}
-    marker_path = BASE_DIR / "host_marker.pyw"
-    await asyncio.to_thread(marker_path.write_text, HOST_MARKER_SCRIPT, encoding="utf-8")
-    exe = Path(sys.executable)
-    pythonw = exe.with_name("pythonw.exe")
-    runner = str(pythonw if pythonw.exists() else exe)
-    subprocess.Popen([runner, str(marker_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
-    return {"launched": True, "mode": "pyw"}
+    if not exe_path:
+        raise HTTPException(status_code=500, detail="Could not compile host_marker.exe.")
+    subprocess.Popen([str(exe_path)], cwd=str(BASE_DIR), creationflags=flags, close_fds=True)
+    return {"launched": True, "mode": "exe"}
+
 
 @app.get("/api/owner-status")
 async def owner_status(request: Request):
