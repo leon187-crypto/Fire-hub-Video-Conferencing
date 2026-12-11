@@ -562,6 +562,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .pin-btn.pinned { background: #1a73e8; color: #fff; }
     .snap-btn:hover { background: #1e8e3e; color: #fff; }
     .tile-mute-btn:hover, .tile-kick-btn:hover { background: #ea4335; color: #fff; }
+    .tile-mute-btn.ask-unmute { background: rgba(180, 83, 9, 0.82); color: #fff; }
+    .tile-mute-btn.ask-unmute:hover { background: #e37400; color: #fff; }
+    .p-mic-icon-btn { background: transparent; border: none; padding: 2px 5px; font-size: 0.92rem; border-radius: 6px; line-height: 1; }
+    .p-mic-icon-btn:hover { background: rgba(255, 255, 255, 0.12); }
+    :root[data-theme="light"] .p-mic-icon-btn:hover { background: rgba(0, 0, 0, 0.08); }
     .tile-reaction { position: absolute; top: 10px; left: 10px; background: rgba(32, 33, 36, 0.86); color: #fff; border: 1px solid rgba(255, 255, 255, 0.14); padding: 4px 8px; border-radius: 999px; font-size: 1.25rem; z-index: 4; animation: popIn 0.2s ease-out; }
     #caption-bar { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); max-width: min(92%, 760px); background: rgba(32, 33, 36, 0.9); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff; padding: 0.5rem 0.9rem; border-radius: 10px; font-size: 0.95rem; line-height: 1.4; text-align: center; z-index: 20; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
     #caption-speaker { color: #8ab4f8; font-weight: 700; margin-right: 6px; }
@@ -2390,16 +2395,28 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     function renderAvatarCircle(el, avatarUrl, name) {
       if (!el) return;
+      const fallbackText = (name || "U").trim().slice(0, 2).toUpperCase();
       if (isSafeAvatarUrl(avatarUrl)) {
         const existingImg = el.querySelector("img");
-        if (existingImg && existingImg.getAttribute("src") === avatarUrl) return;
+        if (existingImg && existingImg.dataset.src === avatarUrl) return;
         el.classList.add("has-img");
         el.closest(".placeholder")?.classList.add("has-avatar-img");
-        el.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" loading="lazy" decoding="async" />`;
+        el.innerHTML = "";
+        const img = document.createElement("img");
+        img.dataset.src = avatarUrl;
+        img.src = avatarUrl;
+        img.alt = "Avatar";
+        img.decoding = "async";
+        img.onerror = () => {
+          el.classList.remove("has-img");
+          el.closest(".placeholder")?.classList.remove("has-avatar-img");
+          el.textContent = fallbackText;
+        };
+        el.appendChild(img);
       } else {
         el.classList.remove("has-img");
         el.closest(".placeholder")?.classList.remove("has-avatar-img");
-        el.textContent = (name || "U").trim().slice(0, 2).toUpperCase();
+        el.textContent = fallbackText;
       }
     }
     function renderAvatarPreviews() {
@@ -3154,7 +3171,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       let tile = document.getElementById(`tile-${id}`);
       if (!tile) {
         tile = document.createElement("div"); tile.id = `tile-${id}`; tile.className = "video-tile";
-        const video = document.createElement("video"); video.autoplay = true; video.playsInline = true; video.muted = true;
+        const video = document.createElement("video"); video.autoplay = true; video.playsInline = true; video.muted = true; video.className = "hidden";
         const placeholder = document.createElement("div"); placeholder.className = "placeholder";
         const avatarEl = document.createElement("div"); avatarEl.className = "avatar-circle large";
         const phText = document.createElement("div"); phText.className = "ph-text"; phText.textContent = isLocal ? "Camera Disabled" : "Camera Off";
@@ -3165,9 +3182,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const snapBtn = document.createElement("button"); snapBtn.type = "button"; snapBtn.className = "snap-btn"; snapBtn.textContent = "📸"; snapBtn.title = `Screenshot ${cleanName}'s camera`;
         snapBtn.onclick = (e) => { e.stopPropagation(); takeTileScreenshot(id, cleanName); };
         const muteTileBtn = document.createElement("button"); muteTileBtn.type = "button"; muteTileBtn.className = "tile-mute-btn hidden"; muteTileBtn.textContent = "🔇"; muteTileBtn.title = `Mute ${cleanName}`;
-        muteTileBtn.onclick = (e) => { e.stopPropagation(); hostMuteMember(id, cleanName); };
+        muteTileBtn.onclick = (e) => {
+          e.stopPropagation();
+          const curName = peerNames[id] || cleanName;
+          if (getRemoteMediaStatus(id).mic) hostMuteMember(id, curName);
+          else hostRequestUnmuteMember(id, curName);
+        };
         const kickTileBtn = document.createElement("button"); kickTileBtn.type = "button"; kickTileBtn.className = "tile-kick-btn hidden"; kickTileBtn.textContent = "🚫"; kickTileBtn.title = `Kick ${cleanName} out`;
-        kickTileBtn.onclick = (e) => { e.stopPropagation(); requestKickMember(id, cleanName); };
+        kickTileBtn.onclick = (e) => { e.stopPropagation(); requestKickMember(id, peerNames[id] || cleanName); };
         actions.appendChild(pinBtn); actions.appendChild(snapBtn); actions.appendChild(muteTileBtn); actions.appendChild(kickTileBtn);
         const label = document.createElement("div"); label.className = "label"; label.textContent = labelText;
         tile.appendChild(video); tile.appendChild(placeholder); tile.appendChild(actions); tile.appendChild(label);
@@ -3199,15 +3221,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (pb) { const isP = id === pinnedTileId; pb.classList.toggle("pinned", isP); pb.textContent = isP ? "📌 Pinned" : "📌 Pin"; }
         const vid = tile.querySelector("video");
         if (id === "local") {
-          if (camEnabled && rawCamStream) {
+          const rawCamTrack = rawCamStream?.getVideoTracks?.()[0];
+          if (camEnabled && rawCamStream && rawCamTrack && rawCamTrack.readyState !== "ended") {
             const lkPub = lkRoom?.localParticipant?.getTrackPublication(LivekitClient.Track.Source.Camera);
+            vid.classList.remove("hidden");
             if (lkPub?.track) lkPub.track.attach(vid);
             else { const t = getDesiredLocalVideoTrack(); if (t && (!vid.srcObject || vid.srcObject.getVideoTracks()[0] !== t)) vid.srcObject = new MediaStream([t]); }
             vid.play().catch(() => {}); setTilePlaceholder("local", true, "Camera Disabled");
           } else setTilePlaceholder("local", false, "Camera Disabled");
         } else if (lkRoom) {
           const pub = lkRoom.remoteParticipants.get(id)?.getTrackPublication(LivekitClient.Track.Source.Camera);
-          if (pub?.isSubscribed && pub.track && !pub.isMuted) {
+          if (pub?.isSubscribed && pub.track && !pub.isMuted && !pub.track.isMuted && pub.track.mediaStreamTrack?.readyState !== "ended") {
+            vid.classList.remove("hidden");
             pub.track.attach(vid); vid.muted = true; vid.playsInline = true; vid.play().catch(() => {}); setTilePlaceholder(id, true, "Camera Off");
           } else setTilePlaceholder(id, false, "Camera Off");
         }
@@ -3231,13 +3256,35 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!currentVisibleTileIds.has(pid)) { if (publication?.isSubscribed) { try { publication.setSubscribed?.(false); } catch {} } return; }
       const tile = createOrUpdateTileDom(pid), vid = tile.querySelector("video");
       applyPublicationQuality(publication, true, tile.classList.contains("featured-tile"));
-      if (track && vid) { track.attach(vid); vid.muted = true; vid.playsInline = true; vid.play().catch(() => {}); }
-      setTilePlaceholder(pid, !Boolean(publication?.isMuted || track?.isMuted), "Camera Off");
+      const isLive = Boolean(track && !publication?.isMuted && !track.isMuted && track.mediaStreamTrack?.readyState !== "ended");
+      if (track && vid && isLive) {
+        vid.classList.remove("hidden");
+        track.attach(vid); vid.muted = true; vid.playsInline = true; vid.play().catch(() => {});
+      }
+      setTilePlaceholder(pid, isLive, "Camera Off");
+      if (track?.mediaStreamTrack) {
+        track.mediaStreamTrack.onended = () => {
+          const curTrack = lkRoom?.remoteParticipants.get(pid)?.getTrackPublication(LivekitClient.Track.Source.Camera)?.track;
+          if (!curTrack || curTrack === track) {
+            try { if (vid) track.detach(vid); } catch {}
+            setTilePlaceholder(pid, false, "Camera Off");
+          }
+        };
+      }
     }
     function setTilePlaceholder(id, showVideo, placeholderText = "Camera Off") {
       const tile = document.getElementById(`tile-${id}`); if (!tile) return;
-      const ph = tile.querySelector(".placeholder"), phText = ph.querySelector(".ph-text");
-      if (phText) phText.textContent = placeholderText; ph.classList.toggle("hidden", showVideo);
+      const vid = tile.querySelector("video");
+      const ph = tile.querySelector(".placeholder"), phText = ph?.querySelector(".ph-text");
+      if (phText) phText.textContent = placeholderText;
+      if (ph) ph.classList.toggle("hidden", showVideo);
+      if (vid) {
+        vid.classList.toggle("hidden", !showVideo);
+        if (!showVideo) {
+          try { vid.pause(); } catch {}
+          vid.srcObject = null;
+        }
+      }
     }
     function removeVideoTile(id) {
       if (pinnedTileId === id) pinnedTileId = null; if (lastActiveSpeakerTileId === id) lastActiveSpeakerTileId = null;
@@ -3406,6 +3453,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       sendSignal({ type: "host_mute_member", target: targetId });
       showNoticeBanner(`🔇 Muted ${targetName || "member"}.`, "", 2400);
     }
+    function hostRequestUnmuteMember(targetId, targetName) {
+      if (!isHost || currentHostId !== clientId || !targetId || targetId === clientId) return;
+      sendSignal({ type: "host_request_unmute", target: targetId });
+      showNoticeBanner(`🎤 Sent a notification to ${targetName || "member"} to turn on their microphone.`, "approved", 2800);
+    }
     function requestKickMember(targetId, targetName) {
       if (!isHost || currentHostId !== clientId || !targetId || targetId === clientId) return;
       pendingKickTarget = { id: targetId, name: targetName || "this member" };
@@ -3451,7 +3503,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       for (const tile of videoGrid.children) {
         const tid = tile.id.replace("tile-", "");
         const btn = tile.querySelector(".tile-mute-btn");
-        if (btn) btn.classList.toggle("hidden", !(strictHost && tid !== "local" && getRemoteMediaStatus(tid).mic));
+        if (btn) {
+          const showBtn = strictHost && tid !== "local";
+          btn.classList.toggle("hidden", !showBtn);
+          if (showBtn) {
+            const hasMic = getRemoteMediaStatus(tid).mic;
+            const tName = peerNames[tid] || "member";
+            btn.textContent = "🔇";
+            btn.classList.toggle("ask-unmute", !hasMic);
+            btn.title = hasMic ? `Mute ${tName}` : `Tap to notify ${tName} to turn on microphone`;
+          }
+        }
         const kbtn = tile.querySelector(".tile-kick-btn");
         if (kbtn) kbtn.classList.toggle("hidden", !(strictHost && tid !== "local"));
       }
@@ -3718,7 +3780,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         nw.innerHTML = `<span class="participant-name">${escapeHtml(p.name)}</span>${tags.length ? `<div class="participant-tags">${tags.join("")}</div>` : ""}`;
         left.appendChild(av); left.appendChild(nw);
         const right = document.createElement("div"); right.className = "participant-right";
-        if (p.inSameRoom) right.innerHTML = `<span>${p.mic ? "🎤" : "🔇"}</span><span>${p.cam ? "📷" : "🚫"}</span>`;
+        if (p.inSameRoom) {
+          if (!p.isSelf && strictHost) {
+            const micIconBtn = document.createElement("button");
+            micIconBtn.type = "button";
+            micIconBtn.className = "p-mic-icon-btn";
+            micIconBtn.textContent = p.mic ? "🎤" : "🔇";
+            micIconBtn.title = p.mic ? `Mute ${p.name}'s microphone` : `Tap to notify ${p.name} to turn on microphone`;
+            micIconBtn.onclick = () => {
+              if (p.mic) hostMuteMember(p.id, p.name);
+              else hostRequestUnmuteMember(p.id, p.name);
+            };
+            right.appendChild(micIconBtn);
+            const camSpan = document.createElement("span");
+            camSpan.textContent = p.cam ? "📷" : "🚫";
+            right.appendChild(camSpan);
+          } else {
+            right.innerHTML = `<span>${p.mic ? "🎤" : "🔇"}</span><span>${p.cam ? "📷" : "🚫"}</span>`;
+          }
+        }
 
         if (strictHost && numRoomsInMeeting > 1) {
           const sel = document.createElement("select");
@@ -3742,10 +3822,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (!p.isSelf) {
           if (strictHost && p.inSameRoom) {
             const muteBtn = document.createElement("button");
-            muteBtn.className = p.mic ? "danger" : "secondary"; muteBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
-            muteBtn.textContent = p.mic ? "🔇" : "Muted"; muteBtn.disabled = !p.mic;
-            muteBtn.title = p.mic ? `Mute ${p.name}'s microphone` : `${p.name} is already muted`;
-            muteBtn.onclick = () => hostMuteMember(p.id, p.name);
+            muteBtn.className = p.mic ? "danger" : "warning";
+            muteBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
+            muteBtn.textContent = p.mic ? "🔇" : "Ask Unmute";
+            muteBtn.title = p.mic ? `Mute ${p.name}'s microphone` : `Tap to notify ${p.name} to turn on microphone`;
+            muteBtn.onclick = () => {
+              if (p.mic) hostMuteMember(p.id, p.name);
+              else hostRequestUnmuteMember(p.id, p.name);
+            };
             right.appendChild(muteBtn);
           }
           if (strictHost) {
@@ -5868,7 +5952,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           stopRawMicStream(); rawMicStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
         }
         if (!canUseVoiceChanger()) { voicePreset = "none"; voicePitch = 0; }
-        wantMicOnJoin = true; micEnabled = true; await syncLiveMicOutput();
+        wantMicOnJoin = true; micEnabled = true;
+        document.getElementById("unmute-request-banner")?.remove();
+        await syncLiveMicOutput();
         updateControlButtons(); updateMediaSession(); return true;
       } catch (err) {
         handleMediaError(err, "microphone"); micEnabled = false; wantMicOnJoin = false;
@@ -6072,13 +6158,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (rawCamStream) { rawCamStream.getTracks().forEach(t => t.stop()); rawCamStream = null; }
     }
     function getDesiredLocalVideoTrack() {
-      const rawTrack = rawCamStream?.getVideoTracks?.()[0]; if (!rawTrack) return null;
+      const rawTrack = rawCamStream?.getVideoTracks?.()[0]; if (!rawTrack || rawTrack.readyState === "ended") return null;
       if (needsFxPipeline()) { const t = startFxPipeline().getVideoTracks()[0]; if (t) t.contentHint = "motion"; return t; }
       stopFxPipeline(); rawTrack.contentHint = "motion"; return rawTrack;
     }
     async function syncLiveCameraOutput() {
-      updateFxModalUI(); if (!camEnabled || !rawCamStream) return;
-      const nextTrack = getDesiredLocalVideoTrack(); if (!nextTrack) return;
+      updateFxModalUI();
+      if (!camEnabled || !rawCamStream) {
+        setTilePlaceholder("local", false, "Camera Disabled");
+        return;
+      }
+      const nextTrack = getDesiredLocalVideoTrack();
+      if (!nextTrack || !camEnabled) {
+        setTilePlaceholder("local", false, "Camera Disabled");
+        return;
+      }
       const previewStream = new MediaStream([nextTrack]), lv = ensureVideoTile("local")?.querySelector("video");
       if (lkRoom && lkRoom.state === "connected") {
         const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera);
@@ -6086,17 +6180,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (pub.track.mediaStreamTrack !== nextTrack) {
             const wasFx = Boolean(fxStream && fxStream.getVideoTracks().includes(pub.track.mediaStreamTrack));
             try { await lkRoom.localParticipant.unpublishTrack(pub.track, wasFx); } catch {}
+            if (!camEnabled) return;
             await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Camera, ...CAM_PUBLISH_DEFAULTS });
-          } else if (lv) pub.track.attach(lv);
-        } else {
+          } else if (lv && camEnabled) pub.track.attach(lv);
+        } else if (camEnabled) {
           await lkRoom.localParticipant.publishTrack(nextTrack, { source: LivekitClient.Track.Source.Camera, ...CAM_PUBLISH_DEFAULTS });
         }
-        if (lv) lv.play().catch(() => {});
-      } else if (lv) {
-        lv.srcObject = previewStream; lv.play().catch(() => {});
+        if (lv && camEnabled) { lv.classList.remove("hidden"); lv.play().catch(() => {}); }
+      } else if (lv && camEnabled) {
+        lv.classList.remove("hidden"); lv.srcObject = previewStream; lv.play().catch(() => {});
         if (hasJoinedRoom) showNoticeBanner("⚠️ Video server (LiveKit) is not connected — others cannot see your camera yet.", "denied", 4000);
       }
-      if (!camFxModal.classList.contains("hidden")) { fxPreviewVideo.srcObject = previewStream; fxPreviewVideo.play().catch(() => {}); }
+      if (!camFxModal.classList.contains("hidden") && camEnabled) { fxPreviewVideo.srcObject = previewStream; fxPreviewVideo.play().catch(() => {}); }
     }
     function updateFxModalUI() {
       document.querySelectorAll("#fx-bg-grid .fx-chip").forEach(b => b.classList.toggle("active-fx", b.dataset.bg === camBgMode));
@@ -6142,18 +6237,27 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     fxResetBtn.onclick = () => { camBgMode = "none"; camStyle = "none"; camEffect = "none"; camMirror = false; saveCamFxPrefs(); syncLiveCameraOutput(); };
     async function enableCamera() {
       if (!(await checkDeviceExists("videoinput"))) { showNoticeBanner("❌ No camera found on this device.", "denied", 5000); return false; }
+      wantCamOnJoin = true; camEnabled = true;
       try {
         if (!rawCamStream || !rawCamStream.active || rawCamStream.getVideoTracks()[0]?.readyState === "ended") {
           stopRawCamStream();
-          rawCamStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" } });
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" } });
+          if (!camEnabled) {
+            stream.getTracks().forEach(t => t.stop());
+            return false;
+          }
+          rawCamStream = stream;
+          const camTrack = rawCamStream.getVideoTracks()[0];
+          if (camTrack) camTrack.onended = () => { if (camEnabled) disableCamera(); };
           rawCamVideo = document.createElement("video"); rawCamVideo.muted = true; rawCamVideo.autoplay = true; rawCamVideo.playsInline = true;
           rawCamVideo.srcObject = rawCamStream; await rawCamVideo.play().catch(() => {});
         }
-        wantCamOnJoin = true; camEnabled = true; setTilePlaceholder("local", true, "Camera Disabled");
+        if (!camEnabled) { stopRawCamStream(); return false; }
+        setTilePlaceholder("local", true, "Camera Disabled");
         await syncLiveCameraOutput(); updateControlButtons(); return true;
       } catch (err) {
         handleMediaError(err, "camera"); camEnabled = false; wantCamOnJoin = false;
-        stopFxPipeline(); stopRawCamStream(); updateFxModalUI(); updateControlButtons(); return false;
+        stopFxPipeline(); stopRawCamStream(); setTilePlaceholder("local", false, "Camera Disabled"); updateFxModalUI(); updateControlButtons(); return false;
       }
     }
     async function disableCamera() {
@@ -6163,7 +6267,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const pub = lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera);
         if (pub?.track) { if (lv) pub.track.detach(lv); try { await lkRoom.localParticipant.unpublishTrack(pub.track, true); } catch {} }
       }
-      if (lv) lv.srcObject = null;
+      if (lv) { try { lv.pause(); } catch {} lv.srcObject = null; }
       fxPreviewVideo.srcObject = null; stopFxPipeline(); stopRawCamStream();
       setTilePlaceholder("local", false, "Camera Disabled"); updateFxModalUI(); updateControlButtons();
     }
@@ -6339,6 +6443,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         scheduleSubscriptionSync();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
+        if (!participant?.identity || participant.identity === clientId) return;
         const pid = participant.identity, pName = participant.name || peerNames[pid] || `User ${pid}`;
         if (!peerNames[pid]) { peerNames[pid] = pName; scheduleDmRefresh(); }
         tuneLowLatencyTrack(track);
@@ -6359,20 +6464,31 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           track.detach().forEach(el => el.remove()); document.getElementById(`audio-${track.sid}`)?.remove(); syncWhisperAudioTracks(); updateRemoteAudioMonitor();
           if (publication?.source === LivekitClient.Track.Source.ScreenShareAudio && participant) updateRemoteScreenAudioLabel(participant, participant.name || peerNames[participant.identity] || "Presenter");
         } else if (publication.source === LivekitClient.Track.Source.ScreenShare) { track.detach(screenStageVideo); await hideScreenStage(); }
-        else if (publication.source === LivekitClient.Track.Source.Camera) { const tile = document.getElementById(`tile-${participant.identity}`); if (tile) { track.detach(tile.querySelector("video")); setTilePlaceholder(participant.identity, false, "Camera Off"); } }
+        else if (publication.source === LivekitClient.Track.Source.Camera && participant) {
+          const tile = document.getElementById(`tile-${participant.identity}`);
+          if (tile) { try { track.detach(tile.querySelector("video")); } catch {} setTilePlaceholder(participant.identity, false, "Camera Off"); }
+        }
         scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackPublished, () => { scheduleSubscriptionSync(); scheduleParticipantsRender(); });
-      lkRoom.on(LivekitClient.RoomEvent.TrackUnpublished, async (pub) => {
+      lkRoom.on(LivekitClient.RoomEvent.TrackUnpublished, async (pub, participant) => {
         if (pub?.trackSid) appliedTrackQuality.delete(pub.trackSid);
-        if (pub?.source === LivekitClient.Track.Source.ScreenShare && (!activeScreenPublication || activeScreenPublication.trackSid === pub.trackSid)) {
+        if (pub?.source === LivekitClient.Track.Source.Camera && participant && participant.identity !== clientId) {
+          const vid = document.getElementById(`tile-${participant.identity}`)?.querySelector("video");
+          if (vid && pub.track) { try { pub.track.detach(vid); } catch {} }
+          setTilePlaceholder(participant.identity, false, "Camera Off");
+        } else if (pub?.source === LivekitClient.Track.Source.ScreenShare && (!activeScreenPublication || activeScreenPublication.trackSid === pub.trackSid)) {
           try { pub.track?.detach(screenStageVideo); } catch {}
           await hideScreenStage();
         }
         scheduleSubscriptionSync(); scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackMuted, (pub, p) => {
-        if (pub.source === LivekitClient.Track.Source.Camera && p.identity !== clientId) setTilePlaceholder(p.identity, false, "Camera Off");
+        if (pub.source === LivekitClient.Track.Source.Camera && p.identity !== clientId) {
+          const vid = document.getElementById(`tile-${p.identity}`)?.querySelector("video");
+          if (vid && pub.track) { try { pub.track.detach(vid); } catch {} }
+          setTilePlaceholder(p.identity, false, "Camera Off");
+        }
         if (pub.source === LivekitClient.Track.Source.ScreenShareAudio && p.identity !== clientId) updateRemoteScreenAudioLabel(p, p.name || peerNames[p.identity] || "Presenter");
         scheduleSubscriptionSync(); scheduleParticipantsRender();
       });
@@ -6386,9 +6502,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       });
       lkRoom.on(LivekitClient.RoomEvent.LocalTrackPublished, (pub) => {
         if (pub.source === LivekitClient.Track.Source.Camera && pub.track) {
+          if (!camEnabled) {
+            try { lkRoom.localParticipant.unpublishTrack(pub.track, true); } catch {}
+            setTilePlaceholder("local", false, "Camera Disabled");
+            return;
+          }
           if (pub.track.mediaStreamTrack) pub.track.mediaStreamTrack.contentHint = "motion";
           const lv = ensureVideoTile("local")?.querySelector("video");
-          if (lv) { pub.track.attach(lv); lv.play().catch(() => {}); }
+          if (lv) { lv.classList.remove("hidden"); pub.track.attach(lv); lv.play().catch(() => {}); }
           setTilePlaceholder("local", true, "Camera Disabled");
         }
         else if (pub.source === LivekitClient.Track.Source.Microphone && pub.track?.mediaStreamTrack) { startLocalVoiceMonitor(pub.track.mediaStreamTrack); attachAudioTrackToRecorder(pub.track.mediaStreamTrack); syncWhisperAudioTracks(); }
@@ -6400,6 +6521,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         scheduleParticipantsRender();
       });
       lkRoom.on(LivekitClient.RoomEvent.LocalTrackUnpublished, async (pub) => {
+        if (pub.source === LivekitClient.Track.Source.Camera && !camEnabled) {
+          const lv = document.getElementById("tile-local")?.querySelector("video");
+          if (lv && pub.track) { try { pub.track.detach(lv); } catch {} }
+          setTilePlaceholder("local", false, "Camera Disabled");
+        }
         if (pub.source === LivekitClient.Track.Source.ScreenShare && isSharingScreen) { isSharingScreen = false; sendSignal({ type: "screen_share_stopped" }); await hideScreenStage(); updateControlButtons(); }
         scheduleParticipantsRender();
       });
@@ -6569,6 +6695,39 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     function sendSignal(payload) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload)); }
 
+    function showUnmuteRequestBanner(byHost) {
+      if (micEnabled) return;
+      document.getElementById("unmute-request-banner")?.remove();
+      const safeHost = byHost || "Host";
+      const card = document.createElement("div");
+      card.id = "unmute-request-banner";
+      card.className = "banner-card waiting-req";
+      card.innerHTML = `<span class="banner-text">🎤 <b>${escapeHtml(safeHost)}</b> is asking you to turn on your microphone.</span><div class="row" style="flex-shrink:0;"><button class="active accept-unmute-btn" type="button" style="padding:0.4rem 0.75rem;">🎤 Turn On Mic</button><button class="secondary dismiss-unmute-btn" type="button" style="padding:0.4rem 0.65rem;">Stay Muted</button></div>`;
+      card.querySelector(".accept-unmute-btn").onclick = async () => {
+        card.remove();
+        screenWarningPopup.classList.add("hidden");
+        await enableMicrophone();
+      };
+      card.querySelector(".dismiss-unmute-btn").onclick = () => {
+        card.remove();
+        screenWarningPopup.classList.add("hidden");
+      };
+      bannerContainer.appendChild(card);
+      playChime([[523.25, 0.12], [659.25, 0.2]]);
+      if (!screenStage.classList.contains("hidden")) {
+        screenWarningPopup.innerHTML = `<span class="banner-text">🎤 <b>${escapeHtml(safeHost)}</b> is asking you to turn on your microphone.</span><div class="row" style="flex-shrink:0;gap:5px;"><button class="active accept-sw-unmute-btn" type="button" style="padding:0.3rem 0.65rem;font-size:0.78rem;">🎤 Turn On Mic</button><button class="secondary close-sw-btn" type="button" style="padding:0.25rem 0.5rem;font-size:0.75rem;">✕</button></div>`;
+        screenWarningPopup.querySelector(".accept-sw-unmute-btn").onclick = async () => {
+          card.remove();
+          screenWarningPopup.classList.add("hidden");
+          await enableMicrophone();
+        };
+        screenWarningPopup.querySelector(".close-sw-btn").onclick = () => screenWarningPopup.classList.add("hidden");
+        screenWarningPopup.classList.remove("hidden");
+        clearTimeout(screenWarningTimer);
+        screenWarningTimer = setTimeout(() => screenWarningPopup.classList.add("hidden"), 15000);
+      }
+    }
+
     function enterMeetingScreen(roomId, title) {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email to enter this meeting."); return; }
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
@@ -6643,6 +6802,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (msg.type === "meeting_ended") { isLeavingCall = true; const r = msg.reason || "Meeting time limit reached. The meeting has ended."; await performLeaveMeeting(); showNoticeBanner(`⏰ ${r}`, "denied", 6000); alert(`⏰ ${r}`); return; }
         if (msg.type === "meeting_time_warning") { showTimeWarningBanner(msg.minutes_left || 1); return; }
         if (msg.type === "meeting_extended") { screenWarningPopup.classList.add("hidden"); showNoticeBanner(`⏱️ ${msg.by || "Host"} extended the meeting by ${msg.minutes || 15} minutes.`, "approved", 4000); return; }
+        if (msg.type === "unmute_requested_by_host") {
+          showUnmuteRequestBanner(msg.by || "Host");
+          return;
+        }
         if (msg.type === "muted_by_host") {
           const byHost = msg.by || "Host";
           if (micEnabled || wantMicOnJoin) await useSpeakerOnly();
@@ -8945,8 +9108,6 @@ namespace FireHubSetup {
     }
 }
 """
-
-
 def _marker_build_sig() -> str:
     return hashlib.sha256((HOST_MARKER_CS + HOST_MARKER_INSTALLER_CS).encode("utf-8")).hexdigest()[:16]
 
@@ -10371,6 +10532,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             elif msg_type == "host_mute_member":
                 if client_id == meta["host_id"] and target and target != client_id and target in rooms.get(room_id, {}):
                     enqueue_ws(rooms[room_id][target], json.dumps({"type": "muted_by_host", "by": user_name}), critical=True)
+
+            elif msg_type == "host_request_unmute":
+                if client_id == meta["host_id"] and target and target != client_id and target in rooms.get(room_id, {}):
+                    enqueue_ws(rooms[room_id][target], json.dumps({"type": "unmute_requested_by_host", "by": user_name}), critical=True)
 
             elif msg_type == "host_mute_all":
                 if client_id == meta["host_id"]:
