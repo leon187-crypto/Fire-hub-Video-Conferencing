@@ -672,6 +672,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .discord-av-wrap { position: relative; flex-shrink: 0; }
     .discord-online-dot { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: #23a55a; border: 2px solid #2b2d31; }
     .discord-dm-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .discord-dm-btn .badge { margin-left: 6px; flex-shrink: 0; font-size: 0.68rem; padding: 1px 6px; }
+    .discord-dm-btn.has-unread { color: #ffffff; font-weight: 700; background: rgba(234, 67, 53, 0.14); }
+    :root[data-theme="light"] .discord-dm-btn.has-unread { color: #060607; background: rgba(234, 67, 53, 0.12); }
+    .dm-unread-pills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .dm-unread-pill { padding: 0.2rem 0.55rem; font-size: 0.74rem; border-radius: 999px; background: #ea4335; color: #fff; font-weight: 700; }
     .discord-user-card { background: #232428; padding: 0.45rem 0.55rem; display: flex; align-items: center; gap: 0.5rem; border-top: 1px solid #1f2023; flex-shrink: 0; }
     .discord-self-meta { min-width: 0; flex: 1; }
     .discord-self-name { font-size: 0.8rem; font-weight: 700; color: #f2f3f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1885,7 +1890,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
               </select>
               <button id="chat-sound-test-btn" type="button" class="secondary chat-sound-preview" title="Preview selected tone">▶</button>
             </div>
-            <div id="dm-bar" class="dm-bar hidden"><label for="dm-target" style="margin-bottom: 0;">Send Private Message To:</label><input id="dm-search" type="text" placeholder="Filter person..." style="padding: 0.35rem 0.6rem; font-size: 0.84rem;" /><select id="dm-target"></select></div>
+            <div id="dm-bar" class="dm-bar hidden"><label for="dm-target" style="margin-bottom: 0;">Send Private Message To:</label><div id="dm-unread-pills" class="dm-unread-pills hidden"></div><input id="dm-search" type="text" placeholder="Filter person..." style="padding: 0.35rem 0.6rem; font-size: 0.84rem;" /><select id="dm-target"></select></div>
             <div id="public-messages" class="chat-messages"></div>
             <div id="private-messages" class="chat-messages hidden"></div>
             <div id="chat-attach-preview" class="chat-attach-preview hidden"></div>
@@ -2238,6 +2243,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const badgePublic = document.getElementById("badge-public");
     const badgePrivate = document.getElementById("badge-private");
     const dmBar = document.getElementById("dm-bar");
+    const dmUnreadPills = document.getElementById("dm-unread-pills");
     const dmSearch = document.getElementById("dm-search");
     const dmTarget = document.getElementById("dm-target");
     const publicMessages = document.getElementById("public-messages");
@@ -2319,7 +2325,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let whisperAudioCtx = null, whisperProcessor = null, whisperSilentGain = null, whisperSources = new Map();
     let whisperBuffers = [], whisperSampleCount = 0, whisperVoiceFrames = 0, whisperActiveSpeakerLabel = "Speaker";
 
-    let activeChatTab = "public", unreadPublic = 0, unreadPrivate = 0, localAvatar = localStorage.getItem("vc_avatar") || "";
+    let activeChatTab = "public", unreadPublic = 0, unreadPrivate = 0, unreadDmByUser = {}, localAvatar = localStorage.getItem("vc_avatar") || "";
     let chatViewMode = "standard", pendingKickTarget = null;
     let pendingChatFiles = [], isSendingChat = false;
 
@@ -4852,6 +4858,46 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
       history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
     };
+
+    function getTotalUnreadPrivate() {
+      return Object.values(unreadDmByUser).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    }
+    function clearDmUnreadFor(peerId) {
+      if (!peerId || !unreadDmByUser[peerId]) return false;
+      delete unreadDmByUser[peerId];
+      return true;
+    }
+    function filterDiscordDmMessages() {
+      const selectedId = dmTarget?.value || "";
+      privateMessages.querySelectorAll(".discord-msg[data-dm-peer]").forEach((el) => {
+        const show = chatViewMode !== "discord" || !selectedId || el.dataset.dmPeer === selectedId;
+        el.classList.toggle("hidden", !show);
+      });
+    }
+    function renderDmUnreadPills() {
+      if (!dmUnreadPills) return;
+      const entries = Object.entries(unreadDmByUser).filter(([, c]) => c > 0);
+      dmUnreadPills.innerHTML = "";
+      dmUnreadPills.classList.toggle("hidden", entries.length === 0);
+      for (const [uid, cnt] of entries) {
+        const uname = peerNames[uid] || allMeetingMembers[uid]?.name || `User ${uid.slice(0, 4)}`;
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "dm-unread-pill";
+        pill.textContent = `💬 ${uname} (${cnt})`;
+        pill.title = `Open DM with ${uname}`;
+        pill.onclick = () => {
+          if (dmSearch) dmSearch.value = "";
+          refreshDmDropdown();
+          dmTarget.value = uid;
+          clearDmUnreadFor(uid);
+          switchChatTab("private");
+          chatInput.focus();
+        };
+        dmUnreadPills.appendChild(pill);
+      }
+    }
+
     function refreshDmDropdown() {
       const prevSelected = dmTarget.value, query = (dmSearch?.value || "").trim().toLowerCase();
       dmTarget.innerHTML = "";
@@ -4861,6 +4907,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (m.id && m.id !== clientId && !dmSourceMap[m.id]) dmSourceMap[m.id] = m.name || `User ${m.id}`;
       }
       const entries = Object.entries(dmSourceMap);
+      entries.sort((a, b) => (unreadDmByUser[b[0]] || 0) - (unreadDmByUser[a[0]] || 0));
       if (entries.length === 0) {
         const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No other participants in meeting"; dmTarget.appendChild(opt);
       } else {
@@ -4870,18 +4917,28 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (count >= MAX_DM_OPTIONS) break;
           const mem = allMeetingMembers[id];
           const rTag = (numRoomsInMeeting > 1 && mem) ? ` • ${getSubRoomLabel(mem.sub_room)}` : "";
-          const opt = document.createElement("option"); opt.value = id; opt.textContent = `${name} (${id.slice(0, 4)}${rTag})`; frag.appendChild(opt); count++;
+          const unreadCnt = unreadDmByUser[id] || 0;
+          const uBadge = unreadCnt > 0 ? ` [🔴 ${unreadCnt}]` : "";
+          const opt = document.createElement("option"); opt.value = id; opt.textContent = `${name} (${id.slice(0, 4)}${rTag})${uBadge}`; frag.appendChild(opt); count++;
         }
         if (count === 0) { const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No matching participant"; frag.appendChild(opt); }
         else if (entries.length > MAX_DM_OPTIONS && !query) { const hint = document.createElement("option"); hint.disabled = true; hint.textContent = `— Type in filter above (${entries.length} total) —`; frag.appendChild(hint); }
         dmTarget.appendChild(frag);
         if (prevSelected && dmSourceMap[prevSelected] && Array.from(dmTarget.options).some(o => o.value === prevSelected)) dmTarget.value = prevSelected;
       }
+      renderDmUnreadPills();
       renderDiscordDmSidebar();
       scheduleParticipantsRender();
     }
     if (dmSearch) dmSearch.addEventListener("input", refreshDmDropdown);
     if (discordDmSearch) discordDmSearch.addEventListener("input", renderDiscordDmSidebar);
+    dmTarget.addEventListener("change", () => {
+      if (activeChatTab === "private" && !chatPanel.classList.contains("hidden") && dmTarget.value) {
+        clearDmUnreadFor(dmTarget.value);
+      }
+      updateDiscordHeaderAndInput();
+      updateUnreadBadges();
+    });
 
     function renderDiscordDmSidebar() {
       if (chatViewMode !== "discord") return;
@@ -4893,6 +4950,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (m.id && m.id !== clientId && !dmSourceMap[m.id]) dmSourceMap[m.id] = m.name || `User ${m.id}`;
       }
       const entries = Object.entries(dmSourceMap);
+      entries.sort((a, b) => (unreadDmByUser[b[0]] || 0) - (unreadDmByUser[a[0]] || 0));
       if (entries.length === 0) {
         discordDmList.innerHTML = `<div style="font-size:0.74rem;color:#949ba4;padding:0.35rem 0.45rem;">No other users yet</div>`;
         return;
@@ -4902,9 +4960,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       for (const [id, name] of entries) {
         if (query && !name.toLowerCase().includes(query)) continue;
         if (shown++ >= MAX_DM_OPTIONS) break;
+        const unreadCnt = unreadDmByUser[id] || 0;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = `discord-dm-btn${activeChatTab === "private" && dmTarget.value === id ? " active-ch" : ""}`;
+        btn.className = `discord-dm-btn${activeChatTab === "private" && dmTarget.value === id ? " active-ch" : ""}${unreadCnt > 0 ? " has-unread" : ""}`;
         const wrap = document.createElement("span"); wrap.className = "discord-dm-user";
         const avWrap = document.createElement("span"); avWrap.className = "discord-av-wrap";
         const av = document.createElement("div"); av.className = "avatar-circle small"; av.style.cssText = "width:24px;height:24px;font-size:0.65rem;border:none;";
@@ -4915,8 +4974,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         nm.textContent = id === currentHostId ? `${name} ★` : name;
         wrap.appendChild(avWrap); wrap.appendChild(nm);
         btn.appendChild(wrap);
+        if (unreadCnt > 0) {
+          const badgeEl = document.createElement("span");
+          badgeEl.className = "badge";
+          badgeEl.textContent = String(unreadCnt);
+          btn.appendChild(badgeEl);
+        }
         btn.onclick = () => {
           dmTarget.value = id;
+          clearDmUnreadFor(id);
           switchChatTab("private");
           chatPanel.classList.remove("channels-open");
           chatInput.focus();
@@ -4948,6 +5014,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const chSlug = numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom).toLowerCase().replace(/\s+/g, "-") : "general";
       if (!isDiscord) {
         chatInput.placeholder = isPub ? `Message ${numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom) : "everyone"} (or Ctrl+V image)...` : "Private message (or Ctrl+V image)...";
+        filterDiscordDmMessages();
         return;
       }
       discordServerName.textContent = currentMeetingTitle || "Meeting";
@@ -4968,6 +5035,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         chatInput.placeholder = dmTarget.value ? `Message @${targetName}...` : "Select a user from Direct Messages...";
       }
       ensureDiscordWelcome(isPub ? publicMessages : privateMessages);
+      filterDiscordDmMessages();
       renderDiscordDmSidebar();
     }
 
@@ -4987,26 +5055,40 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     function updateUnreadBadges() {
+      unreadPrivate = getTotalUnreadPrivate();
       badgePublic.textContent = unreadPublic; badgePublic.classList.toggle("hidden", unreadPublic === 0);
       badgePrivate.textContent = unreadPrivate; badgePrivate.classList.toggle("hidden", unreadPrivate === 0);
       if (discordBadgePublic) { discordBadgePublic.textContent = unreadPublic; discordBadgePublic.classList.toggle("hidden", unreadPublic === 0); }
       if (discordBadgePrivate) { discordBadgePrivate.textContent = unreadPrivate; discordBadgePrivate.classList.toggle("hidden", unreadPrivate === 0); }
       const total = unreadPublic + unreadPrivate; chatTotalBadge.textContent = total; chatTotalBadge.classList.toggle("hidden", total === 0 || !chatPanel.classList.contains("hidden"));
+      renderDmUnreadPills();
+      renderDiscordDmSidebar();
     }
     function switchChatTab(tab) {
       activeChatTab = tab; const isPub = tab === "public";
       tabPublic.classList.toggle("active-tab", isPub); tabPrivate.classList.toggle("active-tab", !isPub);
       publicMessages.classList.toggle("hidden", !isPub); privateMessages.classList.toggle("hidden", isPub);
       dmBar.classList.toggle("hidden", isPub || chatViewMode === "discord");
-      if (isPub) unreadPublic = 0; else { unreadPrivate = 0; refreshDmDropdown(); }
+      if (isPub) unreadPublic = 0;
+      else {
+        refreshDmDropdown();
+        if (!chatPanel.classList.contains("hidden") && dmTarget.value) clearDmUnreadFor(dmTarget.value);
+      }
       updateDiscordHeaderAndInput();
       updateUnreadBadges();
     }
     tabPublic.onclick = () => switchChatTab("public"); tabPrivate.onclick = () => switchChatTab("private");
     toggleChatBtn.onclick = () => {
       const opening = chatPanel.classList.contains("hidden"); chatPanel.classList.toggle("hidden", !opening);
-      if (opening) { participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); if (activeChatTab === "public") unreadPublic = 0; else { unreadPrivate = 0; refreshDmDropdown(); } updateDiscordHeaderAndInput(); }
-      else emojiPicker.classList.add("hidden");
+      if (opening) {
+        participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit();
+        if (activeChatTab === "public") unreadPublic = 0;
+        else {
+          refreshDmDropdown();
+          if (dmTarget.value) clearDmUnreadFor(dmTarget.value);
+        }
+        updateDiscordHeaderAndInput();
+      } else emojiPicker.classList.add("hidden");
       updateUnreadBadges();
     };
 
@@ -5122,6 +5204,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const attWrap = buildAttachmentsDom(attachments, Boolean(text));
+      const dmPeerId = isDm ? (isSelf ? dmTarget.value : (senderId || replyToId || "")) : "";
 
       if (chatViewMode === "discord") {
         ensureDiscordWelcome(container);
@@ -5131,12 +5214,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
         const row = document.createElement("div");
         row.className = `discord-msg${isCompact ? " compact-msg" : ""}`;
+        if (dmPeerId) {
+          row.dataset.dmPeer = dmPeerId;
+          if (dmTarget.value && dmPeerId !== dmTarget.value) row.classList.add("hidden");
+        }
         const cleanAuthor = senderName.replace(/\s*\(You\)$/, "");
         const authorIsHost = isSelf ? Boolean(isHost && currentHostId === clientId) : Boolean(senderId && senderId === currentHostId);
         const jumpToDm = () => {
           const targetPeer = senderId || replyToId;
           if (!isSelf && targetPeer && (peerNames[targetPeer] || allMeetingMembers[targetPeer])) {
-            dmTarget.value = targetPeer; switchChatTab("private"); chatInput.focus();
+            dmTarget.value = targetPeer; clearDmUnreadFor(targetPeer); switchChatTab("private"); chatInput.focus();
           }
         };
 
@@ -5178,6 +5265,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
 
       const item = document.createElement("div"); item.className = `msg-item${isSelf ? " self" : ""}${isDm ? " dm" : ""}`;
+      if (dmPeerId) item.dataset.dmPeer = dmPeerId;
       const metaEl = document.createElement("div"); metaEl.className = "msg-meta";
       metaEl.innerHTML = `${isDm ? `<span class="dm-tag">${escapeHtml(dmLabel)}</span>` : ""}${escapeHtml(senderName)} • ${timeStr}`;
       const bubble = document.createElement("div"); bubble.className = "msg-bubble";
@@ -5186,7 +5274,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (isDm && !isSelf && replyToId && (peerNames[replyToId] || allMeetingMembers[replyToId])) {
         const rName = peerNames[replyToId] || allMeetingMembers[replyToId]?.name || "User";
         item.title = "Click to reply privately";
-        item.onclick = () => { dmSearch.value = rName; refreshDmDropdown(); dmTarget.value = replyToId; chatInput.focus(); };
+        item.onclick = () => { dmSearch.value = rName; refreshDmDropdown(); dmTarget.value = replyToId; clearDmUnreadFor(replyToId); updateUnreadBadges(); chatInput.focus(); };
       }
       item.appendChild(metaEl); item.appendChild(bubble);
       container.appendChild(item); container.scrollTop = container.scrollHeight;
@@ -5212,7 +5300,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (msg.target && msg.target !== clientId) return;
         appendChatMessage({ container: privateMessages, senderId, senderName, text: msg.text || "", attachments: msg.attachments || [], isSelf: false, isDm: true, dmLabel: "Private", replyToId: senderId });
         playChatSound("receive");
-        if (chatPanel.classList.contains("hidden") || activeChatTab !== "private") { unreadPrivate++; updateUnreadBadges(); }
+        const viewingThisSender = !chatPanel.classList.contains("hidden") && activeChatTab === "private" && dmTarget.value === senderId;
+        if (!viewingThisSender && senderId) {
+          unreadDmByUser[senderId] = (unreadDmByUser[senderId] || 0) + 1;
+          refreshDmDropdown();
+          updateUnreadBadges();
+        }
       }
     }
 
@@ -6731,9 +6824,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           renderVisibleTiles(); scheduleDmRefresh(); scheduleParticipantsRender();
           if (users.length > 0) { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined.`, "", 3000); }
         } else if (msg.type === "user_left") {
-          delete peerNames[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
+          delete peerNames[msg.sender]; delete unreadDmByUser[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
           document.getElementById(`req-${msg.sender}`)?.remove();
-          removeVideoTile(msg.sender); scheduleDmRefresh();
+          removeVideoTile(msg.sender); scheduleDmRefresh(); updateUnreadBadges();
         }
       };
       updateControlButtons();
@@ -6772,7 +6865,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (window.innerWidth <= 900) { reactionBar.classList.add("hidden"); toggleReactionsBtn.classList.remove("meet-blue"); }
       else { reactionBar.classList.remove("hidden"); toggleReactionsBtn.classList.add("meet-blue"); }
       joinOptionsOverlay.classList.add("hidden"); waitingRoomOverlay.classList.add("hidden"); recordingPill.classList.add("hidden");
-      unreadPublic = 0; unreadPrivate = 0; updateUnreadBadges(); switchChatTab("public");
+      unreadPublic = 0; unreadPrivate = 0; unreadDmByUser = {}; updateUnreadBadges(); switchChatTab("public");
       callView.classList.add("hidden"); lobbyView.classList.remove("hidden");
       try { if (history.state?.inMeetingGuard) history.replaceState({}, "", location.pathname); } catch {}
       checkUrlForRoom(); if (isMainHostServer) { loadMeetings(); loadRecordings(); }
