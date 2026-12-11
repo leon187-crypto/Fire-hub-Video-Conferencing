@@ -499,7 +499,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     #stage.has-screen-share #screen-stage { flex: 1 1 0%; min-height: 260px; max-height: none; }
     #stage.has-screen-share #video-grid { flex: 0 0 auto; max-height: 23dvh; padding: 8px 18px 54px; }
-    #screen-stage { background: #17181b; margin: 10px 14px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.5rem 0.85rem; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1 1 0%; min-height: 260px; position: relative; overflow: hidden; }
+    #stage:not(.has-screen-share) #screen-video-wrap { display: none; }
+    #stage:not(.has-screen-share) .screen-stage-header { margin-bottom: 0; }
+    #screen-stage { background: #17181b; margin: 10px 14px 0; border-radius: 14px; border: 1px solid var(--border); padding: 0.5rem 0.85rem; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 auto; min-height: 0; position: relative; overflow: hidden; }
     .screen-stage-header { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; flex-shrink: 0; z-index: 2; flex-wrap: wrap; }
     #screen-stage-label { font-size: 0.84rem; color: var(--link-color); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
     .screen-hdr-btn { padding: 0.28rem 0.6rem; font-size: 0.78rem; border-radius: 999px; flex-shrink: 0; }
@@ -745,7 +747,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       .label { font-size: 0.72rem; padding: 2px 6px; bottom: 5px; left: 6px; }
       #stage.has-screen-share #screen-stage { flex: 1 1 0%; min-height: 190px; max-height: 58dvh; }
       #stage.has-screen-share #video-grid { flex: 0 0 auto; max-height: 28dvh; padding: 6px 8px 50px; }
-      #screen-stage { min-height: 190px; max-height: 58dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
+      #screen-stage { flex: 0 0 auto; min-height: 0; max-height: 58dvh; margin: 6px 8px 0; padding: 0.45rem 0.6rem; }
       #screen-stage video { max-height: none; }
       #whiteboard-stage { max-height: 54dvh; margin: 6px 8px 0; padding: 0.45rem 0.55rem; }
       .wb-canvas-wrap { max-height: 36dvh; }
@@ -6024,7 +6026,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (pub?.track?.mediaStreamTrack) attachLocalScreenMirror(pub.track.mediaStreamTrack);
       syncAllAudioToRecorder();
       const hasScreenAudio = Boolean(lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.ScreenShareAudio)?.track);
-      document.getElementById("stage")?.classList.add("has-screen-share");
+      document.getElementById("stage")?.classList.remove("has-screen-share");
       screenStage.classList.remove("hidden"); screenStageVideo.classList.add("hidden"); screenFullscreenBtn.classList.add("hidden");
       resetScreenZoom();
       screenStageLabel.textContent = hasScreenAudio ? "🖥️ You are sharing your screen (1080p HD + Audio)" : "🖥️ You are sharing your screen in 1080p HD (No Audio)";
