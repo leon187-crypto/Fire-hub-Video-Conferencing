@@ -7997,6 +7997,10 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
+
+
+
+
     HOST_MARKER_CS = r"""using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -8901,13 +8905,15 @@ async def download_host_marker_exe(request: Request):
 @app.get("/api/marker-installer")
 async def download_marker_installer(request: Request):
     require_request_user(request)
-    zip_bytes = await asyncio.to_thread(_render_installer_zip)
+    try:
+        zip_bytes = await asyncio.to_thread(_render_installer_zip)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Marker ZIP error: {type(exc).__name__}: {exc}")
     return Response(
         content=zip_bytes,
         media_type="application/zip",
         headers={
             "Content-Disposition": 'attachment; filename="FireHub-Marker-Setup.zip"',
-            "Content-Length": str(len(zip_bytes)),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
