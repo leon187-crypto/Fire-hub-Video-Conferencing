@@ -7257,120 +7257,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       amState.history = []; redrawAppMarker(); syncAppMarkerUI();
       return await _origLeaveWithMarker();
     };
-    function triggerFileDownload(url, filename) {
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
-
-    let isPreparingMarker = false;
-    async function launchDesktopMarkerAboveAll() {
-      if (isPreparingMarker) return;
-      isPreparingMarker = true;
-      controlsDock.classList.remove("more-open");
-      if (typeof setAppDrawMode === "function") setAppDrawMode(false);
-      const loadingBanner = showNoticeBanner("⏳ Preparing standalone Desktop Marker Setup (No Python needed)...", "", 0);
-      try {
-        try {
-          const res = await fetch("/api/launch-marker-installer", { method: "POST" });
-          if (res.ok) {
-            const data = await res.json().catch(() => ({}));
-            loadingBanner?.remove();
-            const fname = data.filename || "FireHub-Marker-Setup.exe";
-            const dlUrl = data.download_url || "/api/marker-installer.exe";
-            const card = showNoticeBanner(`💿 ${fname} launched! Standalone Windows installer (no Python required).`, "approved", 8000);
-            const dlBtn = document.createElement("button");
-            dlBtn.type = "button";
-            dlBtn.className = "secondary";
-            dlBtn.style.padding = "0.3rem 0.65rem";
-            dlBtn.textContent = "⬇️ Save Setup";
-            dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
-            card.appendChild(dlBtn);
-            return;
-          }
-        } catch {}
-
-        try {
-          const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
-          if (exeCheck.ok) {
-            loadingBanner?.remove();
-            triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
-            showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — double-click to install (no Python required)!", "approved", 6500);
-            return;
-          }
-        } catch {}
-
-        loadingBanner?.remove();
-        triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.zip");
-        showNoticeBanner("📦 Downloading FireHub-Marker-Setup.zip — Extract All and run FireHub-Marker-Setup.bat (No Python required)!", "approved", 8000);
-      } finally {
-        setTimeout(() => { isPreparingMarker = false; }, 1200);
-      }
-    }
-      try {
-        const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
-        loadingBanner?.remove();
-        if (exeCheck.ok) {
-          triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
-          showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — double-click to install (no Python required)!", "approved", 6500);
-          return;
-        }
-      } catch {}
-      loadingBanner?.remove();
-      triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.cmd");
-      showNoticeBanner("💿 Downloading FireHub-Marker-Setup.cmd — run it to install Desktop Marker (no Python required)!", "approved", 6500);
-    }
-
-    document.getElementById("desktop-marker-menu-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
-    document.getElementById("am-desktop-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
-    checkAuthStatus();
-  </script>
-</body>
-</html>"""
-# --- Thread-safe SQLite helpers offloaded from event loop ---
-
-
-def _connect_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=15.0)
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
-    return conn
-
-
-VALID_BELL_RINGTONES = {"classic", "doorbell", "crystal", "piano", "zen", "retro"}
-
-
-def init_db():
-    with _connect_db() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS meetings (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL,
-                host_name TEXT NOT NULL,
-                scheduled_at TEXT,
-                created_at TEXT NOT NULL,
-                host_key TEXT,
-                require_screen_approval INTEGER NOT NULL DEFAULT 1,
-                record_meeting INTEGER NOT NULL DEFAULT 0,
-                require_join_approval INTEGER NOT NULL DEFAULT 0,
-                duration_minutes INTEGER NOT NULL DEFAULT 0,
-                chat_view_mode TEXT NOT NULL DEFAULT 'standard',
-                host_email TEXT,
-                entry_bell_enabled INTEGER NOT NULL DEFAULT 1,
-                entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic',
-                num_rooms INTEGER NOT NULL DEFAULT 1,
-                allow_voice_changer INTEGER NOT NULL DEFAULT 1
-            )
-        """)
-        cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
-        if "host_key" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN host_key TEXT")
-        if "require_screen_approval" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN require_screen_approval INTEGER NOT NULL DEFAULT 1")
-        if "record_meeting" not in cols:
+    
             conn.execute("ALTER TABLE meetings ADD COLUMN record_meeting INTEGER NOT NULL DEFAULT 0")
         if "require_join_approval" not in cols:
             conn.execute("ALTER TABLE meetings ADD COLUMN require_join_approval INTEGER NOT NULL DEFAULT 0")
@@ -7480,7 +7367,107 @@ def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: 
                     host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, int(entry_bell_enabled), bell_rt, n_rooms, int(allow_voice_changer),
                 ),
             )
+function triggerFileDownload(url, filename) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
 
+    let isPreparingMarker = false;
+    async function launchDesktopMarkerAboveAll() {
+      if (isPreparingMarker) return;
+      isPreparingMarker = true;
+      controlsDock.classList.remove("more-open");
+      if (typeof setAppDrawMode === "function") setAppDrawMode(false);
+      const loadingBanner = showNoticeBanner("⏳ Preparing standalone Desktop Marker Setup (No Python needed)...", "", 0);
+      try {
+        try {
+          const res = await fetch("/api/launch-marker-installer", { method: "POST" });
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            loadingBanner?.remove();
+            const fname = data.filename || "FireHub-Marker-Setup.exe";
+            const dlUrl = data.download_url || "/api/marker-installer.exe";
+            const card = showNoticeBanner(`💿 ${fname} launched! Standalone Windows installer (no Python required).`, "approved", 8000);
+            const dlBtn = document.createElement("button");
+            dlBtn.type = "button";
+            dlBtn.className = "secondary";
+            dlBtn.style.padding = "0.3rem 0.65rem";
+            dlBtn.textContent = "⬇️ Save Setup";
+            dlBtn.onclick = () => triggerFileDownload(dlUrl, fname);
+            card.appendChild(dlBtn);
+            return;
+          }
+        } catch {}
+
+        try {
+          const exeCheck = await fetch("/api/marker-installer.exe", { method: "HEAD" });
+          if (exeCheck.ok) {
+            loadingBanner?.remove();
+            triggerFileDownload("/api/marker-installer.exe", "FireHub-Marker-Setup.exe");
+            showNoticeBanner("💿 Downloading FireHub-Marker-Setup.exe — double-click to install (no Python required)!", "approved", 6500);
+            return;
+          }
+        } catch {}
+
+        loadingBanner?.remove();
+        triggerFileDownload("/api/marker-installer", "FireHub-Marker-Setup.zip");
+        showNoticeBanner("📦 Downloading FireHub-Marker-Setup.zip — Extract All and run FireHub-Marker-Setup.bat (No Python required)!", "approved", 8000);
+      } finally {
+        setTimeout(() => { isPreparingMarker = false; }, 1200);
+      }
+    }
+
+    document.getElementById("desktop-marker-menu-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
+    document.getElementById("am-desktop-btn")?.addEventListener("click", launchDesktopMarkerAboveAll);
+    checkAuthStatus();
+  </script>
+</body>
+</html>"""
+# --- Thread-safe SQLite helpers offloaded from event loop ---
+
+
+def _connect_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    return conn
+
+
+VALID_BELL_RINGTONES = {"classic", "doorbell", "crystal", "piano", "zen", "retro"}
+
+
+def init_db():
+    with _connect_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS meetings (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                host_name TEXT NOT NULL,
+                scheduled_at TEXT,
+                created_at TEXT NOT NULL,
+                host_key TEXT,
+                require_screen_approval INTEGER NOT NULL DEFAULT 1,
+                record_meeting INTEGER NOT NULL DEFAULT 0,
+                require_join_approval INTEGER NOT NULL DEFAULT 0,
+                duration_minutes INTEGER NOT NULL DEFAULT 0,
+                chat_view_mode TEXT NOT NULL DEFAULT 'standard',
+                host_email TEXT,
+                entry_bell_enabled INTEGER NOT NULL DEFAULT 1,
+                entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic',
+                num_rooms INTEGER NOT NULL DEFAULT 1,
+                allow_voice_changer INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
+        if "host_key" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN host_key TEXT")
+        if "require_screen_approval" not in cols:
+            conn.execute("ALTER TABLE meetings ADD COLUMN require_screen_approval INTEGER NOT NULL DEFAULT 1")
+        if "record_meeting" not in cols:
 
 async def get_meeting_row(meeting_id: str) -> dict | None:
     return await asyncio.to_thread(_db_get_meeting_row, meeting_id)
