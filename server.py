@@ -1288,7 +1288,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     .am-sz.active-sz { background: #1a73e8; color: #fff; }
   </style>
-</head>
+  </head>
 <body>
   <div id="lobby-view">
     <div id="lobby-bg" aria-hidden="true">
@@ -4792,12 +4792,28 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
         directRoomCard.classList.add("hidden");
         lobbyHomeSections.classList.add("hidden");
-        const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
+        const isRoomUrl = /^\/room\/([^/?#]+)\/?$/.test(location.pathname);
+        if (!isRoomUrl) {
+          try {
+            sessionStorage.removeItem("vc_oauth_active");
+            sessionStorage.removeItem("vc_oauth_next");
+          } catch {}
+        }
         const subMsg = customNotice || (isRoomUrl ? "Please sign in to enter this meeting room." : "");
         authSubtitle.textContent = subMsg;
         authSubtitle.classList.toggle("hidden", !subMsg);
         return;
       }
+
+      try {
+        const pendingActive = sessionStorage.getItem("vc_oauth_active") === "1";
+        const pendingNext = sessionStorage.getItem("vc_oauth_next") || "";
+        if (pendingActive && !/^\/room\/([^/?#]+)\/?$/.test(location.pathname) && /^\/room\/([^/?#]+)\/?$/.test(pendingNext)) {
+          history.replaceState({}, "", pendingNext);
+        }
+        sessionStorage.removeItem("vc_oauth_active");
+        sessionStorage.removeItem("vc_oauth_next");
+      } catch {}
 
       userEmailBadge.textContent = `📧 ${currentUser.email}`;
       const prevEmail = localStorage.getItem("vc_last_email") || "";
@@ -4837,7 +4853,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.querySelectorAll(".oauth-btn[data-provider]").forEach((btn) => {
       btn.onclick = async () => {
         const provider = btn.dataset.provider.toLowerCase();
-        const nextUrl = location.pathname.startsWith("/room/") ? location.pathname : "/";
+        const roomMatch = location.pathname.match(/^\/room\/([^/?#]+)\/?$/);
+        const nextUrl = roomMatch ? `/room/${encodeURIComponent(decodeURIComponent(roomMatch[1]))}` : "/";
+        try {
+          if (roomMatch) {
+            sessionStorage.setItem("vc_oauth_next", nextUrl);
+            sessionStorage.setItem("vc_oauth_active", "1");
+          } else {
+            sessionStorage.removeItem("vc_oauth_next");
+            sessionStorage.removeItem("vc_oauth_active");
+          }
+        } catch {}
         try {
           const res = await fetch("/api/auth/providers");
           if (res.ok) {
@@ -4942,12 +4968,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         lobbyHomeSections.classList.add("hidden");
         return;
       }
-      const match = location.pathname.match(/^\/room\/([^/]+)$/);
+      const match = location.pathname.match(/^\/room\/([^/?#]+)\/?$/);
       if (!match) { directRoomCard.classList.add("hidden"); lobbyHomeSections.classList.remove("hidden"); return; }
       lobbyHomeSections.classList.add("hidden");
       const roomId = decodeURIComponent(match[1]);
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
-      const meeting = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json();
+      let meeting = { id: roomId, title: `Room ${roomId}`, scheduled_at: null, duration_minutes: 0, num_rooms: 1, require_join_approval: false, chat_view_mode: "standard" };
+      try {
+        const res = await fetch(`/api/meetings/${encodeURIComponent(roomId)}`);
+        if (res.ok) meeting = await res.json();
+      } catch {}
       directRoomCard.classList.remove("hidden"); directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
       const rCount = Number(meeting.num_rooms || 1);
       const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes), ct = meeting.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : "";
@@ -7235,12 +7265,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function redirectToCreateMeetingPage() {
       stopSmoothWheelLoop();
       closeMobileNavMenu();
-      const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
-      if (isRoomUrl) {
-        try { history.pushState({}, "", "/"); } catch {}
-      }
+      const isRoomUrl = /^\/room\/([^/?#]+)\/?$/.test(location.pathname);
       if (!currentUser) {
-        updateLobbyForAuth("Sign in below to create a new meeting!");
+        updateLobbyForAuth(isRoomUrl ? "Please sign in to enter this meeting room." : "Sign in below to create a new meeting!");
         navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
         setTimeout(() => {
@@ -7250,6 +7277,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return;
       }
       if (isRoomUrl) {
+        try { history.pushState({}, "", "/"); } catch {}
         checkUrlForRoom();
       }
       setTimeout(() => {
@@ -7261,7 +7289,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function goToAppFunction(fnName) {
       stopSmoothWheelLoop();
       closeMobileNavMenu();
-      const isRoomUrl = /^\/room\/[^/]+$/.test(location.pathname);
+      const isRoomUrl = /^\/room\/([^/?#]+)\/?$/.test(location.pathname);
       if (isRoomUrl && (fnName === "instant" || fnName === "schedule")) {
         try { history.pushState({}, "", "/"); } catch {}
         if (!currentUser) {
@@ -8261,15 +8289,29 @@ async def auth_providers():
     return {name: bool(cfg["client_id"] and cfg["client_secret"]) for name, cfg in cfgs.items()}
 
 
+def _safe_next_path(candidate: str) -> str:
+    if isinstance(candidate, str) and candidate.startswith("/") and not candidate.startswith("//"):
+        return candidate
+    return "/"
+
+
 @app.get("/api/auth/oauth/{provider}")
 async def oauth_start(provider: str, request: Request, next: str = "/"):
     check_rate_limit(f"oauth:{get_client_ip(request)}", 20, 60.0)
     provider = provider.lower()
+    safe_next = _safe_next_path(next)
+    if safe_next == "/":
+        ref = (request.headers.get("referer") or "").strip()
+        if ref:
+            ref_path = urlsplit(ref).path or ""
+            m_room = re.match(r"^/room/([a-zA-Z0-9_.-]{3,64})/?$", ref_path)
+            if m_room:
+                safe_next = f"/room/{m_room.group(1)}"
+
     cfg = _get_oauth_configs().get(provider)
     if not cfg or not cfg["client_id"] or not cfg["client_secret"]:
-        return RedirectResponse(f"/?auth_error={quote(f'{provider.title()} sign-in is not configured on the server.')}")
+        return RedirectResponse(f"{safe_next}?auth_error={quote(f'{provider.title()} sign-in is not configured on the server.')}")
 
-    safe_next = next if (next.startswith("/") and not next.startswith("//")) else "/"
     nonce = secrets.token_urlsafe(24)
     state_payload = json.dumps({"n": nonce, "next": safe_next, "exp": int(time.time()) + 600}, separators=(",", ":"))
     b64 = base64.urlsafe_b64encode(state_payload.encode("utf-8")).decode("ascii").rstrip("=")
@@ -8305,10 +8347,9 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
     check_rate_limit(f"oauth:{get_client_ip(request)}", 20, 60.0)
     provider = provider.lower()
     cfg = _get_oauth_configs().get(provider)
-    if error or not code or not cfg or not cfg["client_id"] or not cfg["client_secret"]:
-        return RedirectResponse(f"/?auth_error={quote(error or 'OAuth login cancelled or failed.')}")
 
     cookie_nonce = request.cookies.get(OAUTH_STATE_COOKIE, "")
+    safe_next = "/"
     try:
         b64, sig = state.rsplit(".", 1)
         expected_sig = hmac.new(SESSION_SECRET, b64.encode("ascii"), hashlib.sha256).hexdigest()
@@ -8316,13 +8357,14 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
             raise ValueError("Bad signature")
         padded = b64 + "=" * (-len(b64) % 4)
         st = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        safe_next = _safe_next_path(st.get("next", "/"))
         if int(st.get("exp", 0)) < int(time.time()) or not cookie_nonce or not secrets.compare_digest(st.get("n", ""), cookie_nonce):
             raise ValueError("Expired or mismatched state")
-        safe_next = st.get("next", "/")
-        if not isinstance(safe_next, str) or not safe_next.startswith("/") or safe_next.startswith("//"):
-            safe_next = "/"
     except Exception:
-        return RedirectResponse("/?auth_error=Invalid+or+expired+login+session.+Please+try+again.")
+        return RedirectResponse(f"{safe_next}?auth_error=Invalid+or+expired+login+session.+Please+try+again.")
+
+    if error or not code or not cfg or not cfg["client_id"] or not cfg["client_secret"]:
+        return RedirectResponse(f"{safe_next}?auth_error={quote(error or 'OAuth login cancelled or failed.')}")
 
     redirect_uri = f"{_oauth_base_url(request)}/api/auth/oauth/{provider}/callback"
     try:
@@ -8365,9 +8407,9 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
                     email = str(chosen["email"]).strip().lower()
         name = (profile.get("global_name") or profile.get("name") or profile.get("displayName") or profile.get("login") or profile.get("username") or email.split("@")[0] or "User").strip()[:60]
         if not EMAIL_RE.match(email):
-            return RedirectResponse("/?auth_error=Your+account+did+not+return+a+valid+email+address.")
+            return RedirectResponse(f"{safe_next}?auth_error=Your+account+did+not+return+a+valid+email+address.")
     except Exception:
-        return RedirectResponse(f"/?auth_error={quote(f'{provider.title()} sign-in failed. Check server credentials and redirect URI.')}")
+        return RedirectResponse(f"{safe_next}?auth_error={quote(f'{provider.title()} sign-in failed. Check server credentials and redirect URI.')}")
 
     user = await asyncio.to_thread(_db_get_user_by_email, email)
     if not user:
