@@ -58,6 +58,14 @@ MAX_WS_MSG_BYTES = 220_000
 MAX_AVATAR_B64_LEN = 180_000
 WS_OUTBOUND_QUEUE_MAX = 160
 
+# Scale optimizations for 1,000-5,000 users & shared Wi-Fi networks
+LARGE_MODE_MEMBER_CAP = 100
+BATCH_BROADCAST_THRESHOLD = 100
+BATCH_BROADCAST_INTERVAL_SEC = 1.5
+OAUTH_RATE_LIMIT_PER_IP = 300
+AUTH_RATE_LIMIT_PER_IP = 200
+AUTH_RATE_LIMIT_PER_EMAIL = 15
+
 VALID_SESSION_FORMATS = {"regular", "large", "webinar", "event"}
 VALID_RECURRENCES = {"none", "daily", "weekly", "monthly"}
 
@@ -1332,7 +1340,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   </style>
   </head>
 <body>
-  <div id="lobby-view">
+<div id="lobby-view">
     <div id="lobby-bg" aria-hidden="true">
       <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -2143,7 +2151,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </footer>
   </div>
   <script>
-    const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
+  const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
     const FORMAT_LABELS = { regular: "💬 Regular Meeting", large: "🏟️ Large Meeting", webinar: "🎙️ Webinar", event: "🎪 Event Hub" };
     const MIC_CONSTRAINTS = {
@@ -2510,6 +2518,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let requireRegistration = false, meetingRecurrence = "none", currentEventId = null;
     let numRoomsInMeeting = 1, currentSubRoom = 0, roomsAllowSelfSwitch = false;
     let allMeetingMembers = {}; // { [uid]: { id, name, avatar_v, sub_room } }
+    let totalMeetingMembers = 1, subRoomCounts = {}, isLargeMemberCap = false;
     let ws = null, wsPingTimer = null, wsReconnectTimer = null, isLeavingCall = false, lkRoom = null, activeScreenPublication = null;
     let peerNames = {}, peerAvatarVers = {}, waitingUsers = {}, pendingScreenRequests = {};
     let waitingCount = 0, currentHostId = null, tileOrder = ["local"], currentPage = 1, tileReactionTimers = {};
@@ -2857,7 +2866,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: `${currentMeetingTitle || "Video Meeting"}${numRoomsInMeeting > 1 ? ` (${getSubRoomLabel(currentSubRoom)})` : ""}`,
-          artist: `${Object.keys(peerNames).length + 1} participant(s) • ${micEnabled ? "Mic On" : "Speaker Only"}`,
+          artist: `${Math.max(Object.keys(peerNames).length + 1, totalMeetingMembers)} participant(s) • ${micEnabled ? "Mic On" : "Speaker Only"}`,
           album: "LiveKit Conference"
         });
         navigator.mediaSession.playbackState = hasJoinedRoom ? "playing" : "none";
@@ -2878,7 +2887,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const ctx = pipCanvas.getContext("2d"), w = pipCanvas.width, h = pipCanvas.height;
       ctx.fillStyle = "#202124"; ctx.fillRect(0, 0, w, h);
 
-      let drewMedia = false, statusLabel = `${currentMeetingTitle || "Meeting"} • ${Object.keys(peerNames).length + 1}/${maxUsersInRoom}`;
+      let drewMedia = false, statusLabel = `${currentMeetingTitle || "Meeting"} • ${Math.max(Object.keys(peerNames).length + 1, totalMeetingMembers)}/${maxUsersInRoom}`;
       if (!screenStage.classList.contains("hidden") && !screenStageVideo.classList.contains("hidden") && screenStageVideo.videoWidth > 0) {
         drawContained(ctx, screenStageVideo, 0, 0, w, h);
         drewMedia = true; statusLabel = screenStageLabel.textContent || "Screen Share";
@@ -3813,15 +3822,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
     }
     function updateParticipantCounters() {
-      const totalInLink = Math.max(1, Object.keys(allMeetingMembers).length || (Object.keys(peerNames).length + 1));
-      const inCurrentRoomCount = Object.keys(peerNames).length + 1;
+      const totalInLink = Math.max(1, totalMeetingMembers, Object.keys(allMeetingMembers).length, Object.keys(peerNames).length + 1);
+      const subCnt = Number(subRoomCounts[String(currentSubRoom)] || 0);
+      const inCurrentRoomCount = Math.max(Object.keys(peerNames).length + 1, subCnt);
       participantCountEl.textContent = numRoomsInMeeting > 1
         ? `👥 ${inCurrentRoomCount} here (${totalInLink} total)`
-        : `👥 ${inCurrentRoomCount} / ${maxUsersInRoom}`;
-      participantsBtnCount.textContent = numRoomsInMeeting > 1 ? totalInLink : inCurrentRoomCount;
+        : `👥 ${totalInLink} / ${maxUsersInRoom}`;
+      participantsBtnCount.textContent = totalInLink;
       participantsPanelTitle.textContent = numRoomsInMeeting > 1
         ? `Rooms & People (${totalInLink} total)`
-        : `Participants (${inCurrentRoomCount} / ${maxUsersInRoom})`;
+        : `Participants (${totalInLink} / ${maxUsersInRoom})`;
       const effectiveWaiting = (isHost ? Object.keys(waitingUsers).length : waitingCount) + (isHost ? Object.keys(pendingScreenRequests).length : 0);
       joiningCountPill.classList.toggle("hidden", effectiveWaiting === 0);
       joiningCountPill.textContent = `⏳ ${effectiveWaiting} pending`;
@@ -3838,7 +3848,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function scheduleParticipantsRender() {
       updateParticipantCounters();
       if (participantsPanel.classList.contains("hidden") || participantsRenderTimer) return;
-      const delay = Object.keys(allMeetingMembers).length > 80 ? 280 : 120;
+      const delay = (totalMeetingMembers > 80 || Object.keys(allMeetingMembers).length > 80) ? 280 : 120;
       participantsRenderTimer = setTimeout(() => { participantsRenderTimer = null; renderParticipantsList(); }, delay);
     }
     function scheduleDmRefresh() {
@@ -3854,19 +3864,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       participantsList.innerHTML = "";
       const frag = document.createDocumentFragment();
       const strictHost = Boolean(isHost && currentHostId === clientId);
+      const totalInLink = Math.max(1, totalMeetingMembers, Object.keys(allMeetingMembers).length, Object.keys(peerNames).length + 1);
 
       /* Breakout / Multi-Room Hub */
       if (numRoomsInMeeting > 1 || strictHost) {
         const roomCounts = {};
         for (let r = 0; r < numRoomsInMeeting; r++) roomCounts[r] = 0;
-        const memberEntries = Object.values(allMeetingMembers);
-        if (memberEntries.length > 0) {
-          for (const m of memberEntries) {
-            const sr = Number(m.sub_room || 0);
-            roomCounts[sr] = (roomCounts[sr] || 0) + 1;
-          }
+        const hasServerSubCounts = Object.keys(subRoomCounts).length > 0;
+        if (hasServerSubCounts) {
+          for (let r = 0; r < numRoomsInMeeting; r++) roomCounts[r] = Number(subRoomCounts[String(r)] || 0);
         } else {
-          roomCounts[currentSubRoom] = Object.keys(peerNames).length + 1;
+          const memberEntries = Object.values(allMeetingMembers);
+          if (memberEntries.length > 0) {
+            for (const m of memberEntries) {
+              const sr = Number(m.sub_room || 0);
+              roomCounts[sr] = (roomCounts[sr] || 0) + 1;
+            }
+          } else {
+            roomCounts[currentSubRoom] = Object.keys(peerNames).length + 1;
+          }
         }
 
         const hub = document.createElement("div"); hub.className = "rooms-hub-box";
@@ -4072,7 +4088,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       });
 
       const inHeader = document.createElement("div"); inHeader.className = "p-section-title";
-      inHeader.innerHTML = `<span>${numRoomsInMeeting > 1 ? `All Members (${allParticipants.length})` : `In Meeting (${allParticipants.length})`}</span>`;
+      inHeader.innerHTML = `<span>${numRoomsInMeeting > 1 ? `All Members (${totalInLink})` : `In Meeting (${totalInLink})`}</span>`;
       if (strictHost) {
         const muteAllBtn = document.createElement("button"); muteAllBtn.className = "danger"; muteAllBtn.style.cssText = "padding: 0.2rem 0.55rem; font-size: 0.72rem;"; muteAllBtn.textContent = "🔇 Mute All";
         muteAllBtn.onclick = () => { sendSignal({ type: "host_mute_all" }); showNoticeBanner("🔇 Muted all members in this room.", "", 2500); };
@@ -4173,9 +4189,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
         row.appendChild(left); row.appendChild(right); frag.appendChild(row);
       }
-      if (filteredParticipants.length > MAX_PARTICIPANT_ROWS) {
+      if (isLargeMemberCap || totalInLink > renderedCount) {
         const moreNote = document.createElement("div"); moreNote.className = "meeting-sub"; moreNote.style.cssText = "text-align:center;padding:0.5rem;";
-        moreNote.textContent = `Showing top ${MAX_PARTICIPANT_ROWS} of ${filteredParticipants.length} matching participants — use Search above to find anyone.`;
+        moreNote.textContent = `Showing Host, Panelists & ${renderedCount} recent of ${totalInLink} participants (lightweight large-room mode).`;
         frag.appendChild(moreNote);
       }
       participantsList.appendChild(frag);
@@ -5216,7 +5232,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         eventHubTitle.textContent = "Could not load Event Hub";
       }
     }
-
     function showAuthNotice(msg, isError = false) {
       authErrorBox.classList.add("hidden");
       authInfoBox.classList.add("hidden");
@@ -6241,7 +6256,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (np1 >= 1.0 || np1 < 0.0) { np1 -= Math.floor(np1); w1Flag = true; }
             if (np2 >= 1.0 || np2 < 0.0) { np2 -= Math.floor(np2); w2Flag = true; }
             if (w1Flag) this.off1 = this.findBestOffset(this.w, this.baseDelay + this.off2 + np2 * this.grain, this.baseDelay + np1 * this.grain);
-            if (w2Flag) this.off2 = this.findBestOffset(this.w, this.baseDelay + this.off1 + np1 * this.grain, this.baseDelay + np2 * this.grain);
+            if (w2Flag) this.off2 = this.findBestOffset(this.w, this.baseDelay + this.off1 + np1 * this.grain, this.baseDelay + this.off2 * this.grain);
             this.p1 = np1; this.p2 = np2;
             const s1 = this.readCubic(this.w - (this.baseDelay + this.off1 + np1 * this.grain));
             const s2 = this.readCubic(this.w - (this.baseDelay + this.off2 + np2 * this.grain));
@@ -7417,7 +7432,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email to enter this meeting."); return; }
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
       sessionFormat = "regular"; myWebinarRole = "host"; panelistIds = new Set(); qaItems = []; unreadQa = 0; requireRegistration = false; meetingRecurrence = "none";
-      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; allowVoiceChanger = true;
+      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; totalMeetingMembers = 1; subRoomCounts = {}; isLargeMemberCap = false; allowVoiceChanger = true;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
       clearPendingAttachments(); emojiPicker.classList.add("hidden"); micPopover.classList.add("hidden"); camFxModal.classList.add("hidden"); voiceFxModal.classList.add("hidden"); voiceMonitorSelf = false; leaveConfirmModal.classList.add("hidden"); kickConfirmModal.classList.add("hidden"); kickedModal.classList.add("hidden"); dismissUnmuteRequestUI(); pendingKickTarget = null; fxPreviewVideo.srcObject = null;
@@ -7437,6 +7452,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       setTilePlaceholder("local", false, "Camera Disabled"); applyViewMode(currentViewMode); updateControlButtons();
       joinOptionsOverlay.classList.remove("hidden");
       pushMeetingBackGuard();
+    }
+    function pruneLocalMemberCache() {
+      if (!isLargeMemberCap) return;
+      const keys = Object.keys(allMeetingMembers);
+      if (keys.length <= 160) return;
+      let toDrop = keys.length - 140;
+      for (const k of keys) {
+        if (toDrop <= 0) break;
+        if (k === clientId || k === currentHostId || panelistIds.has(k) || peerNames[k]) continue;
+        delete allMeetingMembers[k];
+        toDrop--;
+      }
     }
 
     function connectToRoomSocket(isReconnect = false) {
@@ -7547,13 +7574,70 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           delete waitingUsers[msg.sender]; waitingCount = Object.keys(waitingUsers).length; document.getElementById(`wait-${msg.sender}`)?.remove(); scheduleParticipantsRender();
         } else if (msg.type === "waiting_count_update") {
           waitingCount = msg.waiting_count || 0; scheduleParticipantsRender();
+        } else if (msg.type === "member_delta") {
+          if (typeof msg.total_members === "number") totalMeetingMembers = Math.max(1, msg.total_members);
+          if (msg.sub_room_counts && typeof msg.sub_room_counts === "object") subRoomCounts = msg.sub_room_counts;
+          if (typeof msg.members_capped === "boolean") isLargeMemberCap = msg.members_capped;
+          if ((msg.action === "join" || msg.action === "move") && msg.member?.id) {
+            allMeetingMembers[msg.member.id] = msg.member;
+            if (msg.member.avatar_v && msg.member.id !== clientId) peerAvatarVers[msg.member.id] = msg.member.avatar_v;
+            pruneLocalMemberCache();
+          } else if (msg.action === "leave" && msg.id) {
+            delete allMeetingMembers[msg.id];
+          }
+          scheduleDmRefresh();
+          scheduleParticipantsRender();
+        } else if (msg.type === "member_batch_update") {
+          if (typeof msg.total_members === "number") totalMeetingMembers = Math.max(1, msg.total_members);
+          if (msg.sub_room_counts && typeof msg.sub_room_counts === "object") subRoomCounts = msg.sub_room_counts;
+          if (typeof msg.members_capped === "boolean") isLargeMemberCap = msg.members_capped;
+          let tilesChanged = false;
+          if (Array.isArray(msg.joins)) {
+            for (const m of msg.joins) {
+              if (!m || !m.id) continue;
+              allMeetingMembers[m.id] = m;
+              if (m.avatar_v && m.id !== clientId) peerAvatarVers[m.id] = m.avatar_v;
+              if (m.id !== clientId && Number(m.sub_room || 0) === currentSubRoom) {
+                if (sessionFormat !== "webinar" || m.id === currentHostId || panelistIds.has(m.id)) {
+                  if (!peerNames[m.id]) { peerNames[m.id] = m.name || `User ${m.id}`; tilesChanged = true; }
+                  if (!tileOrder.includes(m.id)) { tileOrder.push(m.id); tilesChanged = true; }
+                }
+              }
+            }
+          }
+          if (Array.isArray(msg.leaves)) {
+            for (const lid of msg.leaves) {
+              if (!lid) continue;
+              delete allMeetingMembers[lid];
+              if (peerNames[lid]) { delete peerNames[lid]; tilesChanged = true; }
+              delete unreadDmByUser[lid]; delete pendingScreenRequests[lid];
+              lkSpeakingIds.delete(lid); audioLastSpokeAt.delete(lid);
+              document.getElementById(`req-${lid}`)?.remove();
+              if (tileOrder.includes(lid)) {
+                if (pinnedTileId === lid) pinnedTileId = null;
+                if (lastActiveSpeakerTileId === lid) lastActiveSpeakerTileId = null;
+                const tEl = document.getElementById(`tile-${lid}`);
+                if (tEl) { detachTileVideoElement(tEl); tEl.remove(); }
+                tileOrder = tileOrder.filter(x => x !== lid);
+                tilesChanged = true;
+              }
+            }
+          }
+          pruneLocalMemberCache();
+          if (tilesChanged) renderVisibleTiles();
+          scheduleDmRefresh();
+          scheduleParticipantsRender();
         } else if (msg.type === "all_members_update") {
+          if (typeof msg.total_members === "number") totalMeetingMembers = Math.max(1, msg.total_members);
+          if (msg.sub_room_counts && typeof msg.sub_room_counts === "object") subRoomCounts = msg.sub_room_counts;
+          if (typeof msg.members_capped === "boolean") isLargeMemberCap = msg.members_capped;
           if (Array.isArray(msg.all_members)) {
             allMeetingMembers = {};
             for (const m of msg.all_members) {
               allMeetingMembers[m.id] = m;
               if (m.avatar_v && m.id !== clientId) peerAvatarVers[m.id] = m.avatar_v;
             }
+            if (typeof msg.total_members !== "number") totalMeetingMembers = Math.max(1, msg.all_members.length);
           }
           refreshDmDropdown();
           scheduleParticipantsRender();
@@ -7570,6 +7654,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : [];
           redrawWhiteboard();
 
+          if (typeof msg.total_members === "number") totalMeetingMembers = Math.max(1, msg.total_members);
+          if (msg.sub_room_counts && typeof msg.sub_room_counts === "object") subRoomCounts = msg.sub_room_counts;
+          if (typeof msg.members_capped === "boolean") isLargeMemberCap = msg.members_capped;
           if (Array.isArray(msg.all_members)) {
             allMeetingMembers = {};
             for (const m of msg.all_members) {
@@ -7643,6 +7730,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             unreadPublic = 0; unreadPrivate = 0; updateUnreadBadges();
           }
 
+          totalMeetingMembers = Math.max(1, Number(msg.total_members || (Array.isArray(msg.all_members) ? msg.all_members.length : 1)));
+          subRoomCounts = (msg.sub_room_counts && typeof msg.sub_room_counts === "object") ? msg.sub_room_counts : {};
+          isLargeMemberCap = Boolean(msg.members_capped);
           allMeetingMembers = {};
           if (Array.isArray(msg.all_members)) {
             for (const m of msg.all_members) {
@@ -7712,18 +7802,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         } else if (msg.type === "user_joined") {
           const isNew = !peerNames[msg.user.id];
           peerNames[msg.user.id] = msg.user.name; peerAvatarVers[msg.user.id] = msg.user.avatar_v || "";
+          allMeetingMembers[msg.user.id] = { id: msg.user.id, name: msg.user.name, avatar_v: msg.user.avatar_v || "", sub_room: currentSubRoom };
           ensureVideoTile(msg.user.id); scheduleDmRefresh();
-          if (isNew && Object.keys(peerNames).length < 60 && sessionFormat !== "webinar") { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined ${numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom) : "the meeting"}.`, "", 2600); }
+          if (isNew && totalMeetingMembers < 60 && Object.keys(peerNames).length < 60 && sessionFormat !== "webinar") { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined ${numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom) : "the meeting"}.`, "", 2600); }
         } else if (msg.type === "users_joined_batch") {
           const users = Array.isArray(msg.users) ? msg.users : [];
           for (const u of users) {
             peerNames[u.id] = u.name; peerAvatarVers[u.id] = u.avatar_v || "";
+            allMeetingMembers[u.id] = { id: u.id, name: u.name, avatar_v: u.avatar_v || "", sub_room: currentSubRoom };
             if (!tileOrder.includes(u.id)) tileOrder.push(u.id);
           }
+          pruneLocalMemberCache();
           renderVisibleTiles(); scheduleDmRefresh(); scheduleParticipantsRender();
-          if (users.length > 0 && sessionFormat !== "webinar") { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined.`, "", 3000); }
+          if (users.length > 0 && totalMeetingMembers < 100 && sessionFormat !== "webinar") { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined.`, "", 3000); }
         } else if (msg.type === "user_left") {
-          delete peerNames[msg.sender]; delete unreadDmByUser[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
+          delete peerNames[msg.sender]; delete allMeetingMembers[msg.sender]; delete unreadDmByUser[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
           document.getElementById(`req-${msg.sender}`)?.remove();
           removeVideoTile(msg.sender); scheduleDmRefresh(); updateUnreadBadges();
         }
@@ -7753,7 +7846,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) { lv.srcObject.getTracks().forEach(t => t.stop()); lv.srcObject = null; }
       sessionFormat = "regular"; myWebinarRole = "host"; panelistIds = new Set(); qaItems = []; unreadQa = 0; requireRegistration = false; meetingRecurrence = "none";
-      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; allowVoiceChanger = true;
+      numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; totalMeetingMembers = 1; subRoomCounts = {}; isLargeMemberCap = false; allowVoiceChanger = true;
       peerNames = {}; peerAvatarVers = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = ""; uploadToken = ""; roomLocked = false; audioLastSpokeAt.clear();
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1; currentVisibleTileIds = new Set(["local"]);
@@ -8935,6 +9028,10 @@ def cleanup_room_resources(room_id: str):
         timer_task = meta.get("timer_task")
         if timer_task and not timer_task.done():
             timer_task.cancel()
+        batch_task = meta.get("batch_task")
+        if batch_task and not batch_task.done():
+            batch_task.cancel()
+        meta.get("pending_deltas", {}).clear()
         meta.get("avatars", {}).clear()
         for finfo in meta.get("chat_files", {}).values():
             try:
@@ -9068,10 +9165,11 @@ async def auth_me(request: Request):
 
 @app.post("/api/auth/register")
 async def auth_register(payload: AuthRegister, request: Request, response: Response):
-    check_rate_limit(f"auth:{get_client_ip(request)}", 15, 60.0)
+    check_rate_limit(f"auth:{get_client_ip(request)}", AUTH_RATE_LIMIT_PER_IP, 60.0)
     email = (payload.email or "").strip().lower()
     if not EMAIL_RE.match(email) or len(email) > 120:
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    check_rate_limit(f"auth_email:{email}", AUTH_RATE_LIMIT_PER_EMAIL, 60.0)
     password = payload.password or ""
     if len(password) < 6 or len(password) > 128:
         raise HTTPException(status_code=400, detail="Password must be between 6 and 128 characters.")
@@ -9098,11 +9196,12 @@ async def auth_register(payload: AuthRegister, request: Request, response: Respo
 
 @app.post("/api/auth/login")
 async def auth_login(payload: AuthLogin, request: Request, response: Response):
-    check_rate_limit(f"auth:{get_client_ip(request)}", 15, 60.0)
+    check_rate_limit(f"auth:{get_client_ip(request)}", AUTH_RATE_LIMIT_PER_IP, 60.0)
     email = (payload.email or "").strip().lower()
     password = payload.password or ""
     if not EMAIL_RE.match(email) or not password:
         raise HTTPException(status_code=400, detail="Invalid email or password.")
+    check_rate_limit(f"auth_email:{email}", AUTH_RATE_LIMIT_PER_EMAIL, 60.0)
     user = await asyncio.to_thread(_db_get_user_by_email, email)
     if not user or not _verify_password(password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
@@ -9202,7 +9301,7 @@ def _safe_next_path(candidate: str) -> str:
 
 @app.get("/api/auth/oauth/{provider}")
 async def oauth_start(provider: str, request: Request, next: str = "/"):
-    check_rate_limit(f"oauth:{get_client_ip(request)}", 20, 60.0)
+    check_rate_limit(f"oauth:{get_client_ip(request)}", OAUTH_RATE_LIMIT_PER_IP, 60.0)
     provider = provider.lower()
     safe_next = _safe_next_path(next)
     if safe_next == "/":
@@ -9249,7 +9348,7 @@ async def oauth_start(provider: str, request: Request, next: str = "/"):
 
 @app.get("/api/auth/oauth/{provider}/callback")
 async def oauth_callback(provider: str, request: Request, code: str = "", state: str = "", error: str = ""):
-    check_rate_limit(f"oauth:{get_client_ip(request)}", 20, 60.0)
+    check_rate_limit(f"oauth:{get_client_ip(request)}", OAUTH_RATE_LIMIT_PER_IP, 60.0)
     provider = provider.lower()
     cfg = _get_oauth_configs().get(provider)
 
@@ -9338,7 +9437,7 @@ async def oauth_callback(provider: str, request: Request, code: str = "", state:
         path="/",
     )
     return resp
-HOST_MARKER_CS = r"""using System;
+    HOST_MARKER_CS = r"""using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -10075,8 +10174,6 @@ namespace FireHubSetup {
     }
 }
 """
-
-
 def _marker_build_sig() -> str:
     return hashlib.sha256((HOST_MARKER_CS + HOST_MARKER_INSTALLER_CS).encode("utf-8")).hexdigest()[:16]
 
@@ -10347,7 +10444,8 @@ async def get_user_avatar(room_id: str, client_id: str, request: Request):
 @app.post("/api/meetings")
 async def create_meeting(payload: MeetingCreate, request: Request):
     user = require_request_user(request)
-    check_rate_limit(f"create:{get_client_ip(request)}", 20, 60.0)
+    check_rate_limit(f"create:{get_client_ip(request)}", 120, 60.0)
+    check_rate_limit(f"create_user:{user['email']}", 20, 60.0)
     use_pmi = bool(payload.use_pmi)
     if use_pmi:
         meeting_id = await asyncio.to_thread(_db_get_or_create_pmi, user["email"], user["name"], False)
@@ -10517,7 +10615,8 @@ async def delete_meeting(meeting_id: str, request: Request):
 @app.post("/api/events")
 async def create_event(payload: EventCreate, request: Request):
     user = require_request_user(request)
-    check_rate_limit(f"create_ev:{get_client_ip(request)}", 15, 60.0)
+    check_rate_limit(f"create_ev:{get_client_ip(request)}", 90, 60.0)
+    check_rate_limit(f"create_ev_user:{user['email']}", 15, 60.0)
     event_id = "evt-" + secrets.token_hex(5)
     title = (payload.title or "Virtual Event").strip()[:120] or "Virtual Event"
     desc = (payload.description or "").strip()[:500]
@@ -10576,13 +10675,14 @@ async def delete_event(event_id: str, request: Request):
 @app.post("/api/chat-files/{room_id}")
 async def upload_chat_file(room_id: str, request: Request):
     validate_safe_id(room_id, "room ID")
-    check_rate_limit(f"upload:{get_client_ip(request)}", 30, 60.0)
     sender_id = request.headers.get("x-client-id", "")
     upload_token = request.headers.get("x-upload-token", "")
     meta = room_meta.get(room_id)
     expected_ut = meta.get("upload_tokens", {}).get(sender_id) if meta else None
     if not meta or sender_id not in rooms.get(room_id, {}) or not expected_ut or not secrets.compare_digest(upload_token, expected_ut):
         raise HTTPException(status_code=403, detail="Invalid upload credentials.")
+    check_rate_limit(f"upload:{room_id}:{sender_id}", 30, 60.0)
+    check_rate_limit(f"upload_ip:{get_client_ip(request)}", 300, 60.0)
     if len(meta.get("chat_files", {})) >= MAX_CHAT_FILES_PER_ROOM:
         raise HTTPException(status_code=429, detail="Room file limit reached.")
     cl_hdr = request.headers.get("content-length")
@@ -10708,7 +10808,7 @@ def _verify_recording_token(filename: str, token: str) -> bool:
 @app.post("/api/recordings/{room_id}")
 async def save_recording(room_id: str, request: Request):
     validate_safe_id(room_id, "room ID")
-    check_rate_limit(f"rec:{get_client_ip(request)}", 10, 60.0)
+    check_rate_limit(f"rec:{get_client_ip(request)}", 20, 60.0)
     req_host_key = request.headers.get("x-host-key", "")
     row = await get_meeting_row(room_id)
     expected_secret = (row.get("host_key") if row else None) or room_meta.get(room_id, {}).get("host_secret")
@@ -10817,9 +10917,7 @@ async def get_recording_file(filename: str, request: Request, download: int = 0,
         return StreamingResponse(_iter_file_range(file_path, start, end), status_code=206, headers=headers, media_type=mime)
     headers["Content-Length"] = str(file_size)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type=mime)
-
-
-# --- Non-blocking WebSocket Queue Fan-Out ---
+    # --- Non-blocking WebSocket Queue Fan-Out ---
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
@@ -10885,20 +10983,179 @@ def broadcast_room(room_id: str, payload: dict, exclude_id: str | None = None, c
         enqueue_ws(conn, text, critical=critical)
 
 
-def get_all_members_list(room_id: str) -> list[dict]:
+def get_sub_room_counts(room_id: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for info in rooms.get(room_id, {}).values():
+        sr = str(int(info.get("sub_room", 0)))
+        counts[sr] = counts.get(sr, 0) + 1
+    return counts
+
+
+def get_all_members_list(room_id: str, cap: int | None = None) -> tuple[list[dict], bool]:
+    meta = room_meta.get(room_id, {})
+    peers = rooms.get(room_id, {})
+    total = len(peers)
+    s_fmt = meta.get("session_format", "regular")
+    effective_cap = cap if cap is not None else (LARGE_MODE_MEMBER_CAP if (s_fmt in ("large", "webinar") or total > LARGE_MODE_MEMBER_CAP) else None)
+    if effective_cap is None or total <= effective_cap:
+        return [
+            {
+                "id": uid,
+                "name": info["name"],
+                "avatar_v": info["avatar_v"],
+                "sub_room": int(info.get("sub_room", 0)),
+            }
+            for uid, info in peers.items()
+        ], False
+
+    host_id = meta.get("host_id")
+    panelists = meta.get("panelists", set())
+    priority_ids: list[str] = []
+    seen: set[str] = set()
+    if host_id and host_id in peers:
+        priority_ids.append(host_id)
+        seen.add(host_id)
+    for pid in panelists:
+        if pid in peers and pid not in seen:
+            priority_ids.append(pid)
+            seen.add(pid)
+
+    recent_ids: list[str] = []
+    for uid in reversed(list(peers.keys())):
+        if uid not in seen:
+            recent_ids.append(uid)
+            if len(recent_ids) >= effective_cap:
+                break
+    selected_ids = priority_ids + list(reversed(recent_ids))
     return [
         {
             "id": uid,
-            "name": info["name"],
-            "avatar_v": info["avatar_v"],
-            "sub_room": int(info.get("sub_room", 0)),
+            "name": peers[uid]["name"],
+            "avatar_v": peers[uid]["avatar_v"],
+            "sub_room": int(peers[uid].get("sub_room", 0)),
         }
-        for uid, info in rooms.get(room_id, {}).items()
-    ]
+        for uid in selected_ids
+        if uid in peers
+    ], True
+
+
+def get_same_subroom_users(room_id: str, exclude_uid: str, sub_room: int) -> list[dict]:
+    meta = room_meta.get(room_id, {})
+    peers = rooms.get(room_id, {})
+    s_fmt = meta.get("session_format", "regular")
+    host_id = meta.get("host_id")
+    panelists = meta.get("panelists", set())
+
+    if s_fmt == "webinar":
+        out = []
+        for eid, info in peers.items():
+            if eid != exclude_uid and int(info.get("sub_room", 0)) == sub_room and (eid == host_id or eid in panelists):
+                out.append({"id": eid, "name": info["name"], "avatar_v": info["avatar_v"]})
+        return out
+
+    same_ids = [eid for eid, info in peers.items() if eid != exclude_uid and int(info.get("sub_room", 0)) == sub_room]
+    if len(same_ids) > LARGE_MODE_MEMBER_CAP and s_fmt == "large":
+        priority = [eid for eid in same_ids if eid == host_id or eid in panelists]
+        pset = set(priority)
+        recent = [eid for eid in reversed(same_ids) if eid not in pset][:LARGE_MODE_MEMBER_CAP]
+        same_ids = priority + list(reversed(recent))
+    return [{"id": eid, "name": peers[eid]["name"], "avatar_v": peers[eid]["avatar_v"]} for eid in same_ids if eid in peers]
 
 
 def broadcast_all_members(room_id: str):
-    broadcast_room(room_id, {"type": "all_members_update", "all_members": get_all_members_list(room_id)}, critical=True)
+    members, is_capped = get_all_members_list(room_id)
+    broadcast_room(
+        room_id,
+        {
+            "type": "all_members_update",
+            "all_members": members,
+            "total_members": len(rooms.get(room_id, {})),
+            "sub_room_counts": get_sub_room_counts(room_id),
+            "members_capped": is_capped,
+        },
+        critical=False,
+    )
+
+
+async def _flush_batched_member_sync(room_id: str):
+    try:
+        await asyncio.sleep(BATCH_BROADCAST_INTERVAL_SEC)
+        meta = room_meta.get(room_id)
+        if not meta:
+            return
+        meta["batch_task"] = None
+        deltas: dict[str, dict] = meta.get("pending_deltas", {})
+        if not deltas:
+            return
+        pending_copy = dict(deltas)
+        deltas.clear()
+
+        joins: list[dict] = []
+        leaves: list[str] = []
+        for uid, entry in pending_copy.items():
+            act = entry.get("action")
+            if act in ("join", "move") and entry.get("member"):
+                joins.append(entry["member"])
+            elif act == "leave":
+                leaves.append(uid)
+
+        total = len(rooms.get(room_id, {}))
+        s_fmt = meta.get("session_format", "regular")
+        is_capped = s_fmt in ("large", "webinar") or total > LARGE_MODE_MEMBER_CAP
+        payload = {
+            "type": "member_batch_update",
+            "total_members": total,
+            "sub_room_counts": get_sub_room_counts(room_id),
+            "members_capped": is_capped,
+            "joins": joins[-50:],
+            "leaves": leaves[-100:],
+        }
+        broadcast_room(room_id, payload, critical=False)
+    except asyncio.CancelledError:
+        pass
+
+
+def schedule_batched_member_sync(room_id: str):
+    meta = room_meta.get(room_id)
+    if not meta:
+        return
+    task = meta.get("batch_task")
+    if task and not task.done():
+        return
+    meta["batch_task"] = asyncio.create_task(_flush_batched_member_sync(room_id))
+
+
+def emit_member_delta(room_id: str, action: str, uid: str, member: dict | None = None, exclude_id: str | None = None):
+    meta = room_meta.get(room_id)
+    if not meta:
+        return
+    peers = rooms.get(room_id, {})
+    total = len(peers)
+    if total > BATCH_BROADCAST_THRESHOLD or meta.get("batch_task"):
+        deltas = meta.setdefault("pending_deltas", {})
+        if action == "leave":
+            deltas[uid] = {"action": "leave", "id": uid}
+        elif member:
+            deltas[uid] = {"action": action, "member": member}
+        schedule_batched_member_sync(room_id)
+        return
+
+    s_fmt = meta.get("session_format", "regular")
+    is_capped = s_fmt in ("large", "webinar") or total > LARGE_MODE_MEMBER_CAP
+    broadcast_room(
+        room_id,
+        {
+            "type": "member_delta",
+            "action": action,
+            "id": uid,
+            "member": member,
+            "total_members": total,
+            "sub_room_counts": get_sub_room_counts(room_id),
+            "members_capped": is_capped,
+        },
+        exclude_id=exclude_id,
+        critical=False,
+    )
 
 
 def broadcast_waiting_count(room_id: str):
@@ -11049,11 +11306,7 @@ async def admit_user_to_room(
         conn["sub_room"] = sub_room
         await close_conn_gracefully(rooms[room_id][uid], close_ws=True)
 
-    existing_users = [
-        {"id": eid, "name": info["name"], "avatar_v": info["avatar_v"]}
-        for eid, info in rooms[room_id].items()
-        if eid != uid and int(info.get("sub_room", 0)) == sub_room
-    ]
+    existing_users = get_same_subroom_users(room_id, uid, sub_room)
 
     rooms[room_id][uid] = conn
     rejoin_token = secrets.token_urlsafe(16)
@@ -11064,11 +11317,17 @@ async def admit_user_to_room(
     lk_token = mint_livekit_token(room_id, uid, name, is_host, sub_room=sub_room, can_publish=can_pub)
     sharer_id, sharer_name = get_sub_sharer(meta, sub_room)
     wb = get_sub_wb(meta, sub_room)
+    all_members, members_capped = get_all_members_list(room_id)
+    total_members = len(rooms[room_id])
+    sub_room_counts = get_sub_room_counts(room_id)
 
     payload = {
         "type": "all_users",
         "users": existing_users,
-        "all_members": get_all_members_list(room_id),
+        "all_members": all_members,
+        "total_members": total_members,
+        "sub_room_counts": sub_room_counts,
+        "members_capped": members_capped,
         "session_format": meta.get("session_format", "regular"),
         "my_role": my_role,
         "panelists": list(meta.get("panelists", set())),
@@ -11110,9 +11369,15 @@ async def admit_user_to_room(
     enqueue_ws(conn, json.dumps(payload, separators=(",", ":")), critical=True)
 
     user_summary = {"id": uid, "name": name, "avatar_v": avatar_v}
+    member_entry = {"id": uid, "name": name, "avatar_v": avatar_v, "sub_room": sub_room}
+    is_presenter = (meta.get("session_format") != "webinar") or is_host or (uid in meta.get("panelists", set()))
+
     if broadcast_join and not already_in_room:
-        broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid, sub_room=sub_room)
-    broadcast_all_members(room_id)
+        if total_members <= BATCH_BROADCAST_THRESHOLD and is_presenter:
+            broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid, sub_room=sub_room)
+        elif is_host or uid in meta.get("panelists", set()):
+            broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid, sub_room=sub_room)
+        emit_member_delta(room_id, "join", uid, member=member_entry, exclude_id=uid)
 
     if is_host:
         broadcast_policy_per_subroom(room_id, exclude_id=uid)
@@ -11135,7 +11400,7 @@ async def admit_user_to_room(
                 json.dumps({"type": "screen_share_request", "sender": req_id, "sender_name": req_name}, separators=(",", ":")),
                 critical=True,
             )
-    return user_summary if not already_in_room else None
+    return member_entry if not already_in_room else None
 
 
 async def switch_user_sub_room(room_id: str, uid: str, target_sub_room: int, transferred_by: str | None = None):
@@ -11157,25 +11422,27 @@ async def switch_user_sub_room(room_id: str, uid: str, target_sub_room: int, tra
     meta.get("pending_screen_requests", {}).pop(uid, None)
 
     conn["sub_room"] = target_sub
-    broadcast_room(room_id, {"type": "user_left", "sender": uid}, exclude_id=uid, sub_room=old_sub)
+    total_members = len(rooms[room_id])
+    is_presenter = (meta.get("session_format") != "webinar") or (uid == meta.get("host_id")) or (uid in meta.get("panelists", set()))
+
+    if total_members <= BATCH_BROADCAST_THRESHOLD or is_presenter:
+        broadcast_room(room_id, {"type": "user_left", "sender": uid}, exclude_id=uid, sub_room=old_sub)
     if sharer_id == uid:
         broadcast_room(room_id, build_policy_payload(room_id, old_sub), sub_room=old_sub)
 
     asyncio.create_task(_remove_from_livekit(room_id, uid, old_sub))
 
     user_summary = {"id": uid, "name": conn["name"], "avatar_v": conn["avatar_v"]}
-    broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid, sub_room=target_sub)
+    if total_members <= BATCH_BROADCAST_THRESHOLD or is_presenter:
+        broadcast_room(room_id, {"type": "user_joined", "user": user_summary}, exclude_id=uid, sub_room=target_sub)
 
-    same_room_users = [
-        {"id": eid, "name": info["name"], "avatar_v": info["avatar_v"]}
-        for eid, info in rooms[room_id].items()
-        if eid != uid and int(info.get("sub_room", 0)) == target_sub
-    ]
+    same_room_users = get_same_subroom_users(room_id, uid, target_sub)
     is_host_user = (uid == meta.get("host_id"))
     _, can_pub = get_member_webinar_role(meta, uid, is_host_user)
     lk_token = mint_livekit_token(room_id, uid, conn["name"], is_host_user, sub_room=target_sub, can_publish=can_pub)
     new_sharer_id, new_sharer_name = get_sub_sharer(meta, target_sub)
     wb = get_sub_wb(meta, target_sub)
+    all_members, members_capped = get_all_members_list(room_id)
 
     switch_payload = {
         "type": "room_switched",
@@ -11183,7 +11450,10 @@ async def switch_user_sub_room(room_id: str, uid: str, target_sub_room: int, tra
         "num_rooms": num_rooms,
         "rooms_allow_switch": meta.get("rooms_allow_switch", False),
         "users": same_room_users,
-        "all_members": get_all_members_list(room_id),
+        "all_members": all_members,
+        "total_members": total_members,
+        "sub_room_counts": get_sub_room_counts(room_id),
+        "members_capped": members_capped,
         "active_sharer": new_sharer_id,
         "active_sharer_name": new_sharer_name,
         "whiteboard_open": wb["open"],
@@ -11194,7 +11464,7 @@ async def switch_user_sub_room(room_id: str, uid: str, target_sub_room: int, tra
         "transferred_by": transferred_by,
     }
     enqueue_ws(conn, json.dumps(switch_payload, separators=(",", ":")), critical=True)
-    broadcast_all_members(room_id)
+    emit_member_delta(room_id, "move", uid, member={"id": uid, "name": conn["name"], "avatar_v": conn["avatar_v"], "sub_room": target_sub}, exclude_id=uid)
 
 
 async def admit_all_waiting_users(room_id: str, sub_room: int = 0):
@@ -11203,27 +11473,30 @@ async def admit_all_waiting_users(room_id: str, sub_room: int = 0):
     meta = room_meta[room_id]
     max_cap = meta.get("max_users", MAX_USERS_PER_ROOM)
     dest_sub = max(0, min(meta.get("num_rooms", 1) - 1, int(sub_room or 0)))
-    admitted_summaries = []
+    admitted_entries = []
     admitted_ids = set()
     for wid, w_conn in list(waiting_rooms[room_id].items()):
         waiting_rooms[room_id].pop(wid, None)
         if len(rooms[room_id]) < max_cap:
             w_conn["sub_room"] = dest_sub
-            summary = await admit_user_to_room(room_id, wid, w_conn, False, broadcast_join=False)
-            if summary:
-                admitted_summaries.append(summary)
+            entry = await admit_user_to_room(room_id, wid, w_conn, False, broadcast_join=False)
+            if entry:
+                admitted_entries.append(entry)
                 admitted_ids.add(wid)
         else:
             enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {max_cap})."}), critical=True)
             await asyncio.sleep(0.02)
             await close_conn_gracefully(w_conn, close_ws=True)
 
-    if admitted_summaries:
-        batch_text = json.dumps({"type": "users_joined_batch", "users": admitted_summaries}, separators=(",", ":"))
-        for uid, peer_conn in list(rooms.get(room_id, {}).items()):
-            if uid not in admitted_ids and int(peer_conn.get("sub_room", 0)) == dest_sub:
-                enqueue_ws(peer_conn, batch_text, critical=True)
-        broadcast_all_members(room_id)
+    if admitted_entries:
+        total = len(rooms.get(room_id, {}))
+        if total <= BATCH_BROADCAST_THRESHOLD and meta.get("session_format") != "webinar":
+            batch_text = json.dumps({"type": "users_joined_batch", "users": [{"id": e["id"], "name": e["name"], "avatar_v": e["avatar_v"]} for e in admitted_entries]}, separators=(",", ":"))
+            for uid, peer_conn in list(rooms.get(room_id, {}).items()):
+                if uid not in admitted_ids and int(peer_conn.get("sub_room", 0)) == dest_sub:
+                    enqueue_ws(peer_conn, batch_text, critical=True)
+        for e in admitted_entries:
+            emit_member_delta(room_id, "join", e["id"], member=e)
     broadcast_waiting_count(room_id)
 
 
@@ -11267,6 +11540,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             "duration_minutes": duration_mins,
             "ends_at": ends_at,
             "timer_task": asyncio.create_task(run_meeting_timer(room_id)) if ends_at else None,
+            "batch_task": None,
+            "pending_deltas": {},
             "rejoin_tokens": {},
             "upload_tokens": {},
             "avatars": {},
@@ -11484,6 +11759,14 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         sharer_id, _ = get_sub_sharer(meta, t_sub)
                         if sharer_id == target:
                             meta.get("sub_sharers", {}).pop(t_sub, None)
+                        broadcast_room(room_id, {"type": "user_left", "sender": target}, exclude_id=target, sub_room=t_sub)
+                    else:
+                        broadcast_room(
+                            room_id,
+                            {"type": "user_joined", "user": {"id": target, "name": t_conn["name"], "avatar_v": t_conn["avatar_v"]}},
+                            exclude_id=target,
+                            sub_room=t_sub,
+                        )
                     asyncio.create_task(_remove_from_livekit(room_id, target, t_sub))
                     lk_token = mint_livekit_token(room_id, target, t_conn["name"], False, sub_room=t_sub, can_publish=(new_role == "panelist"))
                     enqueue_ws(
@@ -11853,6 +12136,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         if t_conn.get("email"):
                             meta.setdefault("kicked_emails", set()).add(t_conn["email"])
                         t_name = t_conn["name"]
+                        was_panelist = target in meta.get("panelists", set())
                         meta["rejoin_tokens"].pop(target, None)
                         meta["upload_tokens"].pop(target, None)
                         meta.get("avatars", {}).pop(target, None)
@@ -11869,9 +12153,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         except Exception:
                             pass
                         await close_conn_gracefully(t_conn, close_ws=True)
-                        broadcast_room(room_id, {"type": "user_left", "sender": target}, sub_room=t_sub)
+                        if len(rooms[room_id]) <= BATCH_BROADCAST_THRESHOLD or meta.get("session_format") != "webinar" or was_panelist:
+                            broadcast_room(room_id, {"type": "user_left", "sender": target}, sub_room=t_sub)
                         broadcast_room(room_id, {"type": "member_kicked", "target": target, "name": t_name, "by": user_name})
-                        broadcast_all_members(room_id)
+                        emit_member_delta(room_id, "leave", target)
                         if policy_changed and rooms.get(room_id):
                             broadcast_room(room_id, build_policy_payload(room_id, t_sub), sub_room=t_sub)
                         asyncio.create_task(_remove_from_livekit(room_id, target, t_sub))
@@ -11891,6 +12176,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
         if room_id in rooms and client_id in rooms[room_id] and rooms[room_id][client_id]["ws"] is websocket:
             left_sub = int(rooms[room_id][client_id].get("sub_room", 0))
+            was_panelist = client_id in meta.get("panelists", set())
+            was_host = meta["host_id"] == client_id
             del rooms[room_id][client_id]
             meta["rejoin_tokens"].pop(client_id, None)
             meta["upload_tokens"].pop(client_id, None)
@@ -11906,7 +12193,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             if sharer_id == client_id:
                 meta.get("sub_sharers", {}).pop(left_sub, None)
                 sharer_changed = True
-            if meta["host_id"] == client_id:
+            if was_host:
                 if meta["is_recording"]:
                     meta["is_recording"] = False
                     meta["recording_by"] = None
@@ -11914,8 +12201,9 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 meta["host_id"] = None
                 host_changed = True
 
-            broadcast_room(room_id, {"type": "user_left", "sender": client_id}, sub_room=left_sub)
-            broadcast_all_members(room_id)
+            if len(rooms[room_id]) <= BATCH_BROADCAST_THRESHOLD or was_host or was_panelist:
+                broadcast_room(room_id, {"type": "user_left", "sender": client_id}, sub_room=left_sub)
+            emit_member_delta(room_id, "leave", client_id)
             if recording_stopped and rooms[room_id]:
                 broadcast_room(room_id, {"type": "recording_status", "is_recording": False})
             if host_changed and rooms[room_id]:
