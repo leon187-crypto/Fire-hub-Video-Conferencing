@@ -8698,6 +8698,85 @@ def _db_insert_or_update_meeting(values: tuple, is_pmi: bool = False):
         )
 
 
+def _days_in_month(year: int, month: int) -> int:
+    if month == 12:
+        nxt = datetime(year + 1, 1, 1, tzinfo=timezone.utc)
+    else:
+        nxt = datetime(year, month + 1, 1, tzinfo=timezone.utc)
+    return (nxt - timedelta(days=1)).day
+
+
+def get_next_occurrence(scheduled_at: str | None, recurrence: str | None, duration_minutes: int = 0) -> str | None:
+    if not scheduled_at or recurrence not in ("daily", "weekly", "monthly"):
+        return scheduled_at
+    try:
+        dt = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
+        dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    except Exception:
+        return scheduled_at
+
+    now = datetime.now(timezone.utc)
+    grace = timedelta(minutes=max(30, min(720, int(duration_minutes or 60))))
+    if dt + grace > now:
+        return dt.isoformat().replace("+00:00", "Z")
+
+    orig_day = dt.day
+    if recurrence == "daily":
+        days_behind = int((now - (dt + grace)).total_seconds() // 86400) + 1
+        dt = dt + timedelta(days=max(1, days_behind))
+    elif recurrence == "weekly":
+        weeks_behind = int((now - (dt + grace)).total_seconds() // (7 * 86400)) + 1
+        dt = dt + timedelta(weeks=max(1, weeks_behind))
+    elif recurrence == "monthly":
+        y, m = dt.year, dt.month
+        for _ in range(1200):
+            m += 1
+            if m > 12:
+                m = 1
+                y += 1
+            cand = dt.replace(year=y, month=m, day=min(orig_day, _days_in_month(y, m)))
+            if cand + grace > now:
+                dt = cand
+                break
+    return dt.isoformat().replace("+00:00", "Z")
+
+
+def _db_list_meetings() -> list[dict]:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT m.*, (SELECT COUNT(*) FROM registrations r WHERE r.meeting_id = m.id) AS registration_count "
+            "FROM meetings m"
+        ).fetchall()
+    items = []
+    for r in rows:
+        rec = r["recurrence"] if r["recurrence"] in VALID_RECURRENCES else "none"
+        dur = int(r["duration_minutes"] or 0)
+        next_at = get_next_occurrence(r["scheduled_at"], rec, dur)
+        items.append({
+            "id": r["id"],
+            "title": r["title"],
+            "host_name": r["host_name"],
+            "scheduled_at": next_at,
+            "created_at": r["created_at"],
+            "require_screen_approval": bool(r["require_screen_approval"]),
+            "record_meeting": bool(r["record_meeting"]),
+            "require_join_approval": bool(r["require_join_approval"]),
+            "duration_minutes": dur,
+            "chat_view_mode": "discord" if r["chat_view_mode"] == "discord" else "standard",
+            "entry_bell_enabled": bool(r["entry_bell_enabled"]) if r["entry_bell_enabled"] is not None else True,
+            "entry_bell_ringtone": r["entry_bell_ringtone"] if r["entry_bell_ringtone"] in VALID_BELL_RINGTONES else "classic",
+            "num_rooms": max(1, min(MAX_SUB_ROOMS, int(r["num_rooms"] or 1))),
+            "allow_voice_changer": bool(r["allow_voice_changer"]) if r["allow_voice_changer"] is not None else True,
+            "session_format": r["session_format"] if r["session_format"] in VALID_SESSION_FORMATS else "regular",
+            "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(r["max_participants"] or 100))),
+            "recurrence": rec,
+            "require_registration": bool(r["require_registration"]),
+            "is_pmi": bool(r["is_pmi"]),
+            "registration_count": int(r["registration_count"] or 0),
+        })
+    items.sort(key=lambda m: m["scheduled_at"] or m["created_at"])
+    return items
 def _db_list_meetings() -> list[dict]:
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
@@ -10520,10 +10599,13 @@ async def get_meeting(meeting_id: str, request: Request):
     if req_reg and not is_owner:
         is_reg = bool(user and await asyncio.to_thread(_db_is_registered, meeting_id, user["email"]))
     reg_cnt = await asyncio.to_thread(_db_registration_count, meeting_id) if req_reg else 0
+    rec = row["recurrence"] if row.get("recurrence") in VALID_RECURRENCES else "none"
+    dur = int(row["duration_minutes"] or 0)
     return {
-        "id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"],
+        "id": row["id"], "title": row["title"], "host_name": row["host_name"],
+        "scheduled_at": get_next_occurrence(row["scheduled_at"], rec, dur),
         "require_screen_approval": bool(row["require_screen_approval"]), "record_meeting": bool(row["record_meeting"]),
-        "require_join_approval": bool(row["require_join_approval"]), "duration_minutes": int(row["duration_minutes"] or 0),
+        "require_join_approval": bool(row["require_join_approval"]), "duration_minutes": dur,
         "chat_view_mode": "discord" if row.get("chat_view_mode") == "discord" else "standard",
         "entry_bell_enabled": bool(row.get("entry_bell_enabled", 1)),
         "entry_bell_ringtone": row["entry_bell_ringtone"] if row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES else "classic",
@@ -10531,7 +10613,7 @@ async def get_meeting(meeting_id: str, request: Request):
         "allow_voice_changer": bool(row.get("allow_voice_changer", 1)),
         "session_format": row["session_format"] if row.get("session_format") in VALID_SESSION_FORMATS else "regular",
         "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(row.get("max_participants") or 100))),
-        "recurrence": row["recurrence"] if row.get("recurrence") in VALID_RECURRENCES else "none",
+        "recurrence": rec,
         "require_registration": req_reg,
         "is_pmi": bool(row.get("is_pmi", 0)),
         "is_registered": is_reg,
@@ -10568,15 +10650,16 @@ async def download_meeting_ics(meeting_id: str, request: Request):
     row = await get_meeting_row(meeting_id)
     title = (row["title"] if row else f"Fire-Hub Meeting {meeting_id}").replace("\n", " ").replace("\r", " ")
     dur_mins = max(30, int(row["duration_minutes"] or 60)) if row else 60
+    recurrence = (row.get("recurrence") if row else "none") or "none"
+    next_iso = get_next_occurrence(row.get("scheduled_at"), recurrence, dur_mins) if row else None
     start_dt = datetime.now(timezone.utc)
-    if row and row.get("scheduled_at"):
+    if next_iso:
         try:
-            start_dt = datetime.fromisoformat(row["scheduled_at"].replace("Z", "+00:00")).astimezone(timezone.utc)
+            start_dt = datetime.fromisoformat(next_iso.replace("Z", "+00:00")).astimezone(timezone.utc)
         except Exception:
             pass
     end_dt = start_dt + timedelta(minutes=dur_mins)
     fmt = "%Y%m%dT%H%M%SZ"
-    recurrence = (row.get("recurrence") if row else "none") or "none"
     rrule = {"daily": "RRULE:FREQ=DAILY\r\n", "weekly": "RRULE:FREQ=WEEKLY\r\n", "monthly": "RRULE:FREQ=MONTHLY\r\n"}.get(recurrence, "")
     join_url = f"{_oauth_base_url(request)}/room/{meeting_id}"
     ics = (
