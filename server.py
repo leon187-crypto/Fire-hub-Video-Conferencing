@@ -1339,7 +1339,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .am-sz.active-sz { background: #1a73e8; color: #fff; }
   </style>
   </head>
-<body>
+  <body>
 <div id="lobby-view">
     <div id="lobby-bg" aria-hidden="true">
       <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
@@ -4405,7 +4405,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     window.addEventListener("mouseup", () => {
       if (!sMousePanning) return; sMousePanning = false; applyScreenZoom();
     });
-
     function showNoticeBanner(text, variant = "", durationMs = 4500) {
       while (bannerContainer.children.length > 5) bannerContainer.firstElementChild?.remove();
       const card = document.createElement("div"); card.className = `banner-card ${variant}`;
@@ -5847,7 +5846,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       } else emojiPicker.classList.add("hidden");
       updateUnreadBadges();
     };
-
     function formatFileSize(bytes) { const b = Number(bytes || 0); return b < 1024 ? `${b} B` : (b < 1024 * 1024 ? `${(b / 1024).toFixed(1)} KB` : `${(b / (1024 * 1024)).toFixed(2)} MB`); }
     function getFileIcon(mime, filename) {
       const m = (mime || "").toLowerCase(), n = (filename || "").toLowerCase();
@@ -8777,38 +8775,6 @@ def _db_list_meetings() -> list[dict]:
         })
     items.sort(key=lambda m: m["scheduled_at"] or m["created_at"])
     return items
-def _db_list_meetings() -> list[dict]:
-    with _connect_db() as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT m.*, (SELECT COUNT(*) FROM registrations r WHERE r.meeting_id = m.id) AS registration_count "
-            "FROM meetings m ORDER BY COALESCE(m.scheduled_at, m.created_at) ASC"
-        ).fetchall()
-    return [
-        {
-            "id": r["id"],
-            "title": r["title"],
-            "host_name": r["host_name"],
-            "scheduled_at": r["scheduled_at"],
-            "created_at": r["created_at"],
-            "require_screen_approval": bool(r["require_screen_approval"]),
-            "record_meeting": bool(r["record_meeting"]),
-            "require_join_approval": bool(r["require_join_approval"]),
-            "duration_minutes": int(r["duration_minutes"] or 0),
-            "chat_view_mode": "discord" if r["chat_view_mode"] == "discord" else "standard",
-            "entry_bell_enabled": bool(r["entry_bell_enabled"]) if r["entry_bell_enabled"] is not None else True,
-            "entry_bell_ringtone": r["entry_bell_ringtone"] if r["entry_bell_ringtone"] in VALID_BELL_RINGTONES else "classic",
-            "num_rooms": max(1, min(MAX_SUB_ROOMS, int(r["num_rooms"] or 1))),
-            "allow_voice_changer": bool(r["allow_voice_changer"]) if r["allow_voice_changer"] is not None else True,
-            "session_format": r["session_format"] if r["session_format"] in VALID_SESSION_FORMATS else "regular",
-            "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(r["max_participants"] or 100))),
-            "recurrence": r["recurrence"] if r["recurrence"] in VALID_RECURRENCES else "none",
-            "require_registration": bool(r["require_registration"]),
-            "is_pmi": bool(r["is_pmi"]),
-            "registration_count": int(r["registration_count"] or 0),
-        }
-        for r in rows
-    ]
 
 
 def _db_delete_meeting(meeting_id: str) -> int:
@@ -10253,6 +10219,8 @@ namespace FireHubSetup {
     }
 }
 """
+
+
 def _marker_build_sig() -> str:
     return hashlib.sha256((HOST_MARKER_CS + HOST_MARKER_INSTALLER_CS).encode("utf-8")).hexdigest()[:16]
 
@@ -11001,6 +10969,7 @@ async def get_recording_file(filename: str, request: Request, download: int = 0,
     headers["Content-Length"] = str(file_size)
     return StreamingResponse(_iter_file_range(file_path, 0, file_size - 1), status_code=200, headers=headers, media_type=mime)
     # --- Non-blocking WebSocket Queue Fan-Out ---
+
 
 async def _ws_sender_loop(ws: WebSocket, queue: asyncio.Queue):
     try:
