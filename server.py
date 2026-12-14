@@ -45,10 +45,11 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
 CHAT_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
-MAX_USERS_PER_ROOM = 500
+MAX_USERS_PER_ROOM = 5000
 MAX_WAITING_PER_ROOM = 500
 MAX_SUB_ROOMS = 20
 MAX_WB_STROKES = 2500
+MAX_QA_ITEMS = 300
 MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024
 MAX_CHAT_FILES_PER_ROOM = 100
 MAX_CHAT_ROOM_BYTES = 250 * 1024 * 1024
@@ -56,6 +57,9 @@ MAX_RECORDING_BYTES = 250 * 1024 * 1024
 MAX_WS_MSG_BYTES = 220_000
 MAX_AVATAR_B64_LEN = 180_000
 WS_OUTBOUND_QUEUE_MAX = 160
+
+VALID_SESSION_FORMATS = {"regular", "large", "webinar", "event"}
+VALID_RECURRENCES = {"none", "daily", "weekly", "monthly"}
 
 SAFE_INLINE_MIME = {"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"}
 SAFE_AVATAR_MIME = {
@@ -264,8 +268,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .mobile-only { display: none !important; }
     #lobby-view { width: 100%; margin: 0; padding: 66px 0 3.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
     #lobby-view > *:not(#lobby-bg):not(#site-nav) { position: relative; z-index: 1; }
-    #hero-home, #lobby-home-sections, #direct-room-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 78px; }
-    #direct-room-card { width: calc(100% - 2.5rem); max-width: 920px; padding: 1.25rem; }
+    #hero-home, #lobby-home-sections, #direct-room-card, #event-hub-card { max-width: 960px; width: 100%; margin: 0 auto; padding: 0 1.25rem; scroll-margin-top: 78px; }
+    #direct-room-card, #event-hub-card { width: calc(100% - 2.5rem); max-width: 920px; padding: 1.25rem; }
     #lobby-header:not(.auth-centered) .hero-only { display: none !important; }
 
     /* Smooth scroll-reveal animations */
@@ -316,6 +320,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     :root:not([data-theme="light"]) #lobby-view input[type="email"],
     :root:not([data-theme="light"]) #lobby-view input[type="password"],
     :root:not([data-theme="light"]) #lobby-view input[type="datetime-local"],
+    :root:not([data-theme="light"]) #lobby-view input[type="color"],
     :root:not([data-theme="light"]) #lobby-view select,
     :root:not([data-theme="light"]) #lobby-view textarea,
     :root:not([data-theme="light"]) #lobby-view .meeting-item,
@@ -421,6 +426,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .meet-sep { color: var(--text-dim); font-weight: 400; }
     .call-title-inline { font-weight: 500; font-size: 0.95rem; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
     .host-pill { font-size: 0.68rem; background: #8ab4f8; color: #202124; padding: 2px 7px; border-radius: 999px; font-weight: 700; flex-shrink: 0; }
+    .role-pill { font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; font-weight: 700; flex-shrink: 0; white-space: nowrap; }
+    .role-pill.panelist { background: #7c3aed; color: #f5f3ff; }
+    .role-pill.attendee { background: #475569; color: #f1f5f9; }
+    .role-pill.webinar { background: #0e7490; color: #ecfeff; border: 1px solid rgba(34, 211, 238, 0.45); }
+    .role-pill.large { background: #b45309; color: #fef3c7; }
     .room-badge-pill { font-size: 0.72rem; background: #0e7490; color: #ecfeff; border: 1px solid rgba(34, 211, 238, 0.5); padding: 2px 8px; border-radius: 999px; font-weight: 700; flex-shrink: 0; cursor: pointer; white-space: nowrap; }
     .room-badge-pill:hover { opacity: 0.92; }
     .count-pill { font-size: 0.74rem; background: var(--bg-pill); color: var(--text-heading); padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
@@ -431,6 +441,36 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .rec-pill { font-size: 0.7rem; background: #ea4335; color: #fff; padding: 2px 8px; border-radius: 999px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; animation: pulseRec 1.4s infinite; flex-shrink: 0; }
     @keyframes pulseRec { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
     .call-sub { display: none; }
+
+    /* PMI, Format Badges, Registration & Event Hub UI */
+    .pmi-box { background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.28); border-radius: 10px; padding: 0.65rem 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
+    :root[data-theme="light"] .pmi-box { background: #ecfeff; border-color: #06b6d4; }
+    .pmi-row { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; }
+    .pmi-code-pill { font-family: monospace; font-size: 0.9rem; font-weight: 700; color: #22d3ee; background: rgba(0, 0, 0, 0.28); padding: 0.22rem 0.55rem; border-radius: 6px; }
+    :root[data-theme="light"] .pmi-code-pill { color: #0e7490; background: #cffafe; }
+    .format-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.35); }
+    :root[data-theme="light"] .format-badge { background: #e0f2fe; color: #0369a1; border-color: #38bdf8; }
+    .format-badge.webinar { background: rgba(124, 58, 237, 0.2); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.4); }
+    .format-badge.large { background: rgba(217, 119, 6, 0.2); color: #fde68a; border-color: rgba(251, 191, 36, 0.4); }
+    .format-badge.event { background: rgba(16, 185, 129, 0.2); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.4); }
+    :root[data-theme="light"] .format-badge.webinar { background: #ede9fe; color: #5b21b6; }
+    :root[data-theme="light"] .format-badge.large { background: #fef3c7; color: #92400e; }
+    :root[data-theme="light"] .format-badge.event { background: #d1fae5; color: #065f46; }
+    .reg-box { background: rgba(26, 115, 232, 0.12); border: 1px solid rgba(138, 180, 248, 0.45); border-radius: 12px; padding: 0.9rem; display: flex; flex-direction: column; gap: 0.65rem; }
+    .event-banner { border-radius: 14px; padding: 1.25rem; background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(124, 58, 237, 0.22)); border: 1px solid rgba(0, 229, 255, 0.38); display: flex; flex-direction: column; gap: 0.45rem; }
+    .event-session-row { display: grid; grid-template-columns: 1.4fr 1fr 0.9fr auto; gap: 0.45rem; align-items: center; background: var(--bg-input); border: 1px solid var(--border); padding: 0.55rem; border-radius: 10px; }
+    @media (max-width: 720px) { .event-session-row { grid-template-columns: 1fr; } }
+
+    /* Webinar Q&A Drawer Styles */
+    .qa-card { background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 0.65rem 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
+    .qa-card.answered { border-color: #1e8e3e; }
+    .qa-meta { display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; color: var(--text-muted); gap: 0.4rem; }
+    .qa-text { font-size: 0.88rem; line-height: 1.4; word-break: break-word; }
+    .qa-answer-box { background: rgba(30, 142, 62, 0.14); border-left: 3px solid #1e8e3e; padding: 0.45rem 0.6rem; border-radius: 6px; font-size: 0.83rem; line-height: 1.38; }
+    .qa-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; }
+    .qa-upvote-btn { padding: 0.22rem 0.55rem; font-size: 0.75rem; border-radius: 999px; background: var(--btn-sec-bg); color: var(--btn-sec-text); }
+    .qa-upvote-btn.upvoted { background: #1a73e8; color: #fff; }
+    .qa-compose { padding: 0.65rem; border-top: 1px solid var(--border); background: var(--bg-input); display: flex; flex-direction: column; gap: 0.45rem; }
 
     /* Breakout / Multi-Room Panel UI */
     .rooms-hub-box { background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 12px; padding: 0.65rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.25rem; }
@@ -599,6 +639,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .participant-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
     .mini-tag { font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; background: var(--bg-pill); color: var(--text-heading); }
     .mini-tag.host { background: #8ab4f8; color: #202124; font-weight: 700; }
+    .mini-tag.panelist { background: #7c3aed; color: #f5f3ff; font-weight: 700; }
+    .mini-tag.attendee { background: #475569; color: #e2e8f0; }
     .mini-tag.screen { background: #1e8e3e; color: #fff; }
     .mini-tag.room-tag { background: #0e7490; color: #ecfeff; }
     .participant-right { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; font-size: 0.88rem; flex-wrap: wrap; justify-content: flex-end; }
@@ -735,15 +777,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { font-size: 16px; }
       #lobby-view { margin: 0; padding: 64px 0 2.5rem; gap: 1rem; }
       #hero-home, #lobby-home-sections { padding: 0 0.85rem; }
-      #direct-room-card { width: calc(100% - 1.7rem); }
+      #direct-room-card, #event-hub-card { width: calc(100% - 1.7rem); }
       .lobby-header h1 { font-size: 1.25rem; }
       .profile-setup { width: 100%; }
       #call-view { padding-top: 42px; }
       #controls-dock { display: flex; justify-content: center; align-items: center; padding: 0.45rem 0.55rem calc(0.5rem + env(safe-area-inset-bottom)); gap: 0.35rem; }
-      .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 42px; padding: 0 92px 0 10px; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: flex-start; gap: 0.4rem; }
-      .meet-bar-right { position: fixed; top: 2px; right: 6px; z-index: 33; gap: 0.15rem; }
-      .meet-right-btn { width: 38px; height: 38px; font-size: 1rem; }
-      .call-title-inline { max-width: 34vw; font-size: 0.86rem; }
+      .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 42px; padding: 0 124px 0 10px; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: flex-start; gap: 0.4rem; }
+      .meet-bar-right { position: fixed; top: 2px; right: 6px; z-index: 33; gap: 0.1rem; }
+      .meet-right-btn { width: 36px; height: 36px; font-size: 0.96rem; }
+      .call-title-inline { max-width: 30vw; font-size: 0.86rem; }
       .primary-controls { flex: 1; justify-content: center; gap: 0.4rem; }
       .meet-btn { height: 40px; min-width: 40px; padding: 0 0.7rem; font-size: 0.82rem; }
       .meet-btn.icon-only { width: 40px; padding: 0; font-size: 1.02rem; }
@@ -1403,16 +1445,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
               <img src="/favicon.png?v=3" alt="Fire-Hub" width="40" height="40" style="border-radius:10px;object-fit:cover;" />
               <span><span class="brand-main">Fire-Hub</span><span class="brand-sub"> Video Conferencing</span></span>
             </h1>
-            <span class="hero-badge hero-only">⚡ Up to 500 Participants • Multi-Room &amp; HD Voice</span>
-            <h2 class="hero-headline hero-only">Seamless Video Conferencing, Built for Teams &amp; Creators.</h2>
-            <p class="hero-desc hero-only">Host instant or scheduled meetings with multi-room breakout transfers in one link, anti-feedback HD voice, AI virtual backgrounds, collaborative whiteboard, and Discord-style chat.</p>
+            <span class="hero-badge hero-only">⚡ Regular • Large (5,000) • Webinars &amp; Event Hubs</span>
+            <h2 class="hero-headline hero-only">Seamless Video Conferencing, Webinars &amp; Multi-Session Events.</h2>
+            <p class="hero-desc hero-only">Host Instant PMI meetings, Scheduled recurring calls with registration &amp; calendar invites, Large Meetings up to 5,000, Presenter-led Webinars with Q&amp;A, and branded Multi-Session Event Hubs.</p>
           </div>
           <div class="hero-visual hero-only">
             <div class="hero-visual-card">
               <img id="hero-meeting-img" src="/hero-image" alt="Fire-Hub Video Conferencing Team" onerror="this.closest('.hero-visual')?.classList.add('hidden');" />
               <div class="hero-visual-caption">
                 <span class="hero-live-pill">● Live 1080p HD</span>
-                <span>Multi-Room &amp; HD Audio</span>
+                <span>Meetings • Webinars • Events</span>
               </div>
             </div>
           </div>
@@ -1457,15 +1499,78 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     </section>
 
     <div id="direct-room-card" class="card hidden">
-      <h2 id="direct-room-title">Ready to join meeting</h2>
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="direct-room-title">Ready to join meeting</h2>
+        <div id="direct-room-badges" class="row"></div>
+      </div>
       <div id="direct-room-time" class="meeting-sub"></div>
       <div id="direct-room-link" class="link-box"></div>
-      <div class="row"><button id="direct-join-btn">Join Meeting Now</button><button id="direct-copy-btn" class="secondary">Copy Link</button></div>
+      <div id="direct-reg-box" class="reg-box hidden">
+        <strong style="font-size:0.95rem;">📝 Attendee Registration Required</strong>
+        <div class="meeting-sub">Please register before joining this session.</div>
+        <div class="row">
+          <div style="flex:1;min-width:160px;"><label for="reg-name-input">Full Name</label><input id="reg-name-input" type="text" placeholder="Your name" /></div>
+          <div style="flex:1;min-width:160px;"><label for="reg-note-input">Company / Role (Optional)</label><input id="reg-note-input" type="text" placeholder="e.g. Guest, Student, Team" /></div>
+        </div>
+        <button id="direct-reg-btn" type="button" class="active">📝 Register to Join</button>
+      </div>
+      <div class="row">
+        <button id="direct-join-btn">Join Meeting Now</button>
+        <button id="direct-copy-btn" class="secondary">Copy Link</button>
+        <a id="direct-ics-btn" class="btn-link secondary" href="#" download>📅 Add to Calendar (.ics)</a>
+      </div>
     </div>
+
+    <div id="event-hub-card" class="card hidden">
+      <div id="event-hub-banner" class="event-banner">
+        <div class="row" style="justify-content:space-between;">
+          <span class="format-badge event">🎪 Multi-Session Event Hub</span>
+          <button id="event-hub-back-btn" type="button" class="secondary" style="padding:0.32rem 0.7rem;">← All Meetings</button>
+        </div>
+        <h2 id="event-hub-title" style="font-size:1.45rem;margin:0.2rem 0 0;">Event Hub</h2>
+        <div id="event-hub-meta" class="meeting-sub"></div>
+        <p id="event-hub-desc" style="margin:0.25rem 0 0;font-size:0.9rem;line-height:1.45;"></p>
+        <div class="row" style="margin-top:0.35rem;">
+          <button id="event-hub-copy-btn" type="button" class="secondary">🔗 Copy Event Hub Link</button>
+        </div>
+      </div>
+      <div id="event-hub-sessions" class="meeting-list"></div>
+      <div id="event-hub-add-box" class="reg-box hidden">
+        <strong>➕ Add Session / Stage to This Event</strong>
+        <div class="row">
+          <input id="hub-add-title" type="text" placeholder="Session Title (e.g. Q&A Panel)" style="flex:2;min-width:150px;" />
+          <input id="hub-add-speaker" type="text" placeholder="Speaker / Host" style="flex:1;min-width:120px;" />
+          <select id="hub-add-format" style="flex:1;min-width:130px;">
+            <option value="webinar">🎙️ Webinar</option>
+            <option value="regular">💬 Regular Meeting</option>
+            <option value="large">🏟️ Large Meeting</option>
+          </select>
+          <button id="hub-add-btn" type="button" class="active">Add Session</button>
+        </div>
+      </div>
+    </div>
+
     <div id="lobby-home-sections">
       <div class="cards">
         <div class="card">
           <h2>Start or Join a Meeting</h2>
+          <div id="pmi-box" class="pmi-box hidden">
+            <div class="pmi-row">
+              <span style="font-size:0.82rem;font-weight:600;">🔑 Personal Meeting ID (PMI):</span>
+              <span id="pmi-code-text" class="pmi-code-pill">---</span>
+            </div>
+            <div class="pmi-row">
+              <label class="checkbox-row"><input id="instant-use-pmi-chk" type="checkbox" /> Use my PMI for Instant Meeting</label>
+              <div class="row" style="gap:4px;">
+                <button id="pmi-copy-btn" type="button" class="secondary" style="padding:0.25rem 0.55rem;font-size:0.75rem;">📋 Copy</button>
+                <button id="pmi-regen-btn" type="button" class="secondary" style="padding:0.25rem 0.55rem;font-size:0.75rem;" title="Generate a new PMI">🔄 New PMI</button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div style="flex:1;min-width:160px;"><label for="instant-format">Session Format</label><select id="instant-format"><option value="regular">💬 Regular Meeting (Interactive)</option><option value="large">🏟️ Large Meeting (500–5,000)</option><option value="webinar">🎙️ Webinar (Presenter + View-Only &amp; Q&amp;A)</option></select></div>
+            <div style="flex:1;min-width:130px;"><label for="instant-max-users">Max Capacity</label><select id="instant-max-users"><option value="100">100 Users</option><option value="500">500 Users</option><option value="1000">1,000 Users</option><option value="5000">5,000 Users</option></select></div>
+          </div>
           <div><label for="instant-num-rooms">Rooms in This Meeting Link</label><select id="instant-num-rooms"><option value="1">1 Room (Main Room Only)</option><option value="2">2 Rooms (Main + Room 1)</option><option value="3">3 Rooms (Main + 2 Rooms)</option><option value="4">4 Rooms (Main + 3 Rooms)</option><option value="5">5 Rooms (Main + 4 Rooms)</option><option value="6">6 Rooms (Main + 5 Rooms)</option><option value="8">8 Rooms (Main + 7 Rooms)</option><option value="10">10 Rooms (Main + 9 Rooms)</option><option value="15">15 Rooms (Main + 14 Rooms)</option><option value="20">20 Rooms (Main + 19 Rooms)</option></select></div>
           <div><label for="instant-join-mode">Room Joining Permission</label><select id="instant-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
           <div><label for="instant-duration">Meeting Duration</label><select id="instant-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
@@ -1477,16 +1582,24 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="instant-bell-ringtone">Entry Bell Ringtone</label><select id="instant-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
           <button id="instant-btn" class="active">New Instant Meeting</button>
           <hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.25rem 0;" />
-          <div><label for="room-input">Join with Meeting Code or Link</label><div class="row"><input id="room-input" type="text" placeholder="e.g. abc-defg-hij" style="flex: 1;" /><button id="join-btn">Join</button></div></div>
+          <div><label for="room-input">Join with Meeting Code or Link</label><div class="row"><input id="room-input" type="text" placeholder="e.g. abc-defg-hij or /event/..." style="flex: 1;" /><button id="join-btn">Join</button></div></div>
         </div>
         <div class="card">
-          <h2>Schedule a Meeting</h2>
-          <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands (500 Users)" /></div>
-          <div><label for="sched-time">Date & Time</label><input id="sched-time" type="datetime-local" /></div>
+          <h2>Schedule a Meeting or Webinar</h2>
+          <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands or Keynote Webinar" /></div>
+          <div class="row">
+            <div style="flex:1;min-width:160px;"><label for="sched-time">Date &amp; Time</label><input id="sched-time" type="datetime-local" /></div>
+            <div style="flex:1;min-width:130px;"><label for="sched-recurrence">Recurring</label><select id="sched-recurrence"><option value="none">One-Time</option><option value="daily">🔁 Daily</option><option value="weekly">🔁 Weekly</option><option value="monthly">🔁 Monthly</option></select></div>
+          </div>
+          <div class="row">
+            <div style="flex:1;min-width:160px;"><label for="sched-format">Session Format</label><select id="sched-format"><option value="regular">💬 Regular Meeting</option><option value="large">🏟️ Large Meeting (500–5,000)</option><option value="webinar">🎙️ Webinar (Presenter + Q&amp;A)</option></select></div>
+            <div style="flex:1;min-width:130px;"><label for="sched-max-users">Max Capacity</label><select id="sched-max-users"><option value="100">100 Users</option><option value="500">500 Users</option><option value="1000">1,000 Users</option><option value="5000">5,000 Users</option></select></div>
+          </div>
           <div><label for="sched-num-rooms">Rooms in This Meeting Link</label><select id="sched-num-rooms"><option value="1">1 Room (Main Room Only)</option><option value="2">2 Rooms (Main + Room 1)</option><option value="3">3 Rooms (Main + 2 Rooms)</option><option value="4">4 Rooms (Main + 3 Rooms)</option><option value="5">5 Rooms (Main + 4 Rooms)</option><option value="6">6 Rooms (Main + 5 Rooms)</option><option value="8">8 Rooms (Main + 7 Rooms)</option><option value="10">10 Rooms (Main + 9 Rooms)</option><option value="15">15 Rooms (Main + 14 Rooms)</option><option value="20">20 Rooms (Main + 19 Rooms)</option></select></div>
           <div><label for="sched-duration">Meeting Duration</label><select id="sched-duration"><option value="0">Unlimited (No Time Limit)</option><option value="15">15 Minutes</option><option value="30">30 Minutes</option><option value="45">45 Minutes</option><option value="60">1 Hour (60 Minutes)</option><option value="90">1.5 Hours (90 Minutes)</option><option value="120">2 Hours</option><option value="180">3 Hours</option><option value="240">4 Hours</option><option value="300">5 Hours</option><option value="360">6 Hours</option><option value="420">7 Hours</option><option value="480">8 Hours</option><option value="540">9 Hours</option><option value="600">10 Hours</option><option value="660">11 Hours</option><option value="720">12 Hours</option></select></div>
           <div><label for="sched-join-mode">Room Joining Permission</label><select id="sched-join-mode"><option value="direct">Direct Join (No Owner Approval)</option><option value="approval">Need Owner's Approval (Waiting Room)</option></select></div>
           <div><label for="sched-chat-mode">Chat View Option</label><select id="sched-chat-mode"><option value="standard">💬 Standard Meeting Chat</option><option value="discord">🎮 Discord-Style Chat View</option></select></div>
+          <label class="checkbox-row"><input id="sched-reg-chk" type="checkbox" /> 📝 Require attendee registration before joining</label>
           <label class="checkbox-row"><input id="sched-approval-chk" type="checkbox" checked /> Require host approval to share screen</label>
           <label class="checkbox-row"><input id="sched-voicefx-chk" type="checkbox" checked /> 🎙️ Allow voice changer for participants</label>
           <label class="checkbox-row"><input id="sched-record-chk" type="checkbox" /> Record this meeting automatically</label>
@@ -1503,10 +1616,41 @@ HTML_CONTENT = r"""<!DOCTYPE html>
               <button id="sched-start-btn" class="active" type="button" style="flex:1;">Start the Meeting</button>
               <button id="sched-copy-invite-btn" type="button" style="flex:1;">📋 Copy Invite</button>
               <button id="sched-copy-btn" class="secondary" type="button" style="flex:1;">🔗 Copy Link</button>
+              <a id="sched-ics-btn" class="btn-link secondary" href="#" download style="flex:1;">📅 .ics Invite</a>
             </div>
           </div>
         </div>
       </div>
+
+      <div id="event-creator-card" class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2>🎪 Host Multi-Session Event Hub (Zoom Events Style)</h2>
+          <span class="format-badge event">Bundle Meetings &amp; Webinars</span>
+        </div>
+        <div class="meeting-sub">Create a branded Event Hub with multiple stages, workshops, and keynote webinars in one shareable event link.</div>
+        <div class="row">
+          <div style="flex:2;min-width:200px;"><label for="event-title-input">Event Hub Title</label><input id="event-title-input" type="text" placeholder="e.g. Annual Tech Expo 2026" /></div>
+          <div style="flex:1;min-width:170px;"><label for="event-time-input">Event Start Date &amp; Time</label><input id="event-time-input" type="datetime-local" /></div>
+        </div>
+        <div><label for="event-desc-input">Event Description</label><textarea id="event-desc-input" rows="2" placeholder="Describe your conference tracks, keynote speakers, or expo booths..."></textarea></div>
+        <div>
+          <div class="row" style="justify-content:space-between;margin-bottom:0.4rem;">
+            <label style="margin:0;">Event Sessions / Stages</label>
+            <button id="add-event-session-row-btn" type="button" class="secondary" style="padding:0.28rem 0.65rem;font-size:0.78rem;">+ Add Session</button>
+          </div>
+          <div id="event-sessions-builder" style="display:flex;flex-direction:column;gap:0.45rem;"></div>
+        </div>
+        <button id="create-event-btn" type="button" class="active">🎪 Create Event Hub</button>
+        <div id="event-create-result" class="hidden" style="display:flex;flex-direction:column;gap:0.55rem;">
+          <div id="event-link-box" class="link-box"></div>
+          <div class="row">
+            <button id="open-event-hub-btn" type="button" class="active">🎪 Open Event Hub</button>
+            <button id="copy-event-link-btn" type="button" class="secondary">🔗 Copy Event Link</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="my-events-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>My Event Hubs</h2><button id="refresh-events-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="events-list" class="meeting-list"><div class="meeting-sub">Loading events...</div></div></div>
       <div id="scheduled-meetings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Scheduled Meetings</h2><button id="refresh-list-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="meeting-list" class="meeting-list"><div class="meeting-sub">Loading meetings...</div></div></div>
       <div id="saved-recordings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Saved Recordings (recordings/)</h2><button id="refresh-rec-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="recording-list" class="meeting-list"><div class="meeting-sub">Loading recordings...</div></div></div>
     </div>
@@ -1514,14 +1658,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     <section id="about-section" class="info-section reveal-section">
       <div class="section-hdr">
         <div class="section-kicker">About Fire-Hub</div>
-        <h2>Modern Conferencing Without the Friction</h2>
-        <p>Fire-Hub runs directly in your browser with ultra-low latency LiveKit WebRTC media, multi-room breakout transfers, and anti-feedback HD voice.</p>
+        <h2>Meetings, Large Calls, Webinars &amp; Event Hubs</h2>
+        <p>Fire-Hub combines instant PMI meetings, recurring scheduled sessions with registration, presenter-led webinars with Q&amp;A, and multi-session event hubs right in your browser.</p>
       </div>
       <div class="about-grid">
-        <div class="card stat-card"><div class="stat-num">500</div><div class="meeting-title">Users Per Room</div><div class="meeting-sub">Selective HD &amp; audio prioritization keeps huge calls smooth.</div></div>
-        <div class="card stat-card"><div class="stat-num">20</div><div class="meeting-title">Rooms in One Link</div><div class="meeting-sub">Host chooses rooms and transfers members anytime instantly.</div></div>
-        <div class="card stat-card"><div class="stat-num">HD+</div><div class="meeting-title">Anti-Feedback Voice</div><div class="meeting-sub">Use mic + speaker together with crisp studio clarity &amp; zero squeal.</div></div>
-        <div class="card stat-card"><div class="stat-num">AI FX</div><div class="meeting-title">Zero Green Screen</div><div class="meeting-sub">Built-in background blur, custom scenes, and live voice changer.</div></div>
+        <div class="card stat-card"><div class="stat-num">5,000</div><div class="meeting-title">Large Meeting &amp; Webinar Capacity</div><div class="meeting-sub">Selective HD &amp; audio prioritization keeps massive rooms smooth.</div></div>
+        <div class="card stat-card"><div class="stat-num">4</div><div class="meeting-title">Session Formats</div><div class="meeting-sub">Regular, Large Meetings, Presenter Webinars (Q&amp;A), and Event Hubs.</div></div>
+        <div class="card stat-card"><div class="stat-num">PMI</div><div class="meeting-title">Personal Meeting ID</div><div class="meeting-sub">Launch instant check-ins with your fixed personal link anytime.</div></div>
+        <div class="card stat-card"><div class="stat-num">AI FX</div><div class="meeting-title">Zero Green Screen</div><div class="meeting-sub">Anti-feedback HD voice, background blur, and live voice changer.</div></div>
       </div>
     </section>
 
@@ -1529,43 +1673,43 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div class="section-hdr">
         <div class="section-kicker">Features</div>
         <h2>Click Any Feature to Jump Straight to It</h2>
-        <p>Every tool is built right into Fire-Hub—select any card below to go directly to its control.</p>
+        <p>Every meeting format is built right into Fire-Hub—select any card below to go directly to its control.</p>
       </div>
       <div class="features-grid">
         <div class="card feature-card" data-fn="instant">
           <div class="feature-icon">⚡</div>
-          <h2>Instant Multi-Room Meetings</h2>
-          <div class="meeting-sub">Create 1 to 20 rooms inside a single link, transfer anyone anytime, and play custom entry bells.</div>
+          <h2>Instant Meetings &amp; PMI</h2>
+          <div class="meeting-sub">Start immediately with a fresh room or your Personal Meeting ID (PMI) for quick check-ins and urgent calls.</div>
           <div class="feature-cta">Go to Instant Meeting →</div>
         </div>
         <div class="card feature-card" data-fn="schedule">
           <div class="feature-icon">📅</div>
-          <h2>Schedule &amp; Invite</h2>
-          <div class="meeting-sub">Pick a date, room count, duration limit, and copy a ready-to-send invitation message.</div>
+          <h2>Recurring Schedule &amp; Registration</h2>
+          <div class="meeting-sub">Set recurring dates, require attendee registration, and download `.ics` calendar invites.</div>
           <div class="feature-cta">Go to Scheduler →</div>
+        </div>
+        <div class="card feature-card" data-fn="webinar">
+          <div class="feature-icon">🎙️</div>
+          <h2>Webinars &amp; Large Meetings</h2>
+          <div class="meeting-sub">Scale up to 5,000 users, control Panelists vs. view-only Attendees, and run interactive Q&amp;A.</div>
+          <div class="feature-cta">Launch a Webinar →</div>
+        </div>
+        <div class="card feature-card" data-fn="event">
+          <div class="feature-icon">🎪</div>
+          <h2>Multi-Session Event Hubs</h2>
+          <div class="meeting-sub">Bundle multiple stages, workshops, and webinars into a single branded Event Hub link.</div>
+          <div class="feature-cta">Create Event Hub →</div>
         </div>
         <div class="card feature-card" data-fn="join">
           <div class="feature-icon">🔗</div>
-          <h2>Join by Code or Link</h2>
-          <div class="meeting-sub">Enter any meeting code or paste a room link to join with HD Anti-Feedback Mic or Speaker-Only mode.</div>
+          <h2>Join by Code, Link or Event</h2>
+          <div class="meeting-sub">Enter any meeting code, invitation link, or event URL with HD Anti-Feedback Mic or Speaker-Only mode.</div>
           <div class="feature-cta">Join a Room →</div>
-        </div>
-        <div class="card feature-card" data-fn="camfx">
-          <div class="feature-icon">🎭</div>
-          <h2>AI Cam FX &amp; Backgrounds</h2>
-          <div class="meeting-sub">Blur, Studio Office, Neon City, custom photos, beauty filters, and live frames—no green screen required.</div>
-          <div class="feature-cta">Use in Any Meeting →</div>
-        </div>
-        <div class="card feature-card" data-fn="voicefx">
-          <div class="feature-icon">🎙️</div>
-          <h2>HD Voice &amp; Anti-Feedback</h2>
-          <div class="meeting-sub">Eliminates speaker-to-mic feedback loop with studio clarity EQ, noise gate, and live voice changer.</div>
-          <div class="feature-cta">Use in Any Meeting →</div>
         </div>
         <div class="card feature-card" data-fn="whiteboard">
           <div class="feature-icon">🎨</div>
-          <h2>Whiteboard &amp; Discord Chat</h2>
-          <div class="meeting-sub">Draw together per room on the collaborative whiteboard or switch to Discord-style channels &amp; DMs.</div>
+          <h2>Whiteboard, Cam FX &amp; Discord Chat</h2>
+          <div class="meeting-sub">Draw together per breakout room, apply AI backgrounds, and switch to Discord-style channels &amp; DMs.</div>
           <div class="feature-cta">Use in Any Meeting →</div>
         </div>
       </div>
@@ -1575,31 +1719,31 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       <div class="section-hdr">
         <div class="section-kicker">Support</div>
         <h2>Help &amp; Quick Troubleshooting</h2>
-        <p>Need help with audio, screen sharing, or account login? Check quick answers below or generate a support report.</p>
+        <p>Need help with Webinars, Event Hubs, audio, or account login? Check quick answers below or generate a support report.</p>
       </div>
       <div class="support-grid">
         <div class="card">
           <h2>Frequently Asked Questions</h2>
           <div class="faq-item">
+            <button type="button" class="faq-q"><span>🎙️ How do Webinars work vs Regular Meetings?</span><span>▾</span></button>
+            <div class="faq-a hidden">In a <b>Webinar</b>, only the Host and promoted <b>Panelists</b> can turn on mic/camera/screen share. Attendees watch in view-only mode and participate via Chat and the <b>❓ Q&amp;A</b> panel. The Host can promote any attendee to Panelist anytime inside Participants (👥).</div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-q"><span>🎪 What is an Event Hub?</span><span>▾</span></button>
+            <div class="faq-a hidden">An <b>Event Hub</b> bundles multiple meetings and webinars (such as Keynote Stage + Breakout Workshops) under one branded <code>/event/...</code> link so attendees can browse the schedule and jump into any session with one click.</div>
+          </div>
+          <div class="faq-item">
             <button type="button" class="faq-q"><span>🛡️ How does Anti-Feedback work with mic + speaker?</span><span>▾</span></button>
-            <div class="faq-a hidden">Fire-Hub combines hardware Acoustic Echo Cancellation (AEC), a 95 Hz subsonic cut, high-frequency feedback suppression, HD vocal clarity EQ, and smart speaker-bleed ducking so your voice stays crystal clear even when using speakers without headphones.</div>
+            <div class="faq-a hidden">Fire-Hub combines hardware Acoustic Echo Cancellation (AEC), feedback suppression, HD vocal clarity EQ, and smart speaker-bleed ducking so your voice stays crystal clear even when using speakers without headphones.</div>
           </div>
           <div class="faq-item">
             <button type="button" class="faq-q"><span>🚪 How do multi-room transfers work in one link?</span><span>▾</span></button>
             <div class="faq-a hidden">When creating a meeting, choose 2–20 rooms. Inside the call, open <b>Participants (👥)</b> or tap the room pill to jump between rooms or transfer any member to another room anytime!</div>
           </div>
-          <div class="faq-item">
-            <button type="button" class="faq-q"><span>🔊 How do I share screen audio?</span><span>▾</span></button>
-            <div class="faq-a hidden">When clicking Share Screen, select a <b>Browser Tab</b> (or entire screen on Windows) and check the <b>"Share tab audio"</b> / <b>"Share system audio"</b> box before clicking Share.</div>
-          </div>
-          <div class="faq-item">
-            <button type="button" class="faq-q"><span>🎬 Where are host recordings saved?</span><span>▾</span></button>
-            <div class="faq-a hidden">When the host stops recording, a seekable <code>.webm</code> file downloads automatically to your device and uploads to the server's <code>recordings/</code> folder.</div>
-          </div>
         </div>
         <div class="card">
           <h2>Contact Support</h2>
-          <div><label for="support-topic">Topic</label><select id="support-topic"><option value="Login / Account">Login / Account Issue</option><option value="Audio / Video">Audio, Camera or Screen Share</option><option value="Meeting Room">Multi-Room / Host Controls</option><option value="Feedback">Feature Request / Feedback</option></select></div>
+          <div><label for="support-topic">Topic</label><select id="support-topic"><option value="Login / Account">Login / Account Issue</option><option value="Audio / Video">Audio, Camera or Screen Share</option><option value="Webinar / Event">Webinar, Registration or Event Hub</option><option value="Meeting Room">Multi-Room / Host Controls</option><option value="Feedback">Feature Request / Feedback</option></select></div>
           <div><label for="support-msg">Describe your issue or feedback</label><textarea id="support-msg" rows="4" placeholder="Tell us what happened..."></textarea></div>
           <button type="button" id="support-send-btn">📨 Copy Support Report</button>
           <div id="support-feedback" class="auth-info hidden"></div>
@@ -1629,7 +1773,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="legal-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button>
       </div>
       <p style="font-size:0.86rem; line-height:1.55;">
-        Fire-Hub uses OAuth session cookies strictly for authentication and LiveKit WebRTC for real-time audio, video, and screen sharing. Uploaded chat files and host recordings are stored only for active rooms and authorized hosts.
+        Fire-Hub uses OAuth session cookies strictly for authentication and LiveKit WebRTC for real-time audio, video, and screen sharing. Uploaded chat files, attendee registrations, and host recordings are stored only for active rooms and authorized hosts.
       </p>
     </div>
   </div>
@@ -1815,7 +1959,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     <div id="call-body">
       <div id="stage">
         <div id="view-swipe-toast" class="hidden"></div>
-        <div id="join-options-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="modal-avatar-preview" class="avatar-circle large">U</div><h2 id="join-modal-title">Choose Audio &amp; Camera</h2><p>Select how you want to join this meeting. HD Anti-Feedback is enabled so you can safely use mic + speaker.</p><div class="join-choice-grid"><button id="modal-mic-btn" class="active join-choice-btn">🎤 Join with HD Anti-Feedback Mic</button><button id="modal-speaker-btn" class="join-choice-btn">🔊 Join with Only Computer Speaker</button></div><hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.2rem 0;" /><div class="row" style="justify-content: center; width: 100%;"><button id="modal-cam-btn" class="secondary" style="flex: 1;">📷 Enable Camera</button><button id="modal-fx-btn" class="secondary" type="button">🎭 BG &amp; Effects</button><button id="modal-vfx-btn" class="secondary" type="button">🎙️ Voice FX</button></div></div></div>
+        <div id="join-options-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="modal-avatar-preview" class="avatar-circle large">U</div><h2 id="join-modal-title">Choose Audio &amp; Camera</h2><p id="join-modal-desc">Select how you want to join this meeting. HD Anti-Feedback is enabled so you can safely use mic + speaker.</p><div class="join-choice-grid"><button id="modal-mic-btn" class="active join-choice-btn">🎤 Join with HD Anti-Feedback Mic</button><button id="modal-speaker-btn" class="join-choice-btn">🔊 Join with Only Computer Speaker</button><button id="modal-attendee-btn" class="active join-choice-btn hidden">👁️ Join Webinar as View-Only Attendee</button></div><hr id="modal-media-hr" style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.2rem 0;" /><div id="modal-media-row" class="row" style="justify-content: center; width: 100%;"><button id="modal-cam-btn" class="secondary" style="flex: 1;">📷 Enable Camera</button><button id="modal-fx-btn" class="secondary" type="button">🎭 BG &amp; Effects</button><button id="modal-vfx-btn" class="secondary" type="button">🎙️ Voice FX</button></div></div></div>
         <div id="waiting-room-overlay" class="stage-overlay hidden"><div class="join-modal"><div id="waiting-avatar-preview" class="avatar-circle large">U</div><div class="spinner"></div><h2>Waiting Room</h2><p id="waiting-room-status">Waiting for the meeting owner to let you in...</p><button id="cancel-waiting-btn" class="danger" style="width: 100%;">Leave Waiting Room</button></div></div>
         <div id="reaction-layer"></div>
         <div id="audio-container" style="position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
@@ -1858,6 +2002,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <div class="panel-header"><span id="participants-panel-title">Participants (1)</span><button id="close-participants-btn" class="secondary" style="padding: 0.25rem 0.55rem;">✕</button></div>
         <div style="padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border);"><input id="participant-search" type="text" placeholder="Search participants..." style="padding: 0.45rem 0.65rem;" /></div>
         <div id="participants-list" class="panel-scroll"></div>
+      </aside>
+      <aside id="qa-panel" class="side-panel hidden">
+        <div class="panel-header"><span>❓ Q&amp;A (<span id="qa-count-hdr">0</span>)</span><button id="close-qa-btn" class="secondary" style="padding: 0.25rem 0.55rem;">✕</button></div>
+        <div id="qa-list" class="panel-scroll"></div>
+        <div class="qa-compose">
+          <textarea id="qa-input" rows="2" placeholder="Ask a question for the host &amp; panelists..."></textarea>
+          <div class="row" style="justify-content:space-between;">
+            <label class="checkbox-row" style="font-size:0.78rem;"><input id="qa-anon-chk" type="checkbox" /> Ask anonymously</label>
+            <button id="send-qa-btn" type="button" class="active" style="padding:0.4rem 0.85rem;">Ask Question</button>
+          </div>
+        </div>
       </aside>
       <aside id="chat-panel" class="side-panel hidden">
         <div id="discord-top-bar" class="discord-top-bar hidden">
@@ -1923,7 +2078,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <span class="meet-brand"><img src="/favicon.png?v=3" alt="Fire-Hub" width="24" height="24" style="border-radius:6px;object-fit:cover;" /><span class="hide-sm">Fire-Hub</span></span>
         <span class="meet-sep hide-sm">|</span>
         <span id="call-title-text" class="call-title-inline">Meeting</span>
+        <span id="format-badge-pill" class="role-pill webinar hidden">🎙️ Webinar</span>
         <span id="host-badge" class="host-pill hidden">Host</span>
+        <span id="webinar-role-pill" class="role-pill attendee hidden">👁️ Attendee</span>
         <button id="room-badge-pill" class="room-badge-pill hidden" type="button" title="Current Room — Click to switch or transfer rooms">🏠 Main</button>
         <span id="timer-pill" class="timer-pill hidden">⏱️ 00:00</span>
         <button id="extend-time-btn" class="secondary hidden" type="button" style="padding: 2px 7px; font-size: 0.72rem; border-radius: 999px;" title="Extend meeting by 15 minutes">+15m</button>
@@ -1950,8 +2107,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="leave-btn" class="meet-hangup" type="button" title="Leave Meeting"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></button>
       </div>
       <div class="meet-bar-right">
-        <span id="participant-count" class="count-pill hide-sm" style="display:none;">👥 1 / 500</span>
+        <span id="participant-count" class="count-pill hide-sm" style="display:none;">👥 1 / 100</span>
         <button id="toggle-participants-btn" class="meet-right-btn" type="button" title="Participants &amp; Rooms">👥<span id="participants-btn-count" class="count-sup">1</span><span id="joining-btn-badge" class="badge amber hidden" style="right:auto;left:0;">0</span></button>
+        <button id="toggle-qa-btn" class="meet-right-btn" type="button" title="Webinar / Meeting Q&amp;A">❓<span id="qa-badge" class="badge hidden">0</span></button>
         <button id="toggle-chat-btn" class="meet-right-btn" type="button" title="Chat">💬<span id="chat-total-badge" class="badge hidden">0</span></button>
         <button id="wb-toggle-btn" class="meet-right-btn hide-sm" type="button" title="Whiteboard">🎨</button>
       </div>
@@ -1987,6 +2145,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   <script>
     const VIEW_MODES = ["grid", "speaker", "sidebar", "compact"];
     const VIEW_LABELS = { grid: "📐 Grid View", speaker: "🎤 Speaker View", sidebar: "◫ Sidebar View", compact: "🪪 Compact View" };
+    const FORMAT_LABELS = { regular: "💬 Regular Meeting", large: "🏟️ Large Meeting", webinar: "🎙️ Webinar", event: "🎪 Event Hub" };
     const MIC_CONSTRAINTS = {
       echoCancellation: { ideal: true },
       noiseSuppression: { ideal: true },
@@ -2023,6 +2182,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const lobbyHomeSections = document.getElementById("lobby-home-sections");
     const scheduledMeetingsCard = document.getElementById("scheduled-meetings-card");
     const savedRecordingsCard = document.getElementById("saved-recordings-card");
+    const myEventsCard = document.getElementById("my-events-card");
+    const eventsList = document.getElementById("events-list");
+    const refreshEventsBtn = document.getElementById("refresh-events-btn");
     const callView = document.getElementById("call-view");
     const nameInput = document.getElementById("name-input");
     const profileAvatarPreview = document.getElementById("profile-avatar-preview");
@@ -2040,10 +2202,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const authErrorBox = document.getElementById("auth-error");
     const authInfoBox = document.getElementById("auth-info");
     let currentUser = null;
+    let userPmiCode = "";
+
+    const pmiBox = document.getElementById("pmi-box");
+    const pmiCodeText = document.getElementById("pmi-code-text");
+    const instantUsePmiChk = document.getElementById("instant-use-pmi-chk");
+    const pmiCopyBtn = document.getElementById("pmi-copy-btn");
+    const pmiRegenBtn = document.getElementById("pmi-regen-btn");
 
     const roomInput = document.getElementById("room-input");
     const joinBtn = document.getElementById("join-btn");
     const instantBtn = document.getElementById("instant-btn");
+    const instantFormat = document.getElementById("instant-format");
+    const instantMaxUsers = document.getElementById("instant-max-users");
     const instantNumRooms = document.getElementById("instant-num-rooms");
     const instantJoinMode = document.getElementById("instant-join-mode");
     const instantDuration = document.getElementById("instant-duration");
@@ -2053,18 +2224,55 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const instantRecordChk = document.getElementById("instant-record-chk");
     const instantBellChk = document.getElementById("instant-bell-chk");
     const instantBellRingtone = document.getElementById("instant-bell-ringtone");
+
     const directRoomCard = document.getElementById("direct-room-card");
     const directRoomTitle = document.getElementById("direct-room-title");
+    const directRoomBadges = document.getElementById("direct-room-badges");
     const directRoomTime = document.getElementById("direct-room-time");
     const directRoomLink = document.getElementById("direct-room-link");
+    const directRegBox = document.getElementById("direct-reg-box");
+    const regNameInput = document.getElementById("reg-name-input");
+    const regNoteInput = document.getElementById("reg-note-input");
+    const directRegBtn = document.getElementById("direct-reg-btn");
     const directJoinBtn = document.getElementById("direct-join-btn");
     const directCopyBtn = document.getElementById("direct-copy-btn");
+    const directIcsBtn = document.getElementById("direct-ics-btn");
+
+    const eventHubCard = document.getElementById("event-hub-card");
+    const eventHubTitle = document.getElementById("event-hub-title");
+    const eventHubMeta = document.getElementById("event-hub-meta");
+    const eventHubDesc = document.getElementById("event-hub-desc");
+    const eventHubBackBtn = document.getElementById("event-hub-back-btn");
+    const eventHubCopyBtn = document.getElementById("event-hub-copy-btn");
+    const eventHubSessions = document.getElementById("event-hub-sessions");
+    const eventHubAddBox = document.getElementById("event-hub-add-box");
+    const hubAddTitle = document.getElementById("hub-add-title");
+    const hubAddSpeaker = document.getElementById("hub-add-speaker");
+    const hubAddFormat = document.getElementById("hub-add-format");
+    const hubAddBtn = document.getElementById("hub-add-btn");
+
+    const eventCreatorCard = document.getElementById("event-creator-card");
+    const eventTitleInput = document.getElementById("event-title-input");
+    const eventTimeInput = document.getElementById("event-time-input");
+    const eventDescInput = document.getElementById("event-desc-input");
+    const eventSessionsBuilder = document.getElementById("event-sessions-builder");
+    const addEventSessionRowBtn = document.getElementById("add-event-session-row-btn");
+    const createEventBtn = document.getElementById("create-event-btn");
+    const eventCreateResult = document.getElementById("event-create-result");
+    const eventLinkBox = document.getElementById("event-link-box");
+    const openEventHubBtn = document.getElementById("open-event-hub-btn");
+    const copyEventLinkBtn = document.getElementById("copy-event-link-btn");
+
     const schedTitle = document.getElementById("sched-title");
     const schedTime = document.getElementById("sched-time");
+    const schedRecurrence = document.getElementById("sched-recurrence");
+    const schedFormat = document.getElementById("sched-format");
+    const schedMaxUsers = document.getElementById("sched-max-users");
     const schedNumRooms = document.getElementById("sched-num-rooms");
     const schedDuration = document.getElementById("sched-duration");
     const schedJoinMode = document.getElementById("sched-join-mode");
     const schedChatMode = document.getElementById("sched-chat-mode");
+    const schedRegChk = document.getElementById("sched-reg-chk");
     const schedApprovalChk = document.getElementById("sched-approval-chk");
     const schedVoiceFxChk = document.getElementById("sched-voicefx-chk");
     const schedRecordChk = document.getElementById("sched-record-chk");
@@ -2077,6 +2285,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const schedCopyBtn = document.getElementById("sched-copy-btn");
     const schedInviteMsg = document.getElementById("sched-invite-msg");
     const schedCopyInviteBtn = document.getElementById("sched-copy-invite-btn");
+    const schedIcsBtn = document.getElementById("sched-ics-btn");
     const meetingList = document.getElementById("meeting-list");
     const refreshListBtn = document.getElementById("refresh-list-btn");
     const recordingList = document.getElementById("recording-list");
@@ -2131,7 +2340,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     const pipVideo = document.getElementById("pip-video");
     const callTitleText = document.getElementById("call-title-text");
+    const formatBadgePill = document.getElementById("format-badge-pill");
     const hostBadge = document.getElementById("host-badge");
+    const webinarRolePill = document.getElementById("webinar-role-pill");
     const roomBadgePill = document.getElementById("room-badge-pill");
     const participantCountEl = document.getElementById("participant-count");
     const timerPill = document.getElementById("timer-pill");
@@ -2182,6 +2393,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const toggleParticipantsBtn = document.getElementById("toggle-participants-btn");
     const participantsBtnCount = document.getElementById("participants-btn-count");
     const joiningBtnBadge = document.getElementById("joining-btn-badge");
+    const toggleQaBtn = document.getElementById("toggle-qa-btn");
+    const qaBadge = document.getElementById("qa-badge");
     const toggleChatBtn = document.getElementById("toggle-chat-btn");
     const chatTotalBadge = document.getElementById("chat-total-badge");
     const leaveBtn = document.getElementById("leave-btn");
@@ -2223,8 +2436,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const joinOptionsOverlay = document.getElementById("join-options-overlay");
     const modalAvatarPreview = document.getElementById("modal-avatar-preview");
     const joinModalTitle = document.getElementById("join-modal-title");
+    const joinModalDesc = document.getElementById("join-modal-desc");
     const modalMicBtn = document.getElementById("modal-mic-btn");
     const modalSpeakerBtn = document.getElementById("modal-speaker-btn");
+    const modalAttendeeBtn = document.getElementById("modal-attendee-btn");
+    const modalMediaHr = document.getElementById("modal-media-hr");
+    const modalMediaRow = document.getElementById("modal-media-row");
     const modalCamBtn = document.getElementById("modal-cam-btn");
     const modalFxBtn = document.getElementById("modal-fx-btn");
     const modalVfxBtn = document.getElementById("modal-vfx-btn");
@@ -2237,6 +2454,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const closeParticipantsBtn = document.getElementById("close-participants-btn");
     const participantSearch = document.getElementById("participant-search");
     const participantsList = document.getElementById("participants-list");
+    const qaPanel = document.getElementById("qa-panel");
+    const qaCountHdr = document.getElementById("qa-count-hdr");
+    const closeQaBtn = document.getElementById("close-qa-btn");
+    const qaList = document.getElementById("qa-list");
+    const qaInput = document.getElementById("qa-input");
+    const qaAnonChk = document.getElementById("qa-anon-chk");
+    const sendQaBtn = document.getElementById("send-qa-btn");
     const chatPanel = document.getElementById("chat-panel");
     const chatTabsBar = chatPanel.querySelector(".chat-tabs-bar");
     const closeChatBtn = document.getElementById("close-chat-btn");
@@ -2281,7 +2505,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const clientId = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 6);
     let rejoinToken = "", uploadToken = "";
 
-    let isMainHostServer = false, currentRoomId = null, currentMeetingTitle = "Meeting", maxUsersInRoom = 500;
+    let isMainHostServer = false, currentRoomId = null, currentMeetingTitle = "Meeting", maxUsersInRoom = 100;
+    let sessionFormat = "regular", myWebinarRole = "host", panelistIds = new Set(), qaItems = [], unreadQa = 0;
+    let requireRegistration = false, meetingRecurrence = "none", currentEventId = null;
     let numRoomsInMeeting = 1, currentSubRoom = 0, roomsAllowSelfSwitch = false;
     let allMeetingMembers = {}; // { [uid]: { id, name, avatar_v, sub_room } }
     let ws = null, wsPingTimer = null, wsReconnectTimer = null, isLeavingCall = false, lkRoom = null, activeScreenPublication = null;
@@ -2351,6 +2577,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let chatViewMode = "standard", pendingKickTarget = null;
     let pendingChatFiles = [], isSendingChat = false;
 
+    function syncFormatDefaults(formatEl, maxEl) {
+      if (!formatEl || !maxEl) return;
+      if (formatEl.value === "regular") maxEl.value = "100";
+      else if (formatEl.value === "large") maxEl.value = "500";
+      else if (formatEl.value === "webinar") maxEl.value = "1000";
+    }
+    instantFormat?.addEventListener("change", () => syncFormatDefaults(instantFormat, instantMaxUsers));
+    schedFormat?.addEventListener("change", () => syncFormatDefaults(schedFormat, schedMaxUsers));
+
     if (window.innerWidth <= 900) {
       reactionBar.classList.add("hidden");
       toggleReactionsBtn.classList.remove("meet-blue");
@@ -2363,6 +2598,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     micMainBtn.onclick = (e) => {
       e.preventDefault(); e.stopPropagation();
+      if (sessionFormat === "webinar" && myWebinarRole === "attendee") {
+        showNoticeBanner("👁️ You are a Webinar Attendee (listen-only). Ask the host to promote you to Panelist to speak.", "", 3500);
+        return;
+      }
       controlsDock.classList.remove("more-open");
       micPopover.classList.toggle("hidden");
     };
@@ -2907,7 +3146,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     snapshotBtn.onclick = () => { controlsDock.classList.remove("more-open"); takeStageScreenshot(); };
 
-    function canDrawOnWhiteboard() { return !wbLocked || isHost; }
+    function canDrawOnWhiteboard() {
+      if (sessionFormat === "webinar" && myWebinarRole === "attendee") return false;
+      return !wbLocked || isHost;
+    }
     function updateWhiteboardUI() {
       whiteboardStage.classList.toggle("hidden", !wbOpen);
       wbToggleBtn.classList.toggle("meet-blue", wbOpen);
@@ -2915,7 +3157,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (wbMenuBtn) { wbMenuBtn.classList.toggle("active", wbOpen); wbMenuBtn.textContent = wbOpen ? "🎨 Close Board" : "🎨 Whiteboard"; }
       const writable = canDrawOnWhiteboard();
       wbCanvas.style.pointerEvents = writable ? "auto" : "none"; wbCanvas.style.cursor = writable ? "crosshair" : "not-allowed";
-      wbLockedPill.classList.toggle("hidden", !wbLocked || isHost); wbClearBtn.disabled = !writable; wbUndoBtn.disabled = !writable;
+      wbLockedPill.classList.toggle("hidden", !((wbLocked && !isHost) || (sessionFormat === "webinar" && myWebinarRole === "attendee")));
+      wbClearBtn.disabled = !writable; wbUndoBtn.disabled = !writable;
       wbLockBtn.classList.toggle("hidden", !isHost);
       if (isHost) { wbLockBtn.textContent = wbLocked ? "🔒 Host Only Draws" : "🔓 Everyone Draws"; wbLockBtn.classList.toggle("warning", wbLocked); wbLockBtn.classList.toggle("secondary", !wbLocked); }
       requestAnimationFrame(() => updateGridCols(lastVisibleTileCount));
@@ -2981,6 +3224,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     wbFullscreenBtn.onclick = async () => { const fsEl = document.fullscreenElement || document.webkitFullscreenElement; try { if (fsEl !== whiteboardStage) { if (whiteboardStage.requestFullscreen) await whiteboardStage.requestFullscreen(); else if (whiteboardStage.webkitRequestFullscreen) await whiteboardStage.webkitRequestFullscreen(); } else { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); } } catch {} };
     redrawWhiteboard();
     let lastVadTrackId = "";
+    function isTilePresenter(id) {
+      if (sessionFormat !== "webinar") return true;
+      if (id === "local") return myWebinarRole === "host" || myWebinarRole === "panelist" || Boolean(isHost && currentHostId === clientId);
+      return id === currentHostId || panelistIds.has(id);
+    }
     function startLocalVoiceMonitor(mediaStreamTrack) {
       if (!mediaStreamTrack) { stopLocalVoiceMonitor(); return; }
       if (lastVadTrackId === mediaStreamTrack.id && localVadCtx) return;
@@ -3013,7 +3261,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const now = Date.now(); if (now - lastSpeakerPromoteAt < 1500) return false;
       let moved = false;
       for (const id of speakingIds) {
-        if (id === "local" || !peerNames[id]) continue;
+        if (id === "local" || !peerNames[id] || !isTilePresenter(id)) continue;
         const idx = tileOrder.indexOf(id);
         if (idx >= getPageSize() || (currentPage > 1 && !currentVisibleTileIds.has(id))) {
           if (idx > 0) tileOrder.splice(idx, 1);
@@ -3031,8 +3279,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const key = Array.from(speakingSet).sort().join(",");
       if (key === lastSpeakingKey) return;
       lastSpeakingKey = key;
-      for (const id of speakingSet) { if (id !== "local") { lastActiveSpeakerTileId = id; break; } }
-      if (!lastActiveSpeakerTileId && speakingSet.has("local")) lastActiveSpeakerTileId = "local";
+      for (const id of speakingSet) { if (id !== "local" && isTilePresenter(id)) { lastActiveSpeakerTileId = id; break; } }
+      if (!lastActiveSpeakerTileId && speakingSet.has("local") && isTilePresenter("local")) lastActiveSpeakerTileId = "local";
       for (const tid of currentVisibleTileIds) document.getElementById(`tile-${tid}`)?.classList.toggle("speaking", speakingSet.has(tid));
       if (!participantsPanel.classList.contains("hidden")) {
         document.querySelectorAll("#participants-list .participant-row[data-pid]").forEach(row => {
@@ -3169,11 +3417,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       pill.onclick = () => { const tm = pill.dataset.mode; if (tm !== currentViewMode) applyViewMode(tm, VIEW_MODES.indexOf(tm) > VIEW_MODES.indexOf(currentViewMode) ? "next" : "prev"); };
     });
 
+    function getPresenterTilesList() {
+      const list = tileOrder.filter(id => isTilePresenter(id));
+      if (list.length === 0) {
+        if (currentHostId && (currentHostId === clientId ? true : peerNames[currentHostId])) {
+          return [currentHostId === clientId ? "local" : currentHostId];
+        }
+        return ["local"];
+      }
+      return list;
+    }
+
     function resolveFeaturedTileId() {
       if (currentViewMode !== "speaker" && currentViewMode !== "sidebar") return null;
-      if (pinnedTileId && (pinnedTileId === "local" || peerNames[pinnedTileId])) return pinnedTileId;
-      if (lastActiveSpeakerTileId && (lastActiveSpeakerTileId === "local" || peerNames[lastActiveSpeakerTileId])) return lastActiveSpeakerTileId;
-      return tileOrder.find(id => id !== "local") || "local";
+      const presenters = getPresenterTilesList();
+      if (pinnedTileId && presenters.includes(pinnedTileId)) return pinnedTileId;
+      if (lastActiveSpeakerTileId && presenters.includes(lastActiveSpeakerTileId)) return lastActiveSpeakerTileId;
+      return presenters.find(id => id !== "local") || presenters[0] || "local";
     }
     function detachTileVideoElement(tile) {
       const vid = tile?.querySelector("video"); if (!vid) return;
@@ -3185,6 +3445,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function createOrUpdateTileDom(id) {
       const isLocal = id === "local", labelText = isLocal ? `${getDisplayName()} (You)` : (peerNames[id] || `User ${id}`);
       const cleanName = labelText.replace(/\s*\(You\)$/, ""), avatarUrl = getAvatarSrc(id);
+      const isPresHost = isLocal ? Boolean(isHost && currentHostId === clientId) : (id === currentHostId);
+      const roleSuffix = (sessionFormat === "webinar") ? (isPresHost ? " • Host" : (isTilePresenter(id) ? " • Panelist" : "")) : "";
       let tile = document.getElementById(`tile-${id}`);
       if (!tile) {
         tile = document.createElement("div"); tile.id = `tile-${id}`; tile.className = "video-tile";
@@ -3208,23 +3470,24 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const kickTileBtn = document.createElement("button"); kickTileBtn.type = "button"; kickTileBtn.className = "tile-kick-btn hidden"; kickTileBtn.textContent = "🚫"; kickTileBtn.title = `Kick ${cleanName} out`;
         kickTileBtn.onclick = (e) => { e.stopPropagation(); requestKickMember(id, peerNames[id] || cleanName); };
         actions.appendChild(pinBtn); actions.appendChild(snapBtn); actions.appendChild(muteTileBtn); actions.appendChild(kickTileBtn);
-        const label = document.createElement("div"); label.className = "label"; label.textContent = labelText;
+        const label = document.createElement("div"); label.className = "label"; label.textContent = labelText + roleSuffix;
         tile.appendChild(video); tile.appendChild(placeholder); tile.appendChild(actions); tile.appendChild(label);
         videoGrid.appendChild(tile);
       } else {
-        tile.querySelector(".label").textContent = labelText;
+        tile.querySelector(".label").textContent = labelText + roleSuffix;
         const avatarEl = tile.querySelector(".placeholder .avatar-circle");
         if (avatarEl) renderAvatarCircle(avatarEl, avatarUrl, cleanName);
       }
       return tile;
     }
     function renderVisibleTiles() {
-      const pageSize = getPageSize(), totalPages = Math.max(1, Math.ceil(tileOrder.length / pageSize));
+      const displayList = getPresenterTilesList();
+      const pageSize = getPageSize(), totalPages = Math.max(1, Math.ceil(displayList.length / pageSize));
       if (currentPage > totalPages) currentPage = totalPages;
       const featuredId = resolveFeaturedTileId(), start = (currentPage - 1) * pageSize, end = start + pageSize, orderedWindow = [];
-      if (featuredId && (featuredId === "local" || tileOrder.includes(featuredId))) orderedWindow.push(featuredId);
-      for (let i = start; i < Math.min(end, tileOrder.length); i++) { const id = tileOrder[i]; if (!orderedWindow.includes(id)) orderedWindow.push(id); }
-      if (orderedWindow.length === 0) orderedWindow.push("local");
+      if (featuredId && displayList.includes(featuredId)) orderedWindow.push(featuredId);
+      for (let i = start; i < Math.min(end, displayList.length); i++) { const id = displayList[i]; if (!orderedWindow.includes(id)) orderedWindow.push(id); }
+      if (orderedWindow.length === 0) orderedWindow.push(displayList[0] || "local");
       const nextVisibleSet = new Set(orderedWindow); currentVisibleTileIds = nextVisibleSet;
       for (const child of Array.from(videoGrid.children)) {
         const tid = child.id.replace("tile-", "");
@@ -3245,7 +3508,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (lkPub?.track) lkPub.track.attach(vid);
             else { const t = getDesiredLocalVideoTrack(); if (t && (!vid.srcObject || vid.srcObject.getVideoTracks()[0] !== t)) vid.srcObject = new MediaStream([t]); }
             vid.play().catch(() => {}); setTilePlaceholder("local", true, "Camera Disabled");
-          } else setTilePlaceholder("local", false, "Camera Disabled");
+          } else setTilePlaceholder("local", false, sessionFormat === "webinar" && myWebinarRole === "attendee" ? "Webinar Host Stage" : "Camera Disabled");
         } else if (lkRoom) {
           const pub = lkRoom.remoteParticipants.get(id)?.getTrackPublication(LivekitClient.Track.Source.Camera);
           if (pub?.isSubscribed && pub.track && !pub.isMuted && !pub.track.isMuted && pub.track.mediaStreamTrack?.readyState !== "ended") {
@@ -3254,7 +3517,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           } else setTilePlaceholder(id, false, "Camera Off");
         }
       }
-      videoGrid.classList.toggle("single-tile", tileOrder.length <= 1);
+      videoGrid.classList.toggle("single-tile", displayList.length <= 1);
       updateTileHostMuteButtons(); updateGridCols(orderedWindow.length);
       paginationBar.classList.toggle("hidden", totalPages <= 1);
       pageIndicator.textContent = `Page ${currentPage} / ${totalPages}`;
@@ -3265,11 +3528,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     viewModeSelect.onchange = () => { applyViewMode(viewModeSelect.value); controlsDock.classList.remove("more-open"); };
     function ensureVideoTile(id) {
       if (id !== "local" && !tileOrder.includes(id)) tileOrder.push(id);
-      if (currentVisibleTileIds.has(id)) { const tile = createOrUpdateTileDom(id); updateTileHostMuteButtons(); return tile; }
+      if (currentVisibleTileIds.has(id) && isTilePresenter(id)) { const tile = createOrUpdateTileDom(id); updateTileHostMuteButtons(); return tile; }
       renderVisibleTiles(); return document.getElementById(`tile-${id}`);
     }
     function attachRemoteCameraToTile(pid, pName, track, publication) {
       if (!tileOrder.includes(pid)) tileOrder.push(pid);
+      if (!isTilePresenter(pid)) { if (publication?.isSubscribed) { try { publication.setSubscribed?.(false); } catch {} } return; }
       if (!currentVisibleTileIds.has(pid)) { if (publication?.isSubscribed) { try { publication.setSubscribed?.(false); } catch {} } return; }
       const tile = createOrUpdateTileDom(pid), vid = tile.querySelector("video");
       applyPublicationQuality(publication, true, tile.classList.contains("featured-tile"));
@@ -3309,7 +3573,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       tileOrder = tileOrder.filter(x => x !== id); renderVisibleTiles();
     }
     prevPageBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderVisibleTiles(); } };
-    nextPageBtn.onclick = () => { if (currentPage < Math.max(1, Math.ceil(tileOrder.length / getPageSize()))) { currentPage++; renderVisibleTiles(); } };
+    nextPageBtn.onclick = () => { if (currentPage < Math.max(1, Math.ceil(getPresenterTilesList().length / getPageSize()))) { currentPage++; renderVisibleTiles(); } };
     const BELL_RINGTONES = {
       classic: { wave: "sine", step: 0.11, vol: 0.14, notes: [[523.25, 0.18], [659.25, 0.28]] },
       doorbell: { wave: "triangle", step: 0.24, vol: 0.15, notes: [[659.25, 0.26], [523.25, 0.55]] },
@@ -3437,6 +3701,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function playJoinSound() { playBellTone(entryBellRingtone, false); }
     function playWaitingKnockSound() { playBellTone(entryBellRingtone, false); }
     function getMeetingUrl(roomId) { return `${location.origin}/room/${encodeURIComponent(roomId)}`; }
+    function getEventUrl(eventId) { return `${location.origin}/event/${encodeURIComponent(eventId)}`; }
     function escapeHtml(str) { return String(str).replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s])); }
     async function copyText(text, btn) {
       try { await navigator.clipboard.writeText(text); if (btn) { const o = btn.innerHTML; btn.textContent = "✓"; setTimeout(() => btn.innerHTML = o, 1500); } }
@@ -3481,6 +3746,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         } catch {}
       }
       showNoticeBanner(`🎤 Sent a notification to ${targetName || "member"} to turn on their microphone.`, "approved", 2800);
+    }
+    function hostSetWebinarRole(targetId, newRole, targetName) {
+      if (!isHost || currentHostId !== clientId || sessionFormat !== "webinar" || !targetId || targetId === clientId) return;
+      sendSignal({ type: "webinar_set_role", target: targetId, role: newRole });
+      showNoticeBanner(newRole === "panelist" ? `🎙️ Promoted ${targetName || "attendee"} to Panelist.` : `👁️ Changed ${targetName || "panelist"} to View-Only Attendee.`, "approved", 3000);
     }
     function requestKickMember(targetId, targetName) {
       if (!isHost || currentHostId !== clientId || !targetId || targetId === clientId) return;
@@ -3647,6 +3917,26 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         frag.appendChild(hub);
       }
 
+      if (strictHost && requireRegistration) {
+        const regBox = document.createElement("div"); regBox.className = "rooms-hub-box";
+        const regHdr = document.createElement("div"); regHdr.className = "p-section-title"; regHdr.style.marginTop = "0";
+        regHdr.innerHTML = `<span>📝 Registrations</span><button type="button" class="secondary view-regs-btn" style="padding:0.18rem 0.48rem;font-size:0.7rem;">View List</button>`;
+        const regListWrap = document.createElement("div"); regListWrap.className = "meeting-sub hidden";
+        regHdr.querySelector(".view-regs-btn").onclick = async () => {
+          if (!regListWrap.classList.contains("hidden")) { regListWrap.classList.add("hidden"); return; }
+          regListWrap.textContent = "Loading..."; regListWrap.classList.remove("hidden");
+          try {
+            const hk = localStorage.getItem(`vc_host_key_${currentRoomId}`) || sessionStorage.getItem(`vc_host_key_${currentRoomId}`) || "";
+            const res = await fetch(`/api/meetings/${encodeURIComponent(currentRoomId)}/registrations`, { headers: { "X-Host-Key": hk } });
+            if (!res.ok) { regListWrap.textContent = "Could not load registrations."; return; }
+            const regs = await res.json();
+            regListWrap.innerHTML = regs.length ? regs.map(r => `<div>• <b>${escapeHtml(r.name)}</b> (${escapeHtml(r.email)})${r.note ? ` — ${escapeHtml(r.note)}` : ""}</div>`).join("") : "No registrations yet.";
+          } catch { regListWrap.textContent = "Could not load registrations."; }
+        };
+        regBox.appendChild(regHdr); regBox.appendChild(regListWrap);
+        frag.appendChild(regBox);
+      }
+
       const shareReqEntries = Object.values(pendingScreenRequests);
       if (isHost && shareReqEntries.length > 0) {
         const reqHeader = document.createElement("div"); reqHeader.className = "p-section-title"; reqHeader.innerHTML = `<span>🖥️ Screen Share Requests (${shareReqEntries.length})</span>`;
@@ -3756,9 +4046,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const isSelf = id === clientId;
         const inSameRoom = Number(subRoomVal) === currentSubRoom;
         const s = isSelf ? { mic: micEnabled, cam: camEnabled } : (inSameRoom ? getRemoteMediaStatus(id) : { mic: false, cam: false });
+        const isPanelist = panelistIds.has(id);
         allParticipants.push({
           id, name, isSelf, subRoom: Number(subRoomVal || 0), inSameRoom,
           isHost: id === currentHostId,
+          isPanelist,
           isPresenting: isSelf ? isSharingScreen : (inSameRoom && id === activeSharer),
           mic: s.mic, cam: s.cam,
           speaking: inSameRoom && speakingSet.has(isSelf ? "local" : id)
@@ -3775,7 +4067,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       const filteredParticipants = allParticipants.filter(p => !filter || p.name.toLowerCase().includes(filter) || getSubRoomLabel(p.subRoom).toLowerCase().includes(filter));
       filteredParticipants.sort((a, b) => {
-        const score = (x) => (x.inSameRoom ? 500 : 0) + (x.isSelf ? 100 : 0) + (x.isHost ? 50 : 0) + (x.isPresenting ? 30 : 0) + (x.speaking ? 20 : 0) + (x.mic ? 10 : 0) + (x.cam ? 5 : 0);
+        const score = (x) => (x.inSameRoom ? 500 : 0) + (x.isSelf ? 100 : 0) + (x.isHost ? 80 : 0) + (x.isPanelist ? 60 : 0) + (x.isPresenting ? 30 : 0) + (x.speaking ? 20 : 0) + (x.mic ? 10 : 0) + (x.cam ? 5 : 0);
         return score(b) - score(a);
       });
 
@@ -3798,13 +4090,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const tags = [];
         if (p.isSelf) tags.push(`<span class="mini-tag">You</span>`);
         if (p.isHost) tags.push(`<span class="mini-tag host">Host</span>`);
+        else if (sessionFormat === "webinar") tags.push(p.isPanelist ? `<span class="mini-tag panelist">Panelist</span>` : `<span class="mini-tag attendee">Attendee</span>`);
         if (numRoomsInMeeting > 1) tags.push(`<span class="mini-tag room-tag">${escapeHtml(getSubRoomLabel(p.subRoom))}</span>`);
         if (p.isPresenting) tags.push(`<span class="mini-tag screen">Presenting</span>`);
         const nw = document.createElement("div"); nw.className = "participant-name-wrap";
         nw.innerHTML = `<span class="participant-name">${escapeHtml(p.name)}</span>${tags.length ? `<div class="participant-tags">${tags.join("")}</div>` : ""}`;
         left.appendChild(av); left.appendChild(nw);
         const right = document.createElement("div"); right.className = "participant-right";
-        if (p.inSameRoom) {
+        if (p.inSameRoom && (sessionFormat !== "webinar" || p.isHost || p.isPanelist)) {
           if (!p.isSelf && strictHost) {
             const micIconBtn = document.createElement("button");
             micIconBtn.type = "button";
@@ -3844,7 +4137,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
 
         if (!p.isSelf) {
-          if (strictHost && p.inSameRoom) {
+          if (strictHost && sessionFormat === "webinar") {
+            const roleBtn = document.createElement("button");
+            roleBtn.className = p.isPanelist ? "secondary" : "active";
+            roleBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.72rem;";
+            roleBtn.textContent = p.isPanelist ? "👁️ Demote" : "🎙️ Panelist";
+            roleBtn.title = p.isPanelist ? `Demote ${p.name} to view-only Attendee` : `Promote ${p.name} to Panelist (can speak & share video)`;
+            roleBtn.onclick = () => hostSetWebinarRole(p.id, p.isPanelist ? "attendee" : "panelist", p.name);
+            right.appendChild(roleBtn);
+          }
+          if (strictHost && p.inSameRoom && (sessionFormat !== "webinar" || p.isPanelist)) {
             const muteBtn = document.createElement("button");
             muteBtn.className = p.mic ? "danger" : "warning";
             muteBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;";
@@ -3865,7 +4167,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           }
           if (p.inSameRoom) {
             const dmBtn = document.createElement("button"); dmBtn.className = "secondary"; dmBtn.style.cssText = "padding:0.25rem 0.5rem; font-size:0.75rem;"; dmBtn.textContent = "DM";
-            dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); dmSearch.value = p.name; refreshDmDropdown(); dmTarget.value = p.id; switchChatTab("private"); chatInput.focus(); };
+            dmBtn.onclick = () => { participantsPanel.classList.add("hidden"); qaPanel.classList.add("hidden"); chatPanel.classList.remove("hidden"); dmSearch.value = p.name; refreshDmDropdown(); dmTarget.value = p.id; switchChatTab("private"); chatInput.focus(); };
             right.appendChild(dmBtn);
           }
         }
@@ -3883,7 +4185,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     toggleParticipantsBtn.onclick = () => {
       const opening = participantsPanel.classList.contains("hidden");
       participantsPanel.classList.toggle("hidden", !opening);
-      if (opening) { chatPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); renderParticipantsList(); }
+      if (opening) { chatPanel.classList.add("hidden"); qaPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit(); renderParticipantsList(); }
       updateUnreadBadges();
     };
     closeParticipantsBtn.onclick = () => { participantsPanel.classList.add("hidden"); };
@@ -4316,7 +4618,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       ctx.fillStyle = bgPage;
       ctx.fillRect(0, 0, w, h);
 
-      /* Record ANYONE sharing their screen (host OR participant) in crisp 1256x546 HD with zero DOM layout thrashing */
       const activeScreenVid =
         (isSharingScreen && localScreenMirrorVideo && localScreenMirrorVideo.readyState >= 2 && localScreenMirrorVideo.videoWidth > 0)
           ? localScreenMirrorVideo
@@ -4510,7 +4811,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const ext = actualIsMp4 ? "mp4" : "webm";
             const dlName = `meeting-${saveRoomId}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${ext}`;
 
-            /* Save immediately to Downloads BEFORE server upload so nothing can block or delay it */
             const dlHref = URL.createObjectURL(finalBlob);
             const triggerRecSave = () => {
               const a = document.createElement("a");
@@ -4532,7 +4832,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             savedBanner.appendChild(saveAgainBtn);
             setTimeout(() => URL.revokeObjectURL(dlHref), 60000);
 
-            /* Upload copy to server in background */
             try {
               const hk = localStorage.getItem(`vc_host_key_${saveRoomId}`) || sessionStorage.getItem(`vc_host_key_${saveRoomId}`) || "";
               const resp = await fetch(`/api/recordings/${encodeURIComponent(saveRoomId)}`, {
@@ -4750,7 +5049,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const item = document.createElement("div"); item.className = "meeting-item";
           const link = getMeetingUrl(m.id);
           const rCount = Number(m.num_rooms || 1);
-          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)}</span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))} • 🚪 ${rCount} Room${rCount > 1 ? "s" : ""} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"} • ${m.require_screen_approval ? "Screen Approval" : "Open Share"}${m.allow_voice_changer === false ? " • 🚫 Voice FX Disabled" : ""}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
+          const fmt = m.session_format || "regular";
+          const fmtLabel = FORMAT_LABELS[fmt] || "Regular Meeting";
+          const cap = Number(m.max_participants || 100);
+          const recTxt = (m.recurrence && m.recurrence !== "none") ? ` • 🔁 ${m.recurrence}` : "";
+          const regTxt = m.require_registration ? ` • 📝 Reg (${Number(m.registration_count || 0)})` : "";
+          const pmiTxt = m.is_pmi ? " • 🔑 PMI" : "";
+          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)} <span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(fmtLabel)}</span></span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))}${recTxt} • 👥 Max ${cap} • 🚪 ${rCount} Room${rCount > 1 ? "s" : ""} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))}${regTxt}${pmiTxt} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><a class="btn-link secondary" href="/api/meetings/${encodeURIComponent(m.id)}/ics" download="${escapeHtml(m.id)}.ics">📅 .ics</a><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
           item.querySelector(".copy-m-btn").onclick = (e) => copyText(link, e.target);
           item.querySelector(".join-m-btn").onclick = () => enterMeetingScreen(m.id, m.title);
           item.querySelector(".del-m-btn").onclick = async () => { await fetch(`/api/meetings/${encodeURIComponent(m.id)}`, { method: "DELETE" }); loadMeetings(); };
@@ -4758,6 +5063,160 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       } catch { meetingList.innerHTML = `<div class="meeting-sub">Failed to load meetings.</div>`; }
     }
+
+    async function loadUserPmi() {
+      if (!currentUser) { pmiBox?.classList.add("hidden"); return; }
+      try {
+        const res = await fetch("/api/pmi");
+        if (!res.ok) return;
+        const data = await res.json();
+        userPmiCode = data.pmi_code || "";
+        if (userPmiCode && pmiCodeText) {
+          pmiCodeText.textContent = userPmiCode;
+          pmiBox.classList.remove("hidden");
+        }
+      } catch {}
+    }
+    pmiCopyBtn?.addEventListener("click", (e) => { if (userPmiCode) copyText(getMeetingUrl(userPmiCode), e.currentTarget); });
+    pmiRegenBtn?.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/pmi/regenerate", { method: "POST" });
+        if (!res.ok) return;
+        const data = await res.json();
+        userPmiCode = data.pmi_code || "";
+        if (userPmiCode) {
+          pmiCodeText.textContent = userPmiCode;
+          showNoticeBanner(`🔑 New Personal Meeting ID generated: ${userPmiCode}`, "approved", 3000);
+        }
+      } catch {}
+    });
+
+    function addEventSessionBuilderRow(defTitle = "", defSpeaker = "", defFormat = "webinar") {
+      if (!eventSessionsBuilder) return;
+      const row = document.createElement("div");
+      row.className = "event-session-row";
+      row.innerHTML = `<input type="text" class="es-title" placeholder="Session Title (e.g. Keynote Stage)" value="${escapeHtml(defTitle)}" /><input type="text" class="es-speaker" placeholder="Speaker / Host" value="${escapeHtml(defSpeaker)}" /><select class="es-format"><option value="webinar"${defFormat === "webinar" ? " selected" : ""}>🎙️ Webinar</option><option value="regular"${defFormat === "regular" ? " selected" : ""}>💬 Regular Meeting</option><option value="large"${defFormat === "large" ? " selected" : ""}>🏟️ Large Meeting</option></select><button type="button" class="danger es-rm" style="padding:0.42rem 0.65rem;" title="Remove session">✕</button>`;
+      row.querySelector(".es-rm").onclick = () => { if (eventSessionsBuilder.children.length > 1) row.remove(); };
+      eventSessionsBuilder.appendChild(row);
+    }
+    if (eventSessionsBuilder && eventSessionsBuilder.children.length === 0) {
+      addEventSessionBuilderRow("Opening Keynote Stage", "Host", "webinar");
+      addEventSessionBuilderRow("Interactive Q&A & Breakout Lounge", "Team", "regular");
+    }
+    addEventSessionRowBtn?.addEventListener("click", () => addEventSessionBuilderRow("", "", "webinar"));
+
+    async function loadMyEvents() {
+      if (!currentUser || !myEventsCard) return;
+      try {
+        const res = await fetch("/api/events");
+        if (!res.ok) return;
+        const evs = await res.json();
+        myEventsCard.classList.toggle("hidden", evs.length === 0);
+        eventsList.innerHTML = "";
+        for (const ev of evs) {
+          const item = document.createElement("div"); item.className = "meeting-item";
+          const link = getEventUrl(ev.id);
+          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">🎪 ${escapeHtml(ev.title)} <span class="format-badge event">${Number(ev.session_count || 0)} Sessions</span></span><span class="meeting-sub">Event ID: <b>${escapeHtml(ev.id)}</b> • ${escapeHtml(formatDateTime(ev.starts_at))}</span></div><div class="row"><button class="secondary copy-ev-btn">Copy Link</button><button class="active open-ev-btn">Open Hub</button><button class="danger del-ev-btn">Delete</button></div>`;
+          item.querySelector(".copy-ev-btn").onclick = (e) => copyText(link, e.currentTarget);
+          item.querySelector(".open-ev-btn").onclick = () => { history.pushState({}, "", `/event/${encodeURIComponent(ev.id)}`); checkUrlRoute(); };
+          item.querySelector(".del-ev-btn").onclick = async () => { await fetch(`/api/events/${encodeURIComponent(ev.id)}`, { method: "DELETE" }); loadMyEvents(); };
+          eventsList.appendChild(item);
+        }
+      } catch {}
+    }
+    refreshEventsBtn?.addEventListener("click", loadMyEvents);
+
+    createEventBtn?.addEventListener("click", async () => {
+      if (!currentUser) { updateLobbyForAuth("Please sign in first to create an Event Hub."); return; }
+      const title = (eventTitleInput.value || "").trim() || "Fire-Hub Virtual Event";
+      const startsAt = eventTimeInput.value ? new Date(eventTimeInput.value).toISOString() : null;
+      const desc = (eventDescInput.value || "").trim();
+      const sessions = Array.from(eventSessionsBuilder.querySelectorAll(".event-session-row")).map((row) => ({
+        title: (row.querySelector(".es-title")?.value || "").trim() || "Session",
+        speaker: (row.querySelector(".es-speaker")?.value || "").trim() || getDisplayName(),
+        session_format: row.querySelector(".es-format")?.value || "webinar",
+        starts_at: startsAt
+      })).filter(s => s.title);
+      if (sessions.length === 0) return alert("Add at least 1 session to your Event Hub.");
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description: desc, host_name: getDisplayName(), starts_at: startsAt, sessions })
+      });
+      if (!res.ok) { alert("Could not create Event Hub."); return; }
+      const ev = await res.json();
+      const url = getEventUrl(ev.id);
+      if (Array.isArray(ev.sessions)) {
+        ev.sessions.forEach(s => { if (s.host_key) localStorage.setItem(`vc_host_key_${s.meeting_id}`, s.host_key); });
+      }
+      eventLinkBox.textContent = `Event Hub Created (${ev.sessions?.length || 0} sessions)! Link: ${url}`;
+      openEventHubBtn.onclick = () => { history.pushState({}, "", `/event/${encodeURIComponent(ev.id)}`); checkUrlRoute(); };
+      copyEventLinkBtn.onclick = (e) => copyText(url, e.currentTarget);
+      eventCreateResult.classList.remove("hidden");
+      eventTitleInput.value = ""; eventDescInput.value = "";
+      loadMyEvents();
+    });
+
+    eventHubBackBtn?.addEventListener("click", () => {
+      history.pushState({}, "", "/");
+      checkUrlRoute();
+    });
+
+    async function checkUrlForEvent(eventId) {
+      currentEventId = eventId;
+      directRoomCard.classList.add("hidden");
+      lobbyHomeSections.classList.add("hidden");
+      eventHubCard.classList.remove("hidden");
+      eventHubTitle.textContent = "Loading Event Hub...";
+      eventHubSessions.innerHTML = `<div class="meeting-sub">Loading sessions...</div>`;
+      try {
+        const res = await fetch(`/api/events/${encodeURIComponent(eventId)}`);
+        if (!res.ok) {
+          eventHubTitle.textContent = "Event Not Found";
+          eventHubMeta.textContent = "";
+          eventHubDesc.textContent = "This event hub does not exist or has been removed.";
+          eventHubSessions.innerHTML = "";
+          eventHubAddBox.classList.add("hidden");
+          return;
+        }
+        const ev = await res.json();
+        eventHubTitle.textContent = ev.title || "Event Hub";
+        eventHubMeta.textContent = `Hosted by ${ev.host_name || "Host"} • ${formatDateTime(ev.starts_at)} • ${ev.sessions?.length || 0} Sessions`;
+        eventHubDesc.textContent = ev.description || "";
+        const evUrl = getEventUrl(ev.id);
+        eventHubCopyBtn.onclick = (e) => copyText(evUrl, e.currentTarget);
+        eventHubSessions.innerHTML = "";
+        for (const s of (ev.sessions || [])) {
+          const item = document.createElement("div"); item.className = "meeting-item";
+          const fmt = s.session_format || "webinar";
+          const sUrl = getMeetingUrl(s.meeting_id);
+          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(s.title)} <span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(FORMAT_LABELS[fmt] || fmt)}</span></span><span class="meeting-sub">Speaker: <b>${escapeHtml(s.speaker || "Host")}</b> • Room: ${escapeHtml(s.meeting_id)} • ${escapeHtml(formatDateTime(s.starts_at))}</span></div><div class="row"><button class="secondary copy-es-btn">Copy Link</button><button class="active join-es-btn">Join Session</button></div>`;
+          item.querySelector(".copy-es-btn").onclick = (e) => copyText(sUrl, e.currentTarget);
+          item.querySelector(".join-es-btn").onclick = () => { history.pushState({}, "", `/room/${encodeURIComponent(s.meeting_id)}`); enterMeetingScreen(s.meeting_id, s.title); };
+          eventHubSessions.appendChild(item);
+        }
+        eventHubAddBox.classList.toggle("hidden", !ev.is_owner);
+        hubAddBtn.onclick = async () => {
+          const st = (hubAddTitle.value || "").trim() || "New Session";
+          const sp = (hubAddSpeaker.value || "").trim() || getDisplayName();
+          const sf = hubAddFormat.value || "webinar";
+          const r = await fetch(`/api/events/${encodeURIComponent(ev.id)}/sessions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title: st, speaker: sp, session_format: sf, starts_at: ev.starts_at })
+          });
+          if (r.ok) {
+            const added = await r.json();
+            if (added.host_key) localStorage.setItem(`vc_host_key_${added.meeting_id}`, added.host_key);
+            hubAddTitle.value = ""; hubAddSpeaker.value = "";
+            checkUrlForEvent(ev.id);
+          }
+        };
+      } catch {
+        eventHubTitle.textContent = "Could not load Event Hub";
+      }
+    }
+
     function showAuthNotice(msg, isError = false) {
       authErrorBox.classList.add("hidden");
       authInfoBox.classList.add("hidden");
@@ -4791,15 +5250,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           showAuthNotice("");
         }
         directRoomCard.classList.add("hidden");
+        eventHubCard.classList.add("hidden");
         lobbyHomeSections.classList.add("hidden");
-        const isRoomUrl = /^\/room\/([^/?#]+)\/?$/.test(location.pathname);
-        if (!isRoomUrl) {
+        pmiBox?.classList.add("hidden");
+        const isInviteUrl = /^\/(room|event)\/([^/?#]+)\/?$/.test(location.pathname);
+        if (!isInviteUrl) {
           try {
             sessionStorage.removeItem("vc_oauth_active");
             sessionStorage.removeItem("vc_oauth_next");
           } catch {}
         }
-        const subMsg = customNotice || (isRoomUrl ? "Please sign in to enter this meeting room." : "");
+        const subMsg = customNotice || (isInviteUrl ? "Please sign in to enter this meeting or event." : "");
         authSubtitle.textContent = subMsg;
         authSubtitle.classList.toggle("hidden", !subMsg);
         return;
@@ -4808,7 +5269,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try {
         const pendingActive = sessionStorage.getItem("vc_oauth_active") === "1";
         const pendingNext = sessionStorage.getItem("vc_oauth_next") || "";
-        if (pendingActive && !/^\/room\/([^/?#]+)\/?$/.test(location.pathname) && /^\/room\/([^/?#]+)\/?$/.test(pendingNext)) {
+        if (pendingActive && !/^\/(room|event)\/([^/?#]+)\/?$/.test(location.pathname) && /^\/(room|event)\/([^/?#]+)\/?$/.test(pendingNext)) {
           history.replaceState({}, "", pendingNext);
         }
         sessionStorage.removeItem("vc_oauth_active");
@@ -4831,8 +5292,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         localStorage.setItem("vc_display_name", currentUser.name);
         renderAvatarPreviews();
       }
+      loadUserPmi();
+      loadMyEvents();
       checkOwnerAccess();
-      checkUrlForRoom();
+      checkUrlRoute();
     }
 
     async function checkAuthStatus() {
@@ -4853,10 +5316,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     document.querySelectorAll(".oauth-btn[data-provider]").forEach((btn) => {
       btn.onclick = async () => {
         const provider = btn.dataset.provider.toLowerCase();
-        const roomMatch = location.pathname.match(/^\/room\/([^/?#]+)\/?$/);
-        const nextUrl = roomMatch ? `/room/${encodeURIComponent(decodeURIComponent(roomMatch[1]))}` : "/";
+        const inviteMatch = location.pathname.match(/^\/(room|event)\/([^/?#]+)\/?$/);
+        const nextUrl = inviteMatch ? `/${inviteMatch[1]}/${encodeURIComponent(decodeURIComponent(inviteMatch[2]))}` : "/";
         try {
-          if (roomMatch) {
+          if (inviteMatch) {
             sessionStorage.setItem("vc_oauth_next", nextUrl);
             sessionStorage.setItem("vc_oauth_active", "1");
           } else {
@@ -4881,6 +5344,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     logoutBtn.onclick = async () => {
       try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
       currentUser = null;
+      userPmiCode = "";
       localStorage.removeItem("vc_display_name");
       localStorage.removeItem("vc_avatar");
       localStorage.removeItem("vc_last_email");
@@ -4892,13 +5356,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     instantBtn.onclick = async () => {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before creating a meeting."); return; }
+      const fmt = instantFormat?.value || "regular";
+      const maxCap = Number(instantMaxUsers?.value || 100);
+      const usePmi = Boolean(instantUsePmiChk?.checked);
       const res = await fetch("/api/meetings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: `${getDisplayName()}'s Meeting`,
+          title: usePmi ? `${getDisplayName()}'s Personal Room` : `${getDisplayName()}'s ${fmt === "webinar" ? "Webinar" : "Meeting"}`,
           host_name: getDisplayName(),
           scheduled_at: null,
+          use_pmi: usePmi,
+          session_format: fmt,
+          max_participants: maxCap,
           num_rooms: Number(instantNumRooms.value || 1),
           duration_minutes: Number(instantDuration.value || 0),
           require_join_approval: instantJoinMode.value === "approval",
@@ -4921,14 +5391,20 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!iso) return "now"; const d = new Date(iso); if (isNaN(d)) return iso;
       return `${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })}`;
     }
-    function buildMeetingInviteText(title, scheduledAt, durationMinutes, url, numRooms = 1) {
+    function buildMeetingInviteText(title, scheduledAt, durationMinutes, url, numRooms = 1, fmt = "regular", recurrence = "none") {
       const rTxt = numRooms > 1 ? `\nRooms in link: ${numRooms} Rooms` : "";
-      return `Hello! I invite you to join my meeting online, this ${formatInviteDateTime(scheduledAt)}.\nMeeting: ${title || "Meeting"}\nDuration: ${formatDurationLabel(durationMinutes)}${rTxt}\nLink: ${url}`;
+      const fTxt = `\nFormat: ${FORMAT_LABELS[fmt] || "Regular Meeting"}`;
+      const recTxt = (recurrence && recurrence !== "none") ? `\nRepeats: ${recurrence}` : "";
+      return `Hello! I invite you to join my session online, this ${formatInviteDateTime(scheduledAt)}.\nTitle: ${title || "Meeting"}${fTxt}${recTxt}\nDuration: ${formatDurationLabel(durationMinutes)}${rTxt}\nLink: ${url}`;
     }
     schedBtn.onclick = async () => {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before scheduling a meeting."); return; }
       const title = schedTitle.value.trim() || "Scheduled Meeting", dtVal = schedTime.value;
       if (!dtVal) return alert("Please pick a date and time to schedule.");
+      const fmt = schedFormat?.value || "regular";
+      const maxCap = Number(schedMaxUsers?.value || 100);
+      const recurrence = schedRecurrence?.value || "none";
+      const reqReg = Boolean(schedRegChk?.checked);
       const res = await fetch("/api/meetings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4936,6 +5412,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           title,
           host_name: getDisplayName(),
           scheduled_at: new Date(dtVal).toISOString(),
+          session_format: fmt,
+          max_participants: maxCap,
+          recurrence,
+          require_registration: reqReg,
           num_rooms: Number(schedNumRooms.value || 1),
           duration_minutes: Number(schedDuration.value || 0),
           require_join_approval: schedJoinMode.value === "approval",
@@ -4952,15 +5432,35 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
       const meetingUrl = getMeetingUrl(meeting.id);
-      schedLinkBox.textContent = `Scheduled (${Number(meeting.num_rooms || 1)} Room${Number(meeting.num_rooms || 1) > 1 ? "s" : ""}, ${formatDurationLabel(meeting.duration_minutes)})! Link: ${meetingUrl}`;
-      schedInviteMsg.value = buildMeetingInviteText(meeting.title, meeting.scheduled_at, meeting.duration_minutes, meetingUrl, Number(meeting.num_rooms || 1));
+      schedLinkBox.textContent = `Scheduled (${FORMAT_LABELS[fmt] || "Meeting"}, Max ${maxCap}, ${formatDurationLabel(meeting.duration_minutes)})! Link: ${meetingUrl}`;
+      schedInviteMsg.value = buildMeetingInviteText(meeting.title, meeting.scheduled_at, meeting.duration_minutes, meetingUrl, Number(meeting.num_rooms || 1), fmt, recurrence);
       schedStartBtn.onclick = () => { history.pushState({}, "", `/room/${encodeURIComponent(meeting.id)}`); enterMeetingScreen(meeting.id, meeting.title); };
       schedCopyInviteBtn.onclick = (e) => copyText(schedInviteMsg.value, e.currentTarget);
       schedCopyBtn.onclick = (e) => copyText(meetingUrl, e.currentTarget);
+      if (schedIcsBtn) {
+        schedIcsBtn.href = `/api/meetings/${encodeURIComponent(meeting.id)}/ics`;
+        schedIcsBtn.download = `${meeting.id}.ics`;
+      }
       schedResult.classList.remove("hidden"); schedTitle.value = "";
       if (isMainHostServer) loadMeetings();
     };
     refreshListBtn.onclick = loadMeetings; refreshRecBtn.onclick = loadRecordings;
+
+    async function checkUrlRoute() {
+      if (!currentUser) {
+        directRoomCard.classList.add("hidden");
+        eventHubCard.classList.add("hidden");
+        lobbyHomeSections.classList.add("hidden");
+        return;
+      }
+      const evMatch = location.pathname.match(/^\/event\/([^/?#]+)\/?$/);
+      if (evMatch) {
+        await checkUrlForEvent(decodeURIComponent(evMatch[1]));
+        return;
+      }
+      eventHubCard.classList.add("hidden");
+      await checkUrlForRoom();
+    }
 
     async function checkUrlForRoom() {
       if (!currentUser) {
@@ -4973,29 +5473,132 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lobbyHomeSections.classList.add("hidden");
       const roomId = decodeURIComponent(match[1]);
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
-      let meeting = { id: roomId, title: `Room ${roomId}`, scheduled_at: null, duration_minutes: 0, num_rooms: 1, require_join_approval: false, chat_view_mode: "standard" };
+      let meeting = { id: roomId, title: `Room ${roomId}`, scheduled_at: null, duration_minutes: 0, num_rooms: 1, require_join_approval: false, chat_view_mode: "standard", session_format: "regular", max_participants: 100, recurrence: "none", require_registration: false, is_registered: true, is_pmi: false };
       try {
         const res = await fetch(`/api/meetings/${encodeURIComponent(roomId)}`);
         if (res.ok) meeting = await res.json();
       } catch {}
-      directRoomCard.classList.remove("hidden"); directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
+      directRoomCard.classList.remove("hidden");
+      directRoomTitle.textContent = meeting.title || `Room ${roomId}`;
+      const fmt = meeting.session_format || "regular";
+      const cap = Number(meeting.max_participants || 100);
       const rCount = Number(meeting.num_rooms || 1);
+      if (directRoomBadges) {
+        directRoomBadges.innerHTML = `<span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(FORMAT_LABELS[fmt] || "Regular")}</span><span class="format-badge">👥 Max ${cap}</span>${meeting.is_pmi ? `<span class="format-badge">🔑 PMI</span>` : ""}${meeting.recurrence && meeting.recurrence !== "none" ? `<span class="format-badge">🔁 ${escapeHtml(meeting.recurrence)}</span>` : ""}`;
+      }
       const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes), ct = meeting.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : "";
       const rt = rCount > 1 ? ` • 🚪 ${rCount} Rooms` : "";
       directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt}${rt} • ${jt}${ct}` : `Meeting Code: ${roomId} • Duration: ${dt}${rt} • ${jt}${ct}`;
       directRoomLink.textContent = getMeetingUrl(roomId);
+      if (directIcsBtn) {
+        directIcsBtn.href = `/api/meetings/${encodeURIComponent(roomId)}/ics`;
+        directIcsBtn.download = `${roomId}.ics`;
+      }
+
+      const needsReg = Boolean(meeting.require_registration && !meeting.is_registered && !meeting.is_host_owner);
+      if (directRegBox) {
+        directRegBox.classList.toggle("hidden", !needsReg);
+        if (needsReg && regNameInput && !regNameInput.value) regNameInput.value = getDisplayName();
+      }
+      directJoinBtn.classList.toggle("hidden", needsReg);
+      if (directRegBtn) {
+        directRegBtn.onclick = async () => {
+          const rName = (regNameInput?.value || getDisplayName()).trim() || "Guest";
+          const rNote = (regNoteInput?.value || "").trim();
+          const r = await fetch(`/api/meetings/${encodeURIComponent(roomId)}/register`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: rName, note: rNote })
+          });
+          if (!r.ok) { alert("Registration failed."); return; }
+          if (regNameInput.value.trim()) { nameInput.value = regNameInput.value.trim(); localStorage.setItem("vc_display_name", nameInput.value.trim()); renderAvatarPreviews(); }
+          directRegBox.classList.add("hidden");
+          directJoinBtn.classList.remove("hidden");
+        };
+      }
       directJoinBtn.onclick = () => enterMeetingScreen(roomId, meeting.title);
       directCopyBtn.onclick = (e) => copyText(getMeetingUrl(roomId), e.target);
     }
     joinBtn.onclick = async () => {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before joining a room."); return; }
-      const val = roomInput.value.trim(); if (!val) return alert("Enter a meeting code or room name.");
+      const val = roomInput.value.trim(); if (!val) return alert("Enter a meeting code or room/event link.");
+      const evMatch = val.match(/\/event\/([^/?#]+)/);
+      if (evMatch) {
+        const evId = decodeURIComponent(evMatch[1]);
+        history.pushState({}, "", `/event/${encodeURIComponent(evId)}`);
+        checkUrlRoute();
+        return;
+      }
       const match = val.match(/\/room\/([^/?#]+)/), roomId = decodeURIComponent(match ? match[1] : val);
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) return alert("Meeting code must be 3–64 characters (letters, numbers, -, _, . only).");
       let title = `Room ${roomId}`;
       try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
       history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
     };
+
+    /* --- Q&A Drawer Logic --- */
+    function updateQaBadge() {
+      const total = qaItems.length;
+      if (qaCountHdr) qaCountHdr.textContent = String(total);
+      if (qaBadge) {
+        const showUnread = unreadQa > 0 && qaPanel.classList.contains("hidden");
+        qaBadge.textContent = String(unreadQa);
+        qaBadge.classList.toggle("hidden", !showUnread);
+      }
+    }
+    function renderQaList() {
+      if (!qaList) return;
+      updateQaBadge();
+      if (qaPanel.classList.contains("hidden")) return;
+      qaList.innerHTML = "";
+      if (qaItems.length === 0) {
+        qaList.innerHTML = `<div class="meeting-sub" style="text-align:center;padding:1.25rem 0.5rem;">No questions yet. Attendees and participants can ask questions here!</div>`;
+        return;
+      }
+      const canAnswer = Boolean((isHost && currentHostId === clientId) || myWebinarRole === "panelist" || sessionFormat !== "webinar");
+      const sorted = [...qaItems].sort((a, b) => (Number(a.answered) - Number(b.answered)) || ((b.upvotes?.length || 0) - (a.upvotes?.length || 0)));
+      const frag = document.createDocumentFragment();
+      for (const q of sorted) {
+        const card = document.createElement("div");
+        card.className = `qa-card${q.answered ? " answered" : ""}`;
+        const upList = Array.isArray(q.upvotes) ? q.upvotes : [];
+        const hasUp = upList.includes(clientId);
+        card.innerHTML = `<div class="qa-meta"><span><b>${escapeHtml(q.sender_name || "Anonymous")}</b></span><span>${q.answered ? "✅ Answered" : "⏳ Open"}</span></div><div class="qa-text">${escapeHtml(q.text || "")}</div>${q.answer_text ? `<div class="qa-answer-box"><b>${escapeHtml(q.answer_by || "Host")}:</b> ${escapeHtml(q.answer_text)}</div>` : ""}<div class="qa-actions"><button type="button" class="qa-upvote-btn${hasUp ? " upvoted" : ""}">👍 ${upList.length}</button><div class="row" style="gap:4px;">${canAnswer ? `<button type="button" class="secondary qa-ans-btn" style="padding:0.22rem 0.55rem;font-size:0.74rem;">${q.answer_text ? "✏️ Edit" : "💬 Answer"}</button>` : ""}${isHost && currentHostId === clientId ? `<button type="button" class="danger qa-del-btn" style="padding:0.22rem 0.5rem;font-size:0.74rem;">🗑️</button>` : ""}</div></div>`;
+        card.querySelector(".qa-upvote-btn").onclick = () => sendSignal({ type: "qa_upvote", qa_id: q.id });
+        const ansBtn = card.querySelector(".qa-ans-btn");
+        if (ansBtn) {
+          ansBtn.onclick = () => {
+            const ans = prompt("Enter your answer:", q.answer_text || "");
+            if (ans !== null && ans.trim()) sendSignal({ type: "qa_answer", qa_id: q.id, answer_text: ans.trim().slice(0, 1000) });
+          };
+        }
+        const delBtn = card.querySelector(".qa-del-btn");
+        if (delBtn) delBtn.onclick = () => sendSignal({ type: "qa_delete", qa_id: q.id });
+        frag.appendChild(card);
+      }
+      qaList.appendChild(frag);
+    }
+    toggleQaBtn?.addEventListener("click", () => {
+      const opening = qaPanel.classList.contains("hidden");
+      qaPanel.classList.toggle("hidden", !opening);
+      if (opening) {
+        participantsPanel.classList.add("hidden");
+        chatPanel.classList.add("hidden");
+        controlsDock.classList.remove("more-open");
+        micPopover.classList.add("hidden");
+        unreadQa = 0;
+        renderQaList();
+      }
+      updateQaBadge();
+    });
+    closeQaBtn?.addEventListener("click", () => { qaPanel.classList.add("hidden"); updateQaBadge(); });
+    sendQaBtn?.addEventListener("click", () => {
+      const txt = (qaInput.value || "").trim();
+      if (!txt) return;
+      sendSignal({ type: "qa_submit", text: txt.slice(0, 800), anonymous: Boolean(qaAnonChk?.checked) });
+      qaInput.value = "";
+    });
+    qaInput?.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendQaBtn.click(); } });
 
     function getTotalUnreadPrivate() {
       return Object.values(unreadDmByUser).reduce((sum, n) => sum + (Number(n) || 0), 0);
@@ -5219,7 +5822,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     toggleChatBtn.onclick = () => {
       const opening = chatPanel.classList.contains("hidden"); chatPanel.classList.toggle("hidden", !opening);
       if (opening) {
-        participantsPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit();
+        participantsPanel.classList.add("hidden"); qaPanel.classList.add("hidden"); controlsDock.classList.remove("more-open"); micPopover.classList.add("hidden"); syncPeersFromLiveKit();
         if (activeChatTab === "public") unreadPublic = 0;
         else {
           refreshDmDropdown();
@@ -5563,7 +6166,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const coeff = targetGain > this.gain ? 0.018 : (remoteActive ? 0.006 : 0.0025);
             this.gain += (targetGain - this.gain) * coeff;
 
-            /* Feedback squeal / sustained oscillation suppressor */
             if (ax > 0.45 || (remoteActive && this.env > 0.22)) {
               this.sustainSamples++;
               if (this.sustainSamples > Math.round(sampleRate * 0.09)) {
@@ -5938,7 +6540,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         ? "Preset: Normal (Disabled by Host)"
         : `Preset: ${info.label}${antiFeedbackEnabled ? " • 🛡️ Anti-FB" : ""}${strictHostNote}`;
       vfxMicState.textContent = micEnabled ? (fxActive ? "🎙️ FX Live" : (hdVoiceEnabled || antiFeedbackEnabled ? "✨ HD Mic Live" : "🎤 Mic Live")) : "🔇 Mic Off";
-      vfxEnableMicBtn.classList.toggle("hidden", micEnabled);
+      vfxEnableMicBtn.classList.toggle("hidden", micEnabled || (sessionFormat === "webinar" && myWebinarRole === "attendee"));
       if (voiceFxBtn) {
         voiceFxBtn.classList.toggle("active", fxActive || antiFeedbackEnabled);
         voiceFxBtn.textContent = lockedByHost ? "🔒 Voice FX (Off)" : "🎙️ Voice FX";
@@ -6002,6 +6604,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     vfxResetBtn.onclick = async () => { voicePreset = "none"; voicePitch = 0; voiceMonitorSelf = false; antiFeedbackEnabled = true; hdVoiceEnabled = true; saveVoiceFxPrefs(); await syncLiveMicOutput(); };
 
     async function enableMicrophone() {
+      if (sessionFormat === "webinar" && myWebinarRole === "attendee") {
+        showNoticeBanner("👁️ You are a Webinar Attendee (listen-only). Ask the host to promote you to Panelist to speak.", "", 3500);
+        return false;
+      }
       if (!navigator.mediaDevices?.getUserMedia) { showNoticeBanner("❌ Microphone is not supported in this browser. Using Computer Speaker Only.", "denied"); return false; }
       try {
         if (!rawMicStream || !rawMicStream.active || rawMicStream.getAudioTracks()[0]?.readyState === "ended") {
@@ -6293,6 +6899,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     fxMirrorChk.onchange = () => { camMirror = fxMirrorChk.checked; saveCamFxPrefs(); syncLiveCameraOutput(); };
     fxResetBtn.onclick = () => { camBgMode = "none"; camStyle = "none"; camEffect = "none"; camMirror = false; saveCamFxPrefs(); syncLiveCameraOutput(); };
     async function enableCamera() {
+      if (sessionFormat === "webinar" && myWebinarRole === "attendee") {
+        showNoticeBanner("👁️ You are a Webinar Attendee (view-only). Ask the host to promote you to Panelist to share video.", "", 3500);
+        return false;
+      }
       if (!(await checkDeviceExists("videoinput"))) { showNoticeBanner("❌ No camera found on this device.", "denied", 5000); return false; }
       wantCamOnJoin = true; camEnabled = true;
       try {
@@ -6384,6 +6994,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       await hideScreenStage(); updateControlButtons();
     }
     async function launchDisplayMedia() {
+      if (sessionFormat === "webinar" && myWebinarRole === "attendee") {
+        showNoticeBanner("👁️ Only Host & Panelists can share screens in a Webinar.", "", 3500);
+        return;
+      }
       if (!lkRoom) return;
       if (lkRoom.state !== "connected") { showNoticeBanner("⚠️ Video server (LiveKit) is not connected yet — cannot share screen.", "denied", 4000); return; }
       const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
@@ -6460,8 +7074,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lkRoom.on(LivekitClient.RoomEvent.Reconnecting, () => { if (!isLeavingCall) showNoticeBanner("🔄 Reconnecting media...", "waiting-req", 2500); });
       lkRoom.on(LivekitClient.RoomEvent.Reconnected, () => {
         showNoticeBanner("✅ Reconnected!", "approved", 2000);
-        if (wantMicOnJoin && !lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone)?.track) enableMicrophone();
-        if (wantCamOnJoin && !lkRoom.localParticipant.isCameraEnabled) enableCamera();
+        if (wantMicOnJoin && !(sessionFormat === "webinar" && myWebinarRole === "attendee") && !lkRoom.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone)?.track) enableMicrophone();
+        if (wantCamOnJoin && !(sessionFormat === "webinar" && myWebinarRole === "attendee") && !lkRoom.localParticipant.isCameraEnabled) enableCamera();
         scheduleSubscriptionSync(true);
       });
       lkRoom.on(LivekitClient.RoomEvent.TrackSubscriptionFailed, (trackSid, participant, reason) => {
@@ -6598,8 +7212,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (lv.srcObject !== fxStream && !rawCamStream?.getVideoTracks().includes(lv.srcObject.getVideoTracks()[0])) lv.srcObject.getTracks().forEach(t => t.stop());
         lv.srcObject = null;
       }
-      if (wantMicOnJoin) await enableMicrophone();
-      if (wantCamOnJoin) await enableCamera();
+      if (wantMicOnJoin && !(sessionFormat === "webinar" && myWebinarRole === "attendee")) await enableMicrophone();
+      if (wantCamOnJoin && !(sessionFormat === "webinar" && myWebinarRole === "attendee")) await enableCamera();
 
       for (const participant of lkRoom.remoteParticipants.values()) {
         const pid = participant.identity;
@@ -6613,19 +7227,37 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
     function updateControlButtons() {
       const strictHost = Boolean(isHost && currentHostId === clientId);
+      const isWebinarAttendee = sessionFormat === "webinar" && myWebinarRole === "attendee" && !strictHost;
+
+      if (formatBadgePill) {
+        formatBadgePill.classList.toggle("hidden", sessionFormat === "regular");
+        formatBadgePill.className = `role-pill ${sessionFormat === "webinar" ? "webinar" : "large"}${sessionFormat === "regular" ? " hidden" : ""}`;
+        formatBadgePill.textContent = sessionFormat === "webinar" ? "🎙️ Webinar" : `🏟️ Large (${maxUsersInRoom})`;
+      }
+      if (webinarRolePill) {
+        const showRole = sessionFormat === "webinar" && !strictHost;
+        webinarRolePill.classList.toggle("hidden", !showRole);
+        webinarRolePill.className = `role-pill ${myWebinarRole === "panelist" ? "panelist" : "attendee"}${!showRole ? " hidden" : ""}`;
+        webinarRolePill.textContent = myWebinarRole === "panelist" ? "🎙️ Panelist" : "👁️ Attendee";
+      }
+
       useMicBtn.classList.toggle("selected-mic", micEnabled); useSpeakerBtn.classList.toggle("selected-speaker", !micEnabled);
-      micMainBtn.innerHTML = micEnabled
-        ? ((canUseVoiceChanger() && (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1))
-            ? '🎙️ <span class="hide-sm">Mic FX</span> ▾'
-            : (antiFeedbackEnabled ? '🎤 <span class="hide-sm">HD Mic</span> ▾' : '🎤 <span class="hide-sm">Mic</span> ▾'))
-        : '🔇 <span class="hide-sm">Speaker</span> ▾';
-      micMainBtn.classList.toggle("active", micEnabled); micMainBtn.classList.toggle("meet-blue", !micEnabled);
-      micMainBtn.title = micEnabled ? "HD Anti-Feedback Microphone On (tap for options)" : "Speaker Only / Mic Off (tap to enable Microphone)";
+      micMainBtn.disabled = isWebinarAttendee;
+      micMainBtn.innerHTML = isWebinarAttendee
+        ? '👁️ <span class="hide-sm">Listen</span>'
+        : (micEnabled
+            ? ((canUseVoiceChanger() && (voicePreset !== "none" || Math.abs(voicePitch) >= 0.1))
+                ? '🎙️ <span class="hide-sm">Mic FX</span> ▾'
+                : (antiFeedbackEnabled ? '🎤 <span class="hide-sm">HD Mic</span> ▾' : '🎤 <span class="hide-sm">Mic</span> ▾'))
+            : '🔇 <span class="hide-sm">Speaker</span> ▾');
+      micMainBtn.classList.toggle("active", micEnabled && !isWebinarAttendee);
+      micMainBtn.classList.toggle("meet-blue", !micEnabled && !isWebinarAttendee);
+      micMainBtn.title = isWebinarAttendee ? "Webinar Attendee (View-Only — ask host to promote you to Panelist)" : (micEnabled ? "HD Anti-Feedback Microphone On (tap for options)" : "Speaker Only / Mic Off (tap to enable Microphone)");
       muteSpeakerBtn.textContent = speakerMuted ? "🔇" : "🔊"; muteSpeakerBtn.title = speakerMuted ? "Speaker Muted (tap to unmute)" : "Mute Speaker Audio";
       muteSpeakerBtn.classList.toggle("danger", speakerMuted);
       wakeLockBtn.textContent = keepAwakeEnabled ? "🔆 Awake: On" : "🌙 Awake: Off"; wakeLockBtn.classList.toggle("active", keepAwakeEnabled); wakeLockBtn.classList.toggle("secondary", !keepAwakeEnabled);
       pipBtn.textContent = isPipActive ? "🪟 Exit Float" : "🪟 Float Screen"; pipBtn.classList.toggle("active", isPipActive); pipBtn.classList.toggle("secondary", !isPipActive);
-      camBtn.disabled = false; camBtn.textContent = "📷"; camBtn.title = camEnabled ? "Turn Off Camera" : "Turn On Camera"; camBtn.classList.toggle("active", camEnabled);
+      camBtn.disabled = isWebinarAttendee; camBtn.textContent = "📷"; camBtn.title = isWebinarAttendee ? "Webinar Attendee (Video disabled — host/panelists only)" : (camEnabled ? "Turn Off Camera" : "Turn On Camera"); camBtn.classList.toggle("active", camEnabled && !isWebinarAttendee);
       modalCamBtn.textContent = camEnabled ? "📷 Disable Camera" : "📷 Enable Camera"; modalCamBtn.classList.toggle("active", camEnabled); modalCamBtn.classList.toggle("secondary", !camEnabled);
       ccBtn.textContent = captionsEnabled ? "💬 CC: On" : "💬 CC: Off"; ccBtn.classList.toggle("active", captionsEnabled); ccBtn.classList.toggle("secondary", !captionsEnabled);
       hostBadge.classList.toggle("hidden", !strictHost);
@@ -6675,13 +7307,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
       screenBtn.classList.remove("active", "warning", "meet-blue", "hidden"); screenBtn.classList.add("icon-only");
       if (!navigator.mediaDevices?.getDisplayMedia) screenBtn.classList.add("hidden");
+      else if (isWebinarAttendee) { screenBtn.disabled = true; screenBtn.textContent = "🔒"; screenBtn.title = "Only Host & Panelists can share screens in a Webinar"; }
       else if (isSharingScreen) { screenBtn.disabled = false; screenBtn.classList.remove("icon-only"); screenBtn.textContent = "🖥️ Stop"; screenBtn.title = "Stop Sharing Screen"; screenBtn.classList.add("active"); }
       else if (someoneElseSharing) { screenBtn.disabled = true; screenBtn.textContent = "🔒"; screenBtn.title = `${activeSharerName || "Someone"} is sharing`; document.getElementById("approved-banner")?.remove(); }
       else if (screenRequestPending) { screenBtn.disabled = true; screenBtn.textContent = "⏳"; screenBtn.title = "Waiting for Host approval..."; }
       else if (requireScreenApproval && !strictHost && !screenShareApproved) { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Request Screen Share"; screenBtn.classList.add("warning"); }
       else if (screenShareApproved) { screenBtn.disabled = false; screenBtn.classList.remove("icon-only"); screenBtn.textContent = "🖥️ Share"; screenBtn.title = "Approved — Share Screen Now"; screenBtn.classList.add("active"); }
       else { screenBtn.disabled = false; screenBtn.textContent = "🖥️"; screenBtn.title = "Present / Share Screen"; }
-      updateWhiteboardUI(); updateFxModalUI(); updateVoiceFxModalUI(); updateChatSoundUI(); scheduleParticipantsRender();
+      updateWhiteboardUI(); updateFxModalUI(); updateVoiceFxModalUI(); updateChatSoundUI(); updateQaBadge(); scheduleParticipantsRender();
     }
     hostRecordBtn.onclick = async () => { if (!isHost || currentHostId !== clientId) return; controlsDock.classList.remove("more-open"); if (isRecordingLocally) await stopHostRecording(true); else await startHostRecording(); };
     hostLockRoomBtn.onclick = () => { if (isHost && currentHostId === clientId) sendSignal({ type: "set_room_locked", locked: !roomLocked }); };
@@ -6697,6 +7330,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     modalCamBtn.onclick = async () => { if (camEnabled) await disableCamera(); else await enableCamera(); };
     modalMicBtn.onclick = async () => { pushMeetingBackGuard(); startBackgroundKeepalive(); ensurePipStreamStarted(); await enableMicrophone(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
     modalSpeakerBtn.onclick = async () => { pushMeetingBackGuard(); startBackgroundKeepalive(); ensurePipStreamStarted(); await useSpeakerOnly(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); };
+    modalAttendeeBtn?.addEventListener("click", async () => { pushMeetingBackGuard(); startBackgroundKeepalive(); ensurePipStreamStarted(); await useSpeakerOnly(); joinOptionsOverlay.classList.add("hidden"); connectToRoomSocket(false); requestWakeLock(); });
     cancelWaitingBtn.onclick = () => { performLeaveMeeting(); };
     hostPolicyBtn.onclick = () => { if (isHost) sendSignal({ type: "set_screen_policy", require_approval: !requireScreenApproval }); };
     if (hostVoiceFxBtn) {
@@ -6737,6 +7371,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     screenBtn.onclick = async () => {
       controlsDock.classList.remove("more-open");
+      if (sessionFormat === "webinar" && myWebinarRole === "attendee") { showNoticeBanner("👁️ Only Host & Panelists can share screens in a Webinar.", "", 3500); return; }
       if (isSharingScreen) { await stopScreenShare(true); return; }
       if (activeSharer && activeSharer !== clientId) { showNoticeBanner(`${activeSharerName || "Another user"} is currently sharing.`, "denied"); return; }
       if (requireScreenApproval && !isHost && !screenShareApproved) {
@@ -6781,6 +7416,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function enterMeetingScreen(roomId, title) {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email to enter this meeting."); return; }
       currentRoomId = roomId; currentMeetingTitle = title || `Room ${roomId}`;
+      sessionFormat = "regular"; myWebinarRole = "host"; panelistIds = new Set(); qaItems = []; unreadQa = 0; requireRegistration = false; meetingRecurrence = "none";
       numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; allowVoiceChanger = true;
       isLeavingCall = false; wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; hasJoinedRoom = false; rejoinToken = ""; uploadToken = ""; roomLocked = false;
       waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; appliedTrackQuality.clear(); audioLastSpokeAt.clear();
@@ -6795,6 +7431,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       renderAvatarPreviews(); lobbyView.classList.add("hidden"); callView.classList.remove("hidden");
       callTitleText.textContent = currentMeetingTitle; callSub.textContent = `Code: ${roomId} • Link: ${getMeetingUrl(roomId)}`;
       joinModalTitle.textContent = `Join "${currentMeetingTitle}"`;
+      if (joinModalDesc) joinModalDesc.textContent = "Select how you want to join this meeting. HD Anti-Feedback is enabled so you can safely use mic + speaker.";
+      modalMicBtn.classList.remove("hidden"); modalSpeakerBtn.classList.remove("hidden"); modalAttendeeBtn?.classList.add("hidden"); modalMediaHr?.classList.remove("hidden"); modalMediaRow?.classList.remove("hidden");
       refreshDmDropdown(); ensureVideoTile("local");
       setTilePlaceholder("local", false, "Camera Disabled"); applyViewMode(currentViewMode); updateControlButtons();
       joinOptionsOverlay.classList.remove("hidden");
@@ -6870,6 +7508,37 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           return;
         }
 
+        if (msg.type === "role_updated") {
+          const newRole = msg.role || "attendee";
+          myWebinarRole = newRole;
+          if (Array.isArray(msg.panelists)) panelistIds = new Set(msg.panelists);
+          if (newRole === "attendee") {
+            if (micEnabled || wantMicOnJoin) await useSpeakerOnly();
+            if (camEnabled || wantCamOnJoin) await disableCamera();
+            if (isSharingScreen) await stopScreenShare(false);
+            showNoticeBanner("👁️ You are now a view-only Webinar Attendee.", "", 4000);
+          } else if (newRole === "panelist") {
+            showNoticeBanner("🎙️ Host promoted you to Webinar Panelist! You can now use Mic, Camera & Screen Share.", "approved", 5000);
+          }
+          renderVisibleTiles(); updateControlButtons(); scheduleParticipantsRender();
+          if (msg.livekit_url && msg.livekit_token) await connectLiveKit(msg.livekit_url, msg.livekit_token);
+          return;
+        }
+        if (msg.type === "qa_added" && msg.item) {
+          qaItems.push(msg.item);
+          if (qaPanel.classList.contains("hidden") && msg.item.sender !== clientId) unreadQa++;
+          renderQaList(); updateQaBadge(); return;
+        }
+        if (msg.type === "qa_updated" && msg.item) {
+          const idx = qaItems.findIndex(q => q.id === msg.item.id);
+          if (idx >= 0) qaItems[idx] = msg.item; else qaItems.push(msg.item);
+          renderQaList(); updateQaBadge(); return;
+        }
+        if (msg.type === "qa_deleted" && msg.qa_id) {
+          qaItems = qaItems.filter(q => q.id !== msg.qa_id);
+          renderQaList(); updateQaBadge(); return;
+        }
+
         if (msg.type === "waiting_user_joined") {
           if (isHost) { waitingUsers[msg.user.id] = msg.user; waitingCount = Object.keys(waitingUsers).length; playWaitingKnockSound(); showWaitingUserBanner(msg.user); scheduleParticipantsRender(); }
         } else if (msg.type === "waiting_list") {
@@ -6940,6 +7609,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (msg.upload_token) uploadToken = msg.upload_token;
           isHost = Boolean(msg.is_host); currentHostId = msg.host_id || null;
           if (isHost && msg.host_secret) { try { sessionStorage.setItem(`vc_host_key_${currentRoomId}`, msg.host_secret); } catch {} }
+          sessionFormat = msg.session_format || "regular";
+          myWebinarRole = msg.my_role || (isHost ? "host" : (sessionFormat === "webinar" ? "attendee" : "host"));
+          panelistIds = new Set(Array.isArray(msg.panelists) ? msg.panelists : []);
+          requireRegistration = Boolean(msg.require_registration);
+          meetingRecurrence = msg.recurrence || "none";
+          if (Array.isArray(msg.qa_items)) qaItems = msg.qa_items;
+          if (sessionFormat === "webinar" && myWebinarRole === "attendee" && !isHost) {
+            if (micEnabled || wantMicOnJoin) await useSpeakerOnly();
+            if (camEnabled || wantCamOnJoin) await disableCamera();
+            if (!isReconnect) showNoticeBanner("🎙️ Joined Webinar as View-Only Attendee. Use 💬 Chat or ❓ Q&A to interact!", "", 5000);
+          }
           numRoomsInMeeting = Math.max(1, Number(msg.num_rooms || 1));
           currentSubRoom = Number(msg.sub_room || 0);
           if (!isReconnect && currentSubRoom > 0) {
@@ -6949,7 +7629,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked); autoRecordOnJoin = Boolean(msg.auto_record);
           allowVoiceChanger = msg.allow_voice_changer !== false;
           await enforceVoiceChangerPolicy(!isReconnect);
-          activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 500;
+          activeSharer = msg.active_sharer || null; activeSharerName = msg.active_sharer_name || null; waitingCount = msg.waiting_count || 0; maxUsersInRoom = msg.max_users || 100;
           syncMeetingCountdown(msg.ends_at || null, msg.server_now || null);
           wbOpen = Boolean(msg.whiteboard_open); wbLocked = Boolean(msg.whiteboard_locked); wbHistory = Array.isArray(msg.whiteboard_strokes) ? msg.whiteboard_strokes : []; redrawWhiteboard();
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
@@ -6959,7 +7639,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (msg.entry_bell_ringtone && BELL_RINGTONES[msg.entry_bell_ringtone]) entryBellRingtone = msg.entry_bell_ringtone;
           applyChatViewMode(msg.chat_view_mode || "standard");
           if (!isReconnect && chatViewMode === "discord" && window.innerWidth > 900) {
-            chatPanel.classList.remove("hidden"); participantsPanel.classList.add("hidden");
+            chatPanel.classList.remove("hidden"); participantsPanel.classList.add("hidden"); qaPanel.classList.add("hidden");
             unreadPublic = 0; unreadPrivate = 0; updateUnreadBadges();
           }
 
@@ -6976,12 +7656,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             peerNames[user.id] = user.name; peerAvatarVers[user.id] = user.avatar_v || peerAvatarVers[user.id] || "";
             if (!tileOrder.includes(user.id)) tileOrder.push(user.id);
           }
-          renderVisibleTiles(); scheduleDmRefresh(); updateControlButtons(); updateDiscordHeaderAndInput();
+          renderVisibleTiles(); renderQaList(); scheduleDmRefresh(); updateControlButtons(); updateDiscordHeaderAndInput();
           if (msg.livekit_url && msg.livekit_token && (!lkRoom || lkRoom.state === "disconnected")) await connectLiveKit(msg.livekit_url, msg.livekit_token);
         } else if (msg.type === "room_policy") {
           const prevSharer = activeSharer;
           const prevAllowVfx = allowVoiceChanger;
           isHost = msg.host_id === clientId; currentHostId = msg.host_id || null;
+          if (msg.session_format) sessionFormat = msg.session_format;
+          if (Array.isArray(msg.panelists)) panelistIds = new Set(msg.panelists);
+          if (sessionFormat === "webinar") {
+            myWebinarRole = (isHost && currentHostId === clientId) ? "host" : (panelistIds.has(clientId) ? "panelist" : "attendee");
+          }
+          if (typeof msg.max_users === "number") maxUsersInRoom = msg.max_users;
           if (typeof msg.num_rooms === "number") numRoomsInMeeting = Math.max(1, msg.num_rooms);
           if (typeof msg.rooms_allow_switch === "boolean") roomsAllowSelfSwitch = msg.rooms_allow_switch;
           requireScreenApproval = Boolean(msg.require_screen_approval); requireJoinApproval = Boolean(msg.require_join_approval); roomLocked = Boolean(msg.room_locked);
@@ -7007,7 +7693,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           if (msg.entry_bell_ringtone && BELL_RINGTONES[msg.entry_bell_ringtone]) entryBellRingtone = msg.entry_bell_ringtone;
           updateRecordingUI(Boolean(msg.is_recording), msg.recording_by || "Host");
           if (!requireScreenApproval) { screenRequestPending = false; screenShareApproved = false; pendingScreenRequests = {}; }
-          updateControlButtons();
+          renderVisibleTiles(); updateControlButtons();
         } else if (msg.type === "wb_toggle") { wbOpen = Boolean(msg.open); updateWhiteboardUI(); if (wbOpen) { redrawWhiteboard(); showNoticeBanner(`🎨 ${msg.by || "Someone"} opened the whiteboard.`, "", 2500); } }
         else if (msg.type === "wb_lock") { wbLocked = Boolean(msg.locked); updateWhiteboardUI(); }
         else if (msg.type === "wb_live") { drawSingleStroke(wbCtx, { tool: msg.tool, color: msg.color, size: msg.size, points: [[msg.x1, msg.y1], [msg.x2, msg.y2]] }); }
@@ -7027,7 +7713,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           const isNew = !peerNames[msg.user.id];
           peerNames[msg.user.id] = msg.user.name; peerAvatarVers[msg.user.id] = msg.user.avatar_v || "";
           ensureVideoTile(msg.user.id); scheduleDmRefresh();
-          if (isNew && Object.keys(peerNames).length < 60) { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined ${numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom) : "the meeting"}.`, "", 2600); }
+          if (isNew && Object.keys(peerNames).length < 60 && sessionFormat !== "webinar") { playJoinSound(); showNoticeBanner(`👋 ${msg.user.name} joined ${numRoomsInMeeting > 1 ? getSubRoomLabel(currentSubRoom) : "the meeting"}.`, "", 2600); }
         } else if (msg.type === "users_joined_batch") {
           const users = Array.isArray(msg.users) ? msg.users : [];
           for (const u of users) {
@@ -7035,7 +7721,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (!tileOrder.includes(u.id)) tileOrder.push(u.id);
           }
           renderVisibleTiles(); scheduleDmRefresh(); scheduleParticipantsRender();
-          if (users.length > 0) { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined.`, "", 3000); }
+          if (users.length > 0 && sessionFormat !== "webinar") { playJoinSound(); showNoticeBanner(`👋 ${users.length} participant(s) joined.`, "", 3000); }
         } else if (msg.type === "user_left") {
           delete peerNames[msg.sender]; delete unreadDmByUser[msg.sender]; delete pendingScreenRequests[msg.sender]; lkSpeakingIds.delete(msg.sender); audioLastSpokeAt.delete(msg.sender);
           document.getElementById(`req-${msg.sender}`)?.remove();
@@ -7066,22 +7752,23 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       stopFxPipeline(); stopRawCamStream(); stopVoiceFxPipeline(); stopRawMicStream();
       const lv = document.getElementById("tile-local")?.querySelector("video");
       if (lv?.srcObject) { lv.srcObject.getTracks().forEach(t => t.stop()); lv.srcObject = null; }
+      sessionFormat = "regular"; myWebinarRole = "host"; panelistIds = new Set(); qaItems = []; unreadQa = 0; requireRegistration = false; meetingRecurrence = "none";
       numRoomsInMeeting = 1; currentSubRoom = 0; roomsAllowSelfSwitch = false; allMeetingMembers = {}; allowVoiceChanger = true;
       peerNames = {}; peerAvatarVers = {}; waitingUsers = {}; pendingScreenRequests = {}; waitingCount = 0; currentHostId = null; rejoinToken = ""; uploadToken = ""; roomLocked = false; audioLastSpokeAt.clear();
       pinnedTileId = null; lastActiveSpeakerTileId = null; lastSpeakingKey = ""; lkSpeakingIds.clear(); seenMsgIds.clear();
       wbOpen = false; wbLocked = false; wbHistory = []; redrawWhiteboard(); tileOrder = ["local"]; currentPage = 1; currentVisibleTileIds = new Set(["local"]);
       wantMicOnJoin = false; wantCamOnJoin = false; micEnabled = false; camEnabled = false; speakerMuted = false; isSharingScreen = false; hasJoinedRoom = false;
       isHost = false; autoRecordOnJoin = false; isMeetingRecording = false; requireJoinApproval = false; entryBellEnabled = true; activeSharer = null; activeSharerName = null; screenRequestPending = false; screenShareApproved = false;
-      audioContainer.innerHTML = ""; await hideScreenStage(); whiteboardStage.classList.add("hidden"); videoGrid.innerHTML = ""; reactionLayer.innerHTML = ""; bannerContainer.innerHTML = ""; publicMessages.innerHTML = ""; privateMessages.innerHTML = ""; participantSearch.value = "";
+      audioContainer.innerHTML = ""; await hideScreenStage(); whiteboardStage.classList.add("hidden"); videoGrid.innerHTML = ""; reactionLayer.innerHTML = ""; bannerContainer.innerHTML = ""; publicMessages.innerHTML = ""; privateMessages.innerHTML = ""; qaList.innerHTML = ""; participantSearch.value = "";
       if (dmSearch) dmSearch.value = "";
-      controlsDock.classList.remove("more-open"); participantsPanel.classList.add("hidden"); chatPanel.classList.add("hidden");
+      controlsDock.classList.remove("more-open"); participantsPanel.classList.add("hidden"); chatPanel.classList.add("hidden"); qaPanel.classList.add("hidden");
       if (window.innerWidth <= 900) { reactionBar.classList.add("hidden"); toggleReactionsBtn.classList.remove("meet-blue"); }
       else { reactionBar.classList.remove("hidden"); toggleReactionsBtn.classList.add("meet-blue"); }
       joinOptionsOverlay.classList.add("hidden"); waitingRoomOverlay.classList.add("hidden"); recordingPill.classList.add("hidden");
-      unreadPublic = 0; unreadPrivate = 0; unreadDmByUser = {}; updateUnreadBadges(); switchChatTab("public");
+      unreadPublic = 0; unreadPrivate = 0; unreadDmByUser = {}; updateUnreadBadges(); updateQaBadge(); switchChatTab("public");
       callView.classList.add("hidden"); lobbyView.classList.remove("hidden");
       try { if (history.state?.inMeetingGuard) history.replaceState({}, "", location.pathname); } catch {}
-      checkUrlForRoom(); if (isMainHostServer) { loadMeetings(); loadRecordings(); }
+      checkUrlRoute(); if (isMainHostServer) { loadMeetings(); loadRecordings(); }
     }
 
     function isInActiveMeeting() { return !isLeavingCall && !callView.classList.contains("hidden"); }
@@ -7111,7 +7798,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         try { history.pushState({ inMeetingGuard: true, roomId: currentRoomId }, "", getMeetingUrl(currentRoomId)); } catch {}
         openLeaveConfirmModal(); return;
       }
-      checkUrlForRoom();
+      checkUrlRoute();
     });
 
     function pulseElement(el) {
@@ -7265,9 +7952,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function redirectToCreateMeetingPage() {
       stopSmoothWheelLoop();
       closeMobileNavMenu();
-      const isRoomUrl = /^\/room\/([^/?#]+)\/?$/.test(location.pathname);
+      const isInviteUrl = /^\/(room|event)\/([^/?#]+)\/?$/.test(location.pathname);
       if (!currentUser) {
-        updateLobbyForAuth(isRoomUrl ? "Please sign in to enter this meeting room." : "Sign in below to create a new meeting!");
+        updateLobbyForAuth(isInviteUrl ? "Please sign in to enter this meeting or event." : "Sign in below to create a new meeting!");
         navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
         setTimeout(() => {
@@ -7276,9 +7963,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }, 50);
         return;
       }
-      if (isRoomUrl) {
+      if (isInviteUrl) {
         try { history.pushState({}, "", "/"); } catch {}
-        checkUrlForRoom();
+        checkUrlRoute();
       }
       setTimeout(() => {
         instantBtn.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -7289,64 +7976,38 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     function goToAppFunction(fnName) {
       stopSmoothWheelLoop();
       closeMobileNavMenu();
-      const isRoomUrl = /^\/room\/([^/?#]+)\/?$/.test(location.pathname);
-      if (isRoomUrl && (fnName === "instant" || fnName === "schedule")) {
+      const isInviteUrl = /^\/(room|event)\/([^/?#]+)\/?$/.test(location.pathname);
+      if (isInviteUrl && (fnName === "instant" || fnName === "schedule" || fnName === "webinar" || fnName === "event")) {
         try { history.pushState({}, "", "/"); } catch {}
         if (!currentUser) {
-          updateLobbyForAuth(fnName === "schedule" ? "Sign in below to schedule a meeting!" : "Sign in below to create a new meeting!");
+          updateLobbyForAuth("Sign in below to launch your meeting, webinar, or event!");
           navigateLobbySection("home");
           const box = document.querySelector(".auth-inner-box") || authCard;
-          setTimeout(() => {
-            box?.scrollIntoView({ behavior: "smooth", block: "center" });
-            pulseElement(box);
-          }, 50);
+          setTimeout(() => { box?.scrollIntoView({ behavior: "smooth", block: "center" }); pulseElement(box); }, 50);
           return;
         }
-        checkUrlForRoom();
-        setTimeout(() => {
-          if (fnName === "schedule") {
-            schedTitle.scrollIntoView({ behavior: "smooth", block: "center" });
-            pulseElement(schedBtn.closest(".card"));
-            setTimeout(() => schedTitle.focus(), 350);
-          } else {
-            instantBtn.scrollIntoView({ behavior: "smooth", block: "center" });
-            pulseElement(instantBtn.closest(".card"));
-          }
-        }, 60);
-        return;
-      }
-      if (isRoomUrl) {
-        if (!currentUser) {
-          navigateLobbySection("home");
-          const box = document.querySelector(".auth-inner-box") || authCard;
-          box?.scrollIntoView({ behavior: "smooth", block: "center" });
-          pulseElement(box);
-          showAuthNotice("Sign in below to join this meeting!");
-          return;
-        }
-        if (!directRoomCard.classList.contains("hidden")) {
-          directRoomCard.scrollIntoView({ behavior: "smooth", block: "center" });
-          pulseElement(directRoomCard);
-          setTimeout(() => directJoinBtn?.focus(), 350);
-          return;
-        }
+        checkUrlRoute();
       }
       if (!currentUser) {
         navigateLobbySection("home");
         const box = document.querySelector(".auth-inner-box") || authCard;
         box?.scrollIntoView({ behavior: "smooth", block: "center" });
         pulseElement(box);
-        const labels = {
-          instant: "Instant Meetings", schedule: "Meeting Scheduler", join: "Join by Code",
-          camfx: "AI Cam FX", voicefx: "HD Voice & Anti-Feedback", whiteboard: "Whiteboard & Chat"
-        };
-        showAuthNotice(`Sign in below to launch ${labels[fnName] || "Fire-Hub"}!`);
+        showAuthNotice("Sign in below to use Fire-Hub!");
         return;
       }
       if (fnName === "schedule") {
         schedTitle.scrollIntoView({ behavior: "smooth", block: "center" });
         pulseElement(schedBtn.closest(".card"));
         setTimeout(() => schedTitle.focus(), 350);
+      } else if (fnName === "webinar") {
+        if (instantFormat) { instantFormat.value = "webinar"; syncFormatDefaults(instantFormat, instantMaxUsers); }
+        instantBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+        pulseElement(instantBtn.closest(".card"));
+      } else if (fnName === "event") {
+        eventCreatorCard?.scrollIntoView({ behavior: "smooth", block: "center" });
+        pulseElement(eventCreatorCard);
+        setTimeout(() => eventTitleInput?.focus(), 350);
       } else if (fnName === "join") {
         roomInput.scrollIntoView({ behavior: "smooth", block: "center" });
         pulseElement(roomInput.closest(".card"));
@@ -7795,39 +8456,84 @@ def init_db():
                 entry_bell_enabled INTEGER NOT NULL DEFAULT 1,
                 entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic',
                 num_rooms INTEGER NOT NULL DEFAULT 1,
-                allow_voice_changer INTEGER NOT NULL DEFAULT 1
+                allow_voice_changer INTEGER NOT NULL DEFAULT 1,
+                session_format TEXT NOT NULL DEFAULT 'regular',
+                max_participants INTEGER NOT NULL DEFAULT 100,
+                recurrence TEXT NOT NULL DEFAULT 'none',
+                require_registration INTEGER NOT NULL DEFAULT 0,
+                is_pmi INTEGER NOT NULL DEFAULT 0
             )
         """)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
-        if "host_key" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN host_key TEXT")
-        if "require_screen_approval" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN require_screen_approval INTEGER NOT NULL DEFAULT 1")
-        if "record_meeting" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN record_meeting INTEGER NOT NULL DEFAULT 0")
-        if "require_join_approval" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN require_join_approval INTEGER NOT NULL DEFAULT 0")
-        if "duration_minutes" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 0")
-        if "chat_view_mode" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN chat_view_mode TEXT NOT NULL DEFAULT 'standard'")
-        if "host_email" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN host_email TEXT")
-        if "entry_bell_enabled" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN entry_bell_enabled INTEGER NOT NULL DEFAULT 1")
-        if "entry_bell_ringtone" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN entry_bell_ringtone TEXT NOT NULL DEFAULT 'classic'")
-        if "num_rooms" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN num_rooms INTEGER NOT NULL DEFAULT 1")
-        if "allow_voice_changer" not in cols:
-            conn.execute("ALTER TABLE meetings ADD COLUMN allow_voice_changer INTEGER NOT NULL DEFAULT 1")
+        alter_cols = [
+            ("host_key", "TEXT"),
+            ("require_screen_approval", "INTEGER NOT NULL DEFAULT 1"),
+            ("record_meeting", "INTEGER NOT NULL DEFAULT 0"),
+            ("require_join_approval", "INTEGER NOT NULL DEFAULT 0"),
+            ("duration_minutes", "INTEGER NOT NULL DEFAULT 0"),
+            ("chat_view_mode", "TEXT NOT NULL DEFAULT 'standard'"),
+            ("host_email", "TEXT"),
+            ("entry_bell_enabled", "INTEGER NOT NULL DEFAULT 1"),
+            ("entry_bell_ringtone", "TEXT NOT NULL DEFAULT 'classic'"),
+            ("num_rooms", "INTEGER NOT NULL DEFAULT 1"),
+            ("allow_voice_changer", "INTEGER NOT NULL DEFAULT 1"),
+            ("session_format", "TEXT NOT NULL DEFAULT 'regular'"),
+            ("max_participants", "INTEGER NOT NULL DEFAULT 100"),
+            ("recurrence", "TEXT NOT NULL DEFAULT 'none'"),
+            ("require_registration", "INTEGER NOT NULL DEFAULT 0"),
+            ("is_pmi", "INTEGER NOT NULL DEFAULT 0"),
+        ]
+        for cname, ctype in alter_cols:
+            if cname not in cols:
+                conn.execute(f"ALTER TABLE meetings ADD COLUMN {cname} {ctype}")
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY,
                 email TEXT UNIQUE NOT NULL,
                 name TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                pmi_code TEXT
+            )
+        """)
+        ucols = {row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "pmi_code" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN pmi_code TEXT")
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS registrations (
+                id TEXT PRIMARY KEY,
+                meeting_id TEXT NOT NULL,
+                email TEXT NOT NULL,
+                name TEXT NOT NULL,
+                note TEXT,
+                created_at TEXT NOT NULL,
+                UNIQUE(meeting_id, email)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS events (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                description TEXT,
+                host_name TEXT NOT NULL,
+                host_email TEXT,
+                starts_at TEXT,
+                theme_color TEXT NOT NULL DEFAULT '#06b6d4',
                 created_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS event_sessions (
+                id TEXT PRIMARY KEY,
+                event_id TEXT NOT NULL,
+                meeting_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                speaker TEXT,
+                starts_at TEXT,
+                session_format TEXT NOT NULL DEFAULT 'webinar',
+                sort_order INTEGER NOT NULL DEFAULT 0
             )
         """)
 
@@ -7843,11 +8549,29 @@ def _db_get_user_by_email(email: str) -> dict | None:
 
 
 def _db_create_user(user_id: str, email: str, name: str, password_hash: str, created_at: str):
+    pmi = generate_meeting_code()
     with _connect_db() as conn:
         conn.execute(
-            "INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-            (user_id, email, name, password_hash, created_at),
+            "INSERT INTO users (id, email, name, password_hash, created_at, pmi_code) VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, email, name, password_hash, created_at, pmi),
         )
+
+
+def _db_get_or_create_pmi(email: str, name: str, regenerate: bool = False) -> str:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT id, pmi_code FROM users WHERE email = ?", (email,)).fetchone()
+        pmi = row["pmi_code"] if row else None
+        if regenerate or not pmi:
+            pmi = generate_meeting_code()
+            if row:
+                conn.execute("UPDATE users SET pmi_code = ? WHERE email = ?", (pmi, email))
+            else:
+                conn.execute(
+                    "INSERT INTO users (id, email, name, password_hash, created_at, pmi_code) VALUES (?, ?, ?, ?, ?, ?)",
+                    (secrets.token_hex(12), email, name or "User", _hash_password(secrets.token_urlsafe(24)), datetime.now(timezone.utc).isoformat(), pmi),
+                )
+        return pmi
 
 
 def _db_get_meeting_row(meeting_id: str) -> dict | None:
@@ -7857,10 +8581,26 @@ def _db_get_meeting_row(meeting_id: str) -> dict | None:
     return dict(row) if row else None
 
 
-def _db_insert_meeting(values: tuple):
+def _db_insert_or_update_meeting(values: tuple, is_pmi: bool = False):
     with _connect_db() as conn:
+        if is_pmi:
+            existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (values[0],)).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE meetings SET title=?, host_name=?, scheduled_at=?, host_key=COALESCE(host_key, ?), "
+                    "require_screen_approval=?, record_meeting=?, require_join_approval=?, duration_minutes=?, "
+                    "chat_view_mode=?, host_email=?, entry_bell_enabled=?, entry_bell_ringtone=?, num_rooms=?, "
+                    "allow_voice_changer=?, session_format=?, max_participants=?, recurrence=?, require_registration=?, is_pmi=1 WHERE id=?",
+                    (
+                        values[1], values[2], values[3], values[5],
+                        values[6], values[7], values[8], values[9],
+                        values[10], values[11], values[12], values[13], values[14],
+                        values[15], values[16], values[17], values[18], values[19], values[0],
+                    ),
+                )
+                return
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             values,
         )
 
@@ -7869,12 +8609,16 @@ def _db_list_meetings() -> list[dict]:
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, title, host_name, scheduled_at, created_at, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer "
-            "FROM meetings ORDER BY COALESCE(scheduled_at, created_at) ASC"
+            "SELECT m.*, (SELECT COUNT(*) FROM registrations r WHERE r.meeting_id = m.id) AS registration_count "
+            "FROM meetings m ORDER BY COALESCE(m.scheduled_at, m.created_at) ASC"
         ).fetchall()
     return [
         {
-            **dict(r),
+            "id": r["id"],
+            "title": r["title"],
+            "host_name": r["host_name"],
+            "scheduled_at": r["scheduled_at"],
+            "created_at": r["created_at"],
             "require_screen_approval": bool(r["require_screen_approval"]),
             "record_meeting": bool(r["record_meeting"]),
             "require_join_approval": bool(r["require_join_approval"]),
@@ -7884,6 +8628,12 @@ def _db_list_meetings() -> list[dict]:
             "entry_bell_ringtone": r["entry_bell_ringtone"] if r["entry_bell_ringtone"] in VALID_BELL_RINGTONES else "classic",
             "num_rooms": max(1, min(MAX_SUB_ROOMS, int(r["num_rooms"] or 1))),
             "allow_voice_changer": bool(r["allow_voice_changer"]) if r["allow_voice_changer"] is not None else True,
+            "session_format": r["session_format"] if r["session_format"] in VALID_SESSION_FORMATS else "regular",
+            "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(r["max_participants"] or 100))),
+            "recurrence": r["recurrence"] if r["recurrence"] in VALID_RECURRENCES else "none",
+            "require_registration": bool(r["require_registration"]),
+            "is_pmi": bool(r["is_pmi"]),
+            "registration_count": int(r["registration_count"] or 0),
         }
         for r in rows
     ]
@@ -7891,7 +8641,136 @@ def _db_list_meetings() -> list[dict]:
 
 def _db_delete_meeting(meeting_id: str) -> int:
     with _connect_db() as conn:
+        conn.execute("DELETE FROM registrations WHERE meeting_id = ?", (meeting_id,))
         return conn.execute("DELETE FROM meetings WHERE id = ?", (meeting_id,)).rowcount
+
+
+def _db_upsert_registration(meeting_id: str, email: str, name: str, note: str) -> dict:
+    rid = secrets.token_hex(8)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with _connect_db() as conn:
+        conn.execute(
+            "INSERT INTO registrations (id, meeting_id, email, name, note, created_at) VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(meeting_id, email) DO UPDATE SET name=excluded.name, note=excluded.note",
+            (rid, meeting_id, email, name, note, now_iso),
+        )
+    return {"registered": True, "meeting_id": meeting_id, "email": email, "name": name, "note": note}
+
+
+def _db_is_registered(meeting_id: str, email: str) -> bool:
+    with _connect_db() as conn:
+        row = conn.execute("SELECT 1 FROM registrations WHERE meeting_id = ? AND email = ?", (meeting_id, email)).fetchone()
+    return row is not None
+
+
+def _db_registration_count(meeting_id: str) -> int:
+    with _connect_db() as conn:
+        row = conn.execute("SELECT COUNT(*) FROM registrations WHERE meeting_id = ?", (meeting_id,)).fetchone()
+    return int(row[0] or 0) if row else 0
+
+
+def _db_list_registrations(meeting_id: str) -> list[dict]:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT email, name, note, created_at FROM registrations WHERE meeting_id = ? ORDER BY created_at DESC",
+            (meeting_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def _db_create_event(event_id: str, title: str, description: str, host_name: str, host_email: str, starts_at: str | None, sessions: list[dict]) -> dict:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    created_sessions = []
+    with _connect_db() as conn:
+        conn.execute(
+            "INSERT INTO events (id, title, description, host_name, host_email, starts_at, theme_color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (event_id, title, description, host_name, host_email, starts_at, "#06b6d4", now_iso),
+        )
+        for idx, s in enumerate(sessions[:20]):
+            mid = generate_meeting_code()
+            hk = secrets.token_urlsafe(16)
+            stitle = (str(s.get("title") or f"Session {idx + 1}")).strip()[:120] or f"Session {idx + 1}"
+            speaker = (str(s.get("speaker") or host_name)).strip()[:60] or host_name
+            sfmt = str(s.get("session_format") or "webinar")
+            if sfmt not in VALID_SESSION_FORMATS or sfmt == "event":
+                sfmt = "webinar"
+            scap = 1000 if sfmt == "webinar" else (500 if sfmt == "large" else 100)
+            s_start = s.get("starts_at") or starts_at
+            conn.execute(
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, 0, 'standard', ?, 1, 'classic', 1, 1, ?, ?, 'none', 0, 0)",
+                (mid, stitle, speaker, s_start, now_iso, hk, host_email, sfmt, scap),
+            )
+            sid = secrets.token_hex(8)
+            conn.execute(
+                "INSERT INTO event_sessions (id, event_id, meeting_id, title, speaker, starts_at, session_format, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (sid, event_id, mid, stitle, speaker, s_start, sfmt, idx),
+            )
+            created_sessions.append({
+                "id": sid, "meeting_id": mid, "host_key": hk, "title": stitle,
+                "speaker": speaker, "starts_at": s_start, "session_format": sfmt,
+            })
+    return {
+        "id": event_id, "title": title, "description": description, "host_name": host_name,
+        "starts_at": starts_at, "sessions": created_sessions, "link": f"/event/{event_id}",
+    }
+
+
+def _db_list_events(host_email: str, include_all: bool = False) -> list[dict]:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        if include_all:
+            rows = conn.execute(
+                "SELECT e.*, (SELECT COUNT(*) FROM event_sessions s WHERE s.event_id = e.id) AS session_count FROM events e ORDER BY e.created_at DESC"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT e.*, (SELECT COUNT(*) FROM event_sessions s WHERE s.event_id = e.id) AS session_count FROM events e WHERE e.host_email = ? ORDER BY e.created_at DESC",
+                (host_email,),
+            ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def _db_get_event(event_id: str) -> dict | None:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not ev:
+            return None
+        sess = conn.execute(
+            "SELECT id, meeting_id, title, speaker, starts_at, session_format, sort_order FROM event_sessions WHERE event_id = ? ORDER BY sort_order ASC",
+            (event_id,),
+        ).fetchall()
+    d = dict(ev)
+    d["sessions"] = [dict(s) for s in sess]
+    return d
+
+
+def _db_add_event_session(event_id: str, host_email: str, title: str, speaker: str, sfmt: str, starts_at: str | None) -> dict:
+    mid = generate_meeting_code()
+    hk = secrets.token_urlsafe(16)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if sfmt not in VALID_SESSION_FORMATS or sfmt == "event":
+        sfmt = "webinar"
+    scap = 1000 if sfmt == "webinar" else (500 if sfmt == "large" else 100)
+    sid = secrets.token_hex(8)
+    with _connect_db() as conn:
+        max_ord = conn.execute("SELECT COALESCE(MAX(sort_order), -1) FROM event_sessions WHERE event_id = ?", (event_id,)).fetchone()[0]
+        conn.execute(
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, 0, 'standard', ?, 1, 'classic', 1, 1, ?, ?, 'none', 0, 0)",
+            (mid, title, speaker, starts_at, now_iso, hk, host_email, sfmt, scap),
+        )
+        conn.execute(
+            "INSERT INTO event_sessions (id, event_id, meeting_id, title, speaker, starts_at, session_format, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (sid, event_id, mid, title, speaker, starts_at, sfmt, int(max_ord) + 1),
+        )
+    return {"id": sid, "meeting_id": mid, "host_key": hk, "title": title, "speaker": speaker, "starts_at": starts_at, "session_format": sfmt}
+
+
+def _db_delete_event(event_id: str) -> int:
+    with _connect_db() as conn:
+        conn.execute("DELETE FROM event_sessions WHERE event_id = ?", (event_id,))
+        return conn.execute("DELETE FROM events WHERE id = ?", (event_id,)).rowcount
 
 
 def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str, num_rooms: int, allow_voice_changer: bool):
@@ -8010,7 +8889,7 @@ def get_lk_room_name(room_id: str, sub_room: int = 0) -> str:
     return room_id if sr == 0 else f"{room_id}__r{sr}"
 
 
-def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool, sub_room: int = 0) -> str:
+def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool, sub_room: int = 0, can_publish: bool = True) -> str:
     lk_room_name = get_lk_room_name(room_id, sub_room)
     return (
         lk_api.AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET)
@@ -8020,7 +8899,7 @@ def mint_livekit_token(room_id: str, client_id: str, name: str, is_host: bool, s
             lk_api.VideoGrants(
                 room_join=True,
                 room=lk_room_name,
-                can_publish=True,
+                can_publish=bool(can_publish),
                 can_subscribe=True,
                 can_publish_data=True,
                 room_admin=is_host,
@@ -8088,6 +8967,31 @@ class MeetingCreate(BaseModel):
     entry_bell_ringtone: str = "classic"
     num_rooms: int = 1
     allow_voice_changer: bool = True
+    session_format: str = "regular"
+    max_participants: int = 100
+    recurrence: str = "none"
+    require_registration: bool = False
+    use_pmi: bool = False
+
+
+class RegistrationCreate(BaseModel):
+    name: str = ""
+    note: str = ""
+
+
+class EventSessionIn(BaseModel):
+    title: str = "Session"
+    speaker: str = "Host"
+    session_format: str = "webinar"
+    starts_at: str | None = None
+
+
+class EventCreate(BaseModel):
+    title: str = "Virtual Event"
+    description: str = ""
+    host_name: str = "Host"
+    starts_at: str | None = None
+    sessions: list[EventSessionIn] = []
 
 
 def _find_favicon() -> tuple[Path | None, str]:
@@ -8143,7 +9047,8 @@ async def hero_image():
 
 @app.get("/")
 @app.get("/room/{room_id}")
-async def serve_app(room_id: str | None = None):
+@app.get("/event/{event_id}")
+async def serve_app(room_id: str | None = None, event_id: str | None = None):
     return HTMLResponse(
         HTML_CONTENT,
         headers={
@@ -8304,9 +9209,9 @@ async def oauth_start(provider: str, request: Request, next: str = "/"):
         ref = (request.headers.get("referer") or "").strip()
         if ref:
             ref_path = urlsplit(ref).path or ""
-            m_room = re.match(r"^/room/([a-zA-Z0-9_.-]{3,64})/?$", ref_path)
-            if m_room:
-                safe_next = f"/room/{m_room.group(1)}"
+            m_inv = re.match(r"^/(room|event)/([a-zA-Z0-9_.-]{3,64})/?$", ref_path)
+            if m_inv:
+                safe_next = f"/{m_inv.group(1)}/{m_inv.group(2)}"
 
     cfg = _get_oauth_configs().get(provider)
     if not cfg or not cfg["client_id"] or not cfg["client_secret"]:
@@ -9170,6 +10075,8 @@ namespace FireHubSetup {
     }
 }
 """
+
+
 def _marker_build_sig() -> str:
     return hashlib.sha256((HOST_MARKER_CS + HOST_MARKER_INSTALLER_CS).encode("utf-8")).hexdigest()[:16]
 
@@ -9404,6 +10311,20 @@ async def owner_status(request: Request):
     return {"is_main_host": is_main_host_request(request)}
 
 
+@app.get("/api/pmi")
+async def get_user_pmi(request: Request):
+    user = require_request_user(request)
+    pmi = await asyncio.to_thread(_db_get_or_create_pmi, user["email"], user["name"], False)
+    return {"pmi_code": pmi, "link": f"/room/{pmi}"}
+
+
+@app.post("/api/pmi/regenerate")
+async def regenerate_user_pmi(request: Request):
+    user = require_request_user(request)
+    pmi = await asyncio.to_thread(_db_get_or_create_pmi, user["email"], user["name"], True)
+    return {"pmi_code": pmi, "link": f"/room/{pmi}"}
+
+
 @app.get("/api/avatars/{room_id}/{client_id}")
 async def get_user_avatar(room_id: str, client_id: str, request: Request):
     validate_safe_id(room_id, "room ID")
@@ -9427,8 +10348,14 @@ async def get_user_avatar(room_id: str, client_id: str, request: Request):
 async def create_meeting(payload: MeetingCreate, request: Request):
     user = require_request_user(request)
     check_rate_limit(f"create:{get_client_ip(request)}", 20, 60.0)
-    meeting_id = generate_meeting_code()
-    host_key = secrets.token_urlsafe(16)
+    use_pmi = bool(payload.use_pmi)
+    if use_pmi:
+        meeting_id = await asyncio.to_thread(_db_get_or_create_pmi, user["email"], user["name"], False)
+        existing_row = await get_meeting_row(meeting_id)
+        host_key = (existing_row.get("host_key") if existing_row else None) or secrets.token_urlsafe(16)
+    else:
+        meeting_id = generate_meeting_code()
+        host_key = secrets.token_urlsafe(16)
     created_at = datetime.now(timezone.utc).isoformat()
     title = (payload.title or "Meeting").strip()[:120] or "Meeting"
     host_name = (payload.host_name or user["name"] or "Host").strip()[:60] or "Host"
@@ -9439,14 +10366,21 @@ async def create_meeting(payload: MeetingCreate, request: Request):
     entry_bell_ringtone = payload.entry_bell_ringtone if payload.entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
     num_rooms = max(1, min(MAX_SUB_ROOMS, int(payload.num_rooms or 1)))
     allow_voice_changer = bool(payload.allow_voice_changer)
+    session_format = payload.session_format if payload.session_format in VALID_SESSION_FORMATS else "regular"
+    max_participants = max(10, min(MAX_USERS_PER_ROOM, int(payload.max_participants or 100)))
+    recurrence = payload.recurrence if payload.recurrence in VALID_RECURRENCES else "none"
+    require_registration = bool(payload.require_registration)
+
     await asyncio.to_thread(
-        _db_insert_meeting,
+        _db_insert_or_update_meeting,
         (
             meeting_id, title, host_name, scheduled_at, created_at, host_key,
             int(payload.require_screen_approval), int(payload.record_meeting),
             int(payload.require_join_approval), duration_minutes, chat_view_mode, user["email"],
             int(entry_bell_enabled), entry_bell_ringtone, num_rooms, int(allow_voice_changer),
+            session_format, max_participants, recurrence, int(require_registration), int(use_pmi),
         ),
+        use_pmi,
     )
     return {
         "id": meeting_id, "title": title, "host_name": host_name, "scheduled_at": scheduled_at, "created_at": created_at,
@@ -9454,7 +10388,10 @@ async def create_meeting(payload: MeetingCreate, request: Request):
         "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes,
         "chat_view_mode": chat_view_mode, "entry_bell_enabled": entry_bell_enabled,
         "entry_bell_ringtone": entry_bell_ringtone, "num_rooms": num_rooms,
-        "allow_voice_changer": allow_voice_changer, "link": f"/room/{meeting_id}",
+        "allow_voice_changer": allow_voice_changer, "session_format": session_format,
+        "max_participants": max_participants, "recurrence": recurrence,
+        "require_registration": require_registration, "is_pmi": use_pmi,
+        "link": f"/room/{meeting_id}",
     }
 
 
@@ -9465,8 +10402,9 @@ async def list_meetings(request: Request):
 
 
 @app.get("/api/meetings/{meeting_id}")
-async def get_meeting(meeting_id: str):
+async def get_meeting(meeting_id: str, request: Request):
     validate_safe_id(meeting_id, "meeting ID")
+    user = get_request_user(request)
     row = await get_meeting_row(meeting_id)
     if not row:
         return {
@@ -9474,8 +10412,16 @@ async def get_meeting(meeting_id: str):
             "require_screen_approval": True, "record_meeting": False, "require_join_approval": False,
             "duration_minutes": 0, "chat_view_mode": "standard",
             "entry_bell_enabled": True, "entry_bell_ringtone": "classic", "num_rooms": 1,
-            "allow_voice_changer": True,
+            "allow_voice_changer": True, "session_format": "regular", "max_participants": 100,
+            "recurrence": "none", "require_registration": False, "is_pmi": False,
+            "is_registered": True, "is_host_owner": False, "registration_count": 0,
         }
+    req_reg = bool(row.get("require_registration", 0))
+    is_owner = bool(user and row.get("host_email") and user["email"] == row["host_email"])
+    is_reg = True
+    if req_reg and not is_owner:
+        is_reg = bool(user and await asyncio.to_thread(_db_is_registered, meeting_id, user["email"]))
+    reg_cnt = await asyncio.to_thread(_db_registration_count, meeting_id) if req_reg else 0
     return {
         "id": row["id"], "title": row["title"], "host_name": row["host_name"], "scheduled_at": row["scheduled_at"],
         "require_screen_approval": bool(row["require_screen_approval"]), "record_meeting": bool(row["record_meeting"]),
@@ -9485,7 +10431,77 @@ async def get_meeting(meeting_id: str):
         "entry_bell_ringtone": row["entry_bell_ringtone"] if row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES else "classic",
         "num_rooms": max(1, min(MAX_SUB_ROOMS, int(row.get("num_rooms") or 1))),
         "allow_voice_changer": bool(row.get("allow_voice_changer", 1)),
+        "session_format": row["session_format"] if row.get("session_format") in VALID_SESSION_FORMATS else "regular",
+        "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(row.get("max_participants") or 100))),
+        "recurrence": row["recurrence"] if row.get("recurrence") in VALID_RECURRENCES else "none",
+        "require_registration": req_reg,
+        "is_pmi": bool(row.get("is_pmi", 0)),
+        "is_registered": is_reg,
+        "is_host_owner": is_owner,
+        "registration_count": reg_cnt,
     }
+
+
+@app.post("/api/meetings/{meeting_id}/register")
+async def register_for_meeting(meeting_id: str, payload: RegistrationCreate, request: Request):
+    validate_safe_id(meeting_id, "meeting ID")
+    user = require_request_user(request)
+    name = (payload.name or user["name"] or "Guest").strip()[:60] or "Guest"
+    note = (payload.note or "").strip()[:120]
+    return await asyncio.to_thread(_db_upsert_registration, meeting_id, user["email"], name, note)
+
+
+@app.get("/api/meetings/{meeting_id}/registrations")
+async def list_meeting_registrations(meeting_id: str, request: Request):
+    validate_safe_id(meeting_id, "meeting ID")
+    user = require_request_user(request)
+    row = await get_meeting_row(meeting_id)
+    hk = request.headers.get("x-host-key", "")
+    expected_hk = (row.get("host_key") if row else None) or room_meta.get(meeting_id, {}).get("host_secret")
+    is_owner = bool(row and row.get("host_email") == user["email"])
+    if not (is_main_host_request(request) or is_owner or (expected_hk and hk and secrets.compare_digest(hk, expected_hk))):
+        raise HTTPException(status_code=403, detail="Only the meeting host can view registrations.")
+    return await asyncio.to_thread(_db_list_registrations, meeting_id)
+
+
+@app.get("/api/meetings/{meeting_id}/ics")
+async def download_meeting_ics(meeting_id: str, request: Request):
+    validate_safe_id(meeting_id, "meeting ID")
+    row = await get_meeting_row(meeting_id)
+    title = (row["title"] if row else f"Fire-Hub Meeting {meeting_id}").replace("\n", " ").replace("\r", " ")
+    dur_mins = max(30, int(row["duration_minutes"] or 60)) if row else 60
+    start_dt = datetime.now(timezone.utc)
+    if row and row.get("scheduled_at"):
+        try:
+            start_dt = datetime.fromisoformat(row["scheduled_at"].replace("Z", "+00:00")).astimezone(timezone.utc)
+        except Exception:
+            pass
+    end_dt = start_dt + timedelta(minutes=dur_mins)
+    fmt = "%Y%m%dT%H%M%SZ"
+    recurrence = (row.get("recurrence") if row else "none") or "none"
+    rrule = {"daily": "RRULE:FREQ=DAILY\r\n", "weekly": "RRULE:FREQ=WEEKLY\r\n", "monthly": "RRULE:FREQ=MONTHLY\r\n"}.get(recurrence, "")
+    join_url = f"{_oauth_base_url(request)}/room/{meeting_id}"
+    ics = (
+        "BEGIN:VCALENDAR\r\n"
+        "VERSION:2.0\r\n"
+        "PRODID:-//Fire-Hub//Video Conferencing//EN\r\n"
+        "BEGIN:VEVENT\r\n"
+        f"UID:{meeting_id}@fire-hub\r\n"
+        f"DTSTAMP:{datetime.now(timezone.utc).strftime(fmt)}\r\n"
+        f"DTSTART:{start_dt.strftime(fmt)}\r\n"
+        f"DTEND:{end_dt.strftime(fmt)}\r\n"
+        f"{rrule}"
+        f"SUMMARY:{title}\r\n"
+        f"DESCRIPTION:Join Fire-Hub Meeting: {join_url}\r\n"
+        f"LOCATION:{join_url}\r\n"
+        "END:VEVENT\r\n"
+        "END:VCALENDAR\r\n"
+    )
+    return Response(
+        content=ics,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{meeting_id}.ics"'},
+    )
 
 
 @app.delete("/api/meetings/{meeting_id}")
@@ -9495,6 +10511,65 @@ async def delete_meeting(meeting_id: str, request: Request):
     deleted = await asyncio.to_thread(_db_delete_meeting, meeting_id)
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Meeting not found")
+    return {"deleted": True}
+
+
+@app.post("/api/events")
+async def create_event(payload: EventCreate, request: Request):
+    user = require_request_user(request)
+    check_rate_limit(f"create_ev:{get_client_ip(request)}", 15, 60.0)
+    event_id = "evt-" + secrets.token_hex(5)
+    title = (payload.title or "Virtual Event").strip()[:120] or "Virtual Event"
+    desc = (payload.description or "").strip()[:500]
+    host_name = (payload.host_name or user["name"] or "Host").strip()[:60] or "Host"
+    starts_at = payload.starts_at[:64] if isinstance(payload.starts_at, str) and payload.starts_at else None
+    sessions = [s.model_dump() for s in (payload.sessions or [])]
+    if not sessions:
+        sessions = [{"title": "Main Keynote Stage", "speaker": host_name, "session_format": "webinar", "starts_at": starts_at}]
+    return await asyncio.to_thread(_db_create_event, event_id, title, desc, host_name, user["email"], starts_at, sessions)
+
+
+@app.get("/api/events")
+async def list_events(request: Request):
+    user = require_request_user(request)
+    return await asyncio.to_thread(_db_list_events, user["email"], is_main_host_request(request))
+
+
+@app.get("/api/events/{event_id}")
+async def get_event(event_id: str, request: Request):
+    validate_safe_id(event_id, "event ID")
+    user = get_request_user(request)
+    ev = await asyncio.to_thread(_db_get_event, event_id)
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found")
+    ev["is_owner"] = bool(user and ev.get("host_email") == user["email"]) or is_main_host_request(request)
+    return ev
+
+
+@app.post("/api/events/{event_id}/sessions")
+async def add_event_session(event_id: str, payload: EventSessionIn, request: Request):
+    validate_safe_id(event_id, "event ID")
+    user = require_request_user(request)
+    ev = await asyncio.to_thread(_db_get_event, event_id)
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if ev.get("host_email") != user["email"] and not is_main_host_request(request):
+        raise HTTPException(status_code=403, detail="Only the event host can add sessions.")
+    title = (payload.title or "Session").strip()[:120] or "Session"
+    speaker = (payload.speaker or user["name"] or "Host").strip()[:60] or "Host"
+    return await asyncio.to_thread(_db_add_event_session, event_id, user["email"], title, speaker, payload.session_format, payload.starts_at or ev.get("starts_at"))
+
+
+@app.delete("/api/events/{event_id}")
+async def delete_event(event_id: str, request: Request):
+    validate_safe_id(event_id, "event ID")
+    user = require_request_user(request)
+    ev = await asyncio.to_thread(_db_get_event, event_id)
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if ev.get("host_email") != user["email"] and not is_main_host_request(request):
+        raise HTTPException(status_code=403, detail="Only the event host can delete this event.")
+    await asyncio.to_thread(_db_delete_event, event_id)
     return {"deleted": True}
 
 
@@ -9899,6 +10974,16 @@ def get_sub_sharer(meta: dict, sub_room: int) -> tuple[str | None, str | None]:
     return None, None
 
 
+def get_member_webinar_role(meta: dict, uid: str, is_host: bool) -> tuple[str, bool]:
+    if is_host or uid == meta.get("host_id"):
+        return "host", True
+    if meta.get("session_format") == "webinar":
+        if uid in meta.get("panelists", set()):
+            return "panelist", True
+        return "attendee", False
+    return "host", True
+
+
 def build_policy_payload(room_id: str, sub_room: int = 0) -> dict:
     meta = room_meta[room_id]
     sharer_id, sharer_name = get_sub_sharer(meta, sub_room)
@@ -9906,6 +10991,9 @@ def build_policy_payload(room_id: str, sub_room: int = 0) -> dict:
     return {
         "type": "room_policy",
         "host_id": meta["host_id"],
+        "session_format": meta.get("session_format", "regular"),
+        "max_users": meta.get("max_users", 100),
+        "panelists": list(meta.get("panelists", set())),
         "num_rooms": meta.get("num_rooms", 1),
         "rooms_allow_switch": meta.get("rooms_allow_switch", False),
         "require_screen_approval": meta["require_screen_approval"],
@@ -9972,7 +11060,8 @@ async def admit_user_to_room(
     upload_token = secrets.token_urlsafe(16)
     meta["rejoin_tokens"][uid] = rejoin_token
     meta["upload_tokens"][uid] = upload_token
-    lk_token = mint_livekit_token(room_id, uid, name, is_host, sub_room=sub_room)
+    my_role, can_pub = get_member_webinar_role(meta, uid, is_host)
+    lk_token = mint_livekit_token(room_id, uid, name, is_host, sub_room=sub_room, can_publish=can_pub)
     sharer_id, sharer_name = get_sub_sharer(meta, sub_room)
     wb = get_sub_wb(meta, sub_room)
 
@@ -9980,6 +11069,12 @@ async def admit_user_to_room(
         "type": "all_users",
         "users": existing_users,
         "all_members": get_all_members_list(room_id),
+        "session_format": meta.get("session_format", "regular"),
+        "my_role": my_role,
+        "panelists": list(meta.get("panelists", set())),
+        "require_registration": meta.get("require_registration", False),
+        "recurrence": meta.get("recurrence", "none"),
+        "qa_items": meta.get("qa_items", []),
         "num_rooms": meta.get("num_rooms", 1),
         "sub_room": sub_room,
         "rooms_allow_switch": meta.get("rooms_allow_switch", False),
@@ -10008,7 +11103,7 @@ async def admit_user_to_room(
         "upload_token": upload_token,
         "livekit_url": resolve_livekit_url_for_ws(conn["ws"]),
         "livekit_token": lk_token,
-        "max_users": MAX_USERS_PER_ROOM,
+        "max_users": meta.get("max_users", 100),
     }
     if is_host and meta.get("host_secret"):
         payload["host_secret"] = meta["host_secret"]
@@ -10077,7 +11172,8 @@ async def switch_user_sub_room(room_id: str, uid: str, target_sub_room: int, tra
         if eid != uid and int(info.get("sub_room", 0)) == target_sub
     ]
     is_host_user = (uid == meta.get("host_id"))
-    lk_token = mint_livekit_token(room_id, uid, conn["name"], is_host_user, sub_room=target_sub)
+    _, can_pub = get_member_webinar_role(meta, uid, is_host_user)
+    lk_token = mint_livekit_token(room_id, uid, conn["name"], is_host_user, sub_room=target_sub, can_publish=can_pub)
     new_sharer_id, new_sharer_name = get_sub_sharer(meta, target_sub)
     wb = get_sub_wb(meta, target_sub)
 
@@ -10105,19 +11201,20 @@ async def admit_all_waiting_users(room_id: str, sub_room: int = 0):
     if not waiting_rooms.get(room_id):
         return
     meta = room_meta[room_id]
+    max_cap = meta.get("max_users", MAX_USERS_PER_ROOM)
     dest_sub = max(0, min(meta.get("num_rooms", 1) - 1, int(sub_room or 0)))
     admitted_summaries = []
     admitted_ids = set()
     for wid, w_conn in list(waiting_rooms[room_id].items()):
         waiting_rooms[room_id].pop(wid, None)
-        if len(rooms[room_id]) < MAX_USERS_PER_ROOM:
+        if len(rooms[room_id]) < max_cap:
             w_conn["sub_room"] = dest_sub
             summary = await admit_user_to_room(room_id, wid, w_conn, False, broadcast_join=False)
             if summary:
                 admitted_summaries.append(summary)
                 admitted_ids.add(wid)
         else:
-            enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}), critical=True)
+            enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {max_cap})."}), critical=True)
             await asyncio.sleep(0.02)
             await close_conn_gracefully(w_conn, close_ws=True)
 
@@ -10147,11 +11244,19 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
         duration_mins = int(meeting_row["duration_minutes"] or 0) if meeting_row else 0
         ends_at = (datetime.now(timezone.utc) + timedelta(minutes=duration_mins)) if duration_mins > 0 else None
         num_rooms = max(1, min(MAX_SUB_ROOMS, int(meeting_row.get("num_rooms") or 1))) if meeting_row else 1
+        s_format = meeting_row["session_format"] if (meeting_row and meeting_row.get("session_format") in VALID_SESSION_FORMATS) else "regular"
+        max_cap = max(10, min(MAX_USERS_PER_ROOM, int(meeting_row.get("max_participants") or 100))) if meeting_row else 100
         rooms[room_id] = {}
         waiting_rooms[room_id] = {}
         room_meta[room_id] = {
             "host_id": None,
             "host_secret": meeting_row.get("host_key") if meeting_row else None,
+            "session_format": s_format,
+            "max_users": max_cap,
+            "recurrence": meeting_row.get("recurrence", "none") if meeting_row else "none",
+            "require_registration": bool(meeting_row.get("require_registration", 0)) if meeting_row else False,
+            "panelists": set(),
+            "qa_items": [],
             "num_rooms": num_rooms,
             "rooms_allow_switch": False,
             "require_screen_approval": bool(meeting_row["require_screen_approval"]) if meeting_row else True,
@@ -10230,8 +11335,9 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 conn["name"] = user_name
                 conn["avatar_v"] = decode_and_store_avatar(room_id, client_id, message.get("avatar"))
 
-                if client_id not in rooms[room_id] and len(rooms[room_id]) >= MAX_USERS_PER_ROOM:
-                    await websocket.send_text(json.dumps({"type": "room_full", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM} participants)."}))
+                max_cap = meta.get("max_users", MAX_USERS_PER_ROOM)
+                if client_id not in rooms[room_id] and len(rooms[room_id]) >= max_cap:
+                    await websocket.send_text(json.dumps({"type": "room_full", "reason": f"Room is full (maximum {max_cap} participants)."}))
                     await websocket.close()
                     return
 
@@ -10247,6 +11353,13 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
                 if is_host:
                     meta["host_id"] = client_id
+
+                if not is_host and meta.get("require_registration"):
+                    is_reg = await asyncio.to_thread(_db_is_registered, room_id, auth_user["email"])
+                    if not is_reg:
+                        await websocket.send_text(json.dumps({"type": "join_denied", "reason": "Please register for this meeting before joining."}))
+                        await websocket.close()
+                        return
 
                 req_rejoin_token = str(message.get("rejoin_token") or "")
                 valid_rejoin = (
@@ -10298,9 +11411,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 if client_id == meta["host_id"] and target in waiting_rooms.get(room_id, {}):
                     approved = bool(message.get("approved"))
                     w_conn = waiting_rooms[room_id].pop(target)
+                    max_cap = meta.get("max_users", MAX_USERS_PER_ROOM)
                     if approved:
-                        if len(rooms[room_id]) >= MAX_USERS_PER_ROOM:
-                            enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {MAX_USERS_PER_ROOM})."}), critical=True)
+                        if len(rooms[room_id]) >= max_cap:
+                            enqueue_ws(w_conn, json.dumps({"type": "join_denied", "reason": f"Room is full (maximum {max_cap})."}), critical=True)
                             await asyncio.sleep(0.05)
                             await close_conn_gracefully(w_conn, close_ws=True)
                         else:
@@ -10357,6 +11471,88 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             elif client_id not in rooms.get(room_id, {}):
                 continue
 
+            elif msg_type == "webinar_set_role":
+                if client_id == meta["host_id"] and meta.get("session_format") == "webinar" and target and target in rooms.get(room_id, {}) and target != client_id:
+                    new_role = "panelist" if message.get("role") == "panelist" else "attendee"
+                    if new_role == "panelist":
+                        meta.setdefault("panelists", set()).add(target)
+                    else:
+                        meta.setdefault("panelists", set()).discard(target)
+                    t_conn = rooms[room_id][target]
+                    t_sub = int(t_conn.get("sub_room", 0))
+                    if new_role == "attendee":
+                        sharer_id, _ = get_sub_sharer(meta, t_sub)
+                        if sharer_id == target:
+                            meta.get("sub_sharers", {}).pop(t_sub, None)
+                    asyncio.create_task(_remove_from_livekit(room_id, target, t_sub))
+                    lk_token = mint_livekit_token(room_id, target, t_conn["name"], False, sub_room=t_sub, can_publish=(new_role == "panelist"))
+                    enqueue_ws(
+                        t_conn,
+                        json.dumps({
+                            "type": "role_updated",
+                            "role": new_role,
+                            "panelists": list(meta.get("panelists", set())),
+                            "livekit_url": resolve_livekit_url_for_ws(t_conn["ws"]),
+                            "livekit_token": lk_token,
+                        }, separators=(",", ":")),
+                        critical=True,
+                    )
+                    broadcast_policy_per_subroom(room_id)
+
+            elif msg_type == "qa_submit":
+                q_text = str(message.get("text") or "").strip()[:800]
+                if q_text:
+                    anon = bool(message.get("anonymous"))
+                    item = {
+                        "id": secrets.token_hex(6),
+                        "sender": client_id,
+                        "sender_name": "Anonymous" if anon else user_name,
+                        "text": q_text,
+                        "upvotes": [],
+                        "answered": False,
+                        "answer_text": "",
+                        "answer_by": "",
+                    }
+                    qa_list = meta.setdefault("qa_items", [])
+                    qa_list.append(item)
+                    if len(qa_list) > MAX_QA_ITEMS:
+                        meta["qa_items"] = qa_list[-MAX_QA_ITEMS:]
+                    broadcast_room(room_id, {"type": "qa_added", "item": item})
+
+            elif msg_type == "qa_upvote":
+                qa_id = str(message.get("qa_id") or "")
+                for item in meta.get("qa_items", []):
+                    if item["id"] == qa_id:
+                        ups = item.setdefault("upvotes", [])
+                        if client_id in ups:
+                            ups.remove(client_id)
+                        else:
+                            ups.append(client_id)
+                        broadcast_room(room_id, {"type": "qa_updated", "item": item})
+                        break
+
+            elif msg_type == "qa_answer":
+                can_ans = (client_id == meta["host_id"]) or (client_id in meta.get("panelists", set())) or (meta.get("session_format") != "webinar")
+                if can_ans:
+                    qa_id = str(message.get("qa_id") or "")
+                    ans_text = str(message.get("answer_text") or "").strip()[:1000]
+                    if ans_text:
+                        for item in meta.get("qa_items", []):
+                            if item["id"] == qa_id:
+                                item["answered"] = True
+                                item["answer_text"] = ans_text
+                                item["answer_by"] = user_name
+                                broadcast_room(room_id, {"type": "qa_updated", "item": item})
+                                break
+
+            elif msg_type == "qa_delete":
+                if client_id == meta["host_id"]:
+                    qa_id = str(message.get("qa_id") or "")
+                    before = len(meta.get("qa_items", []))
+                    meta["qa_items"] = [q for q in meta.get("qa_items", []) if q["id"] != qa_id]
+                    if len(meta["qa_items"]) != before:
+                        broadcast_room(room_id, {"type": "qa_deleted", "qa_id": qa_id})
+
             elif msg_type == "switch_sub_room":
                 if client_id == meta["host_id"] or meta.get("rooms_allow_switch", False):
                     try:
@@ -10399,10 +11595,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     broadcast_all_members(room_id)
 
             elif msg_type == "wb_toggle":
-                sender_sub = int(conn.get("sub_room", 0))
-                wb = get_sub_wb(meta, sender_sub)
-                wb["open"] = bool(message.get("open", False))
-                broadcast_room(room_id, {"type": "wb_toggle", "open": wb["open"], "by": user_name}, exclude_id=client_id, sub_room=sender_sub)
+                _, can_pub = get_member_webinar_role(meta, client_id, client_id == meta["host_id"])
+                if can_pub:
+                    sender_sub = int(conn.get("sub_room", 0))
+                    wb = get_sub_wb(meta, sender_sub)
+                    wb["open"] = bool(message.get("open", False))
+                    broadcast_room(room_id, {"type": "wb_toggle", "open": wb["open"], "by": user_name}, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "wb_lock":
                 if client_id == meta["host_id"]:
@@ -10412,16 +11610,18 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     broadcast_room(room_id, {"type": "wb_lock", "locked": wb["locked"]}, sub_room=sender_sub)
 
             elif msg_type == "wb_live":
+                _, can_pub = get_member_webinar_role(meta, client_id, client_id == meta["host_id"])
                 sender_sub = int(conn.get("sub_room", 0))
                 wb = get_sub_wb(meta, sender_sub)
-                if not wb["locked"] or client_id == meta["host_id"]:
+                if can_pub and (not wb["locked"] or client_id == meta["host_id"]):
                     message["sender"] = client_id
                     broadcast_room(room_id, message, exclude_id=client_id, critical=False, sub_room=sender_sub)
 
             elif msg_type == "wb_commit":
+                _, can_pub = get_member_webinar_role(meta, client_id, client_id == meta["host_id"])
                 sender_sub = int(conn.get("sub_room", 0))
                 wb = get_sub_wb(meta, sender_sub)
-                if not wb["locked"] or client_id == meta["host_id"]:
+                if can_pub and (not wb["locked"] or client_id == meta["host_id"]):
                     stroke = message.get("stroke")
                     if isinstance(stroke, dict) and len(json.dumps(stroke)) <= 120_000:
                         stroke["sender"] = client_id
@@ -10444,9 +11644,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         broadcast_room(room_id, {"type": "wb_undo", "stroke_id": stroke_id}, exclude_id=client_id, sub_room=sender_sub)
 
             elif msg_type == "wb_clear":
+                _, can_pub = get_member_webinar_role(meta, client_id, client_id == meta["host_id"])
                 sender_sub = int(conn.get("sub_room", 0))
                 wb = get_sub_wb(meta, sender_sub)
-                if not wb["locked"] or client_id == meta["host_id"]:
+                if can_pub and (not wb["locked"] or client_id == meta["host_id"]):
                     wb["strokes"].clear()
                     broadcast_room(room_id, {"type": "wb_clear", "by": user_name}, exclude_id=client_id, sub_room=sender_sub)
 
@@ -10524,9 +11725,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     broadcast_policy_per_subroom(room_id)
 
             elif msg_type == "screen_share_request":
+                _, can_pub = get_member_webinar_role(meta, client_id, client_id == meta["host_id"])
                 sender_sub = int(conn.get("sub_room", 0))
                 sharer_id, sharer_name = get_sub_sharer(meta, sender_sub)
-                if sharer_id and sharer_id != client_id:
+                if not can_pub:
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_denied", "reason": "Only the Host and Panelists can share screens in a Webinar."}), critical=True)
+                elif sharer_id and sharer_id != client_id:
                     enqueue_ws(conn, json.dumps({"type": "screen_share_denied", "reason": f"{sharer_name} is already sharing their screen."}), critical=True)
                 elif not meta["require_screen_approval"] or client_id == meta["host_id"]:
                     meta["approved_sharers"].add(client_id)
@@ -10561,9 +11765,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         enqueue_ws(rooms[room_id][target], json.dumps({"type": "screen_share_denied", "reason": "The meeting host declined your screen share request."}), critical=True)
 
             elif msg_type == "screen_share_started":
+                _, can_pub = get_member_webinar_role(meta, client_id, client_id == meta["host_id"])
                 sender_sub = int(conn.get("sub_room", 0))
                 sharer_id, sharer_name = get_sub_sharer(meta, sender_sub)
-                if sharer_id and sharer_id != client_id:
+                if not can_pub:
+                    enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": "Only Host & Panelists can share screens in a Webinar."}), critical=True)
+                elif sharer_id and sharer_id != client_id:
                     enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": f"{sharer_name} is already sharing their screen."}), critical=True)
                 elif meta["require_screen_approval"] and client_id != meta["host_id"] and client_id not in meta["approved_sharers"]:
                     enqueue_ws(conn, json.dumps({"type": "screen_share_revoked", "reason": "Host approval is required to share your screen."}), critical=True)
@@ -10651,6 +11858,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                         meta.get("avatars", {}).pop(target, None)
                         meta["approved_sharers"].discard(target)
                         meta["pending_screen_requests"].pop(target, None)
+                        meta.get("panelists", set()).discard(target)
                         policy_changed = False
                         sharer_id, _ = get_sub_sharer(meta, t_sub)
                         if sharer_id == target:
@@ -10689,6 +11897,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
             meta.get("avatars", {}).pop(client_id, None)
             meta["approved_sharers"].discard(client_id)
             meta["pending_screen_requests"].pop(client_id, None)
+            meta.get("panelists", set()).discard(client_id)
 
             sharer_changed = False
             host_changed = False
