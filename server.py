@@ -360,6 +360,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     #lobby-view .link-box { border-color: #00e5ff; color: #67e8f9; }
     :root[data-theme="light"] #lobby-view .link-box { color: #0e7490; }
     #lobby-home-sections { display: grid; gap: 1.5rem; }
+    #lobby-home-sections > * { min-width: 0; }
     .lobby-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
     .lobby-header.auth-centered { justify-content: center; text-align: center; }
     .lobby-header h1 { margin: 0; font-size: 1.6rem; }
@@ -372,7 +373,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .video-tile .avatar-circle.large:has(img) { width: min(88cqh, 92cqw); height: min(88cqh, 92cqw); border-radius: 0; border: none; background: transparent; }
     .avatar-circle.small { width: 34px; height: 34px; font-size: 0.85rem; border-width: 1.5px; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
-    .card { background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
+    .card { background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; min-width: 0; max-width: 100%; }
     .card h2 { margin: 0; font-size: 1.1rem; color: var(--text-heading); }
     label { font-size: 0.85rem; color: var(--text-muted); display: block; margin-bottom: 0.3rem; }
     input[type="text"], input[type="email"], input[type="password"], input[type="datetime-local"], select, textarea { width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 0.95rem; }
@@ -391,11 +392,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     button.active { background: #1e8e3e; color: #fff; }
     button.warning { background: #e37400; color: #fff; }
     .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-    .meeting-list { display: flex; flex-direction: column; gap: 0.75rem; }
-    .meeting-item { background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    .meeting-list { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+    .meeting-item { background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; min-width: 0; max-width: 100%; }
+    .meeting-item > .row { flex: 0 1 auto; max-width: 100%; }
     .meeting-item.is-expired { opacity: 0.82; border-color: rgba(234, 67, 53, 0.45); }
     .meeting-item.is-deleted { opacity: 0.88; border-color: rgba(245, 158, 11, 0.5); background: rgba(120, 53, 15, 0.12); }
-    .exp-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .exp-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
     .exp-badge.valid { background: rgba(30, 142, 62, 0.2); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }
     .exp-badge.warn { background: rgba(217, 119, 6, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
     .exp-badge.expired { background: rgba(234, 67, 53, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
@@ -406,9 +408,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     :root[data-theme="light"] .exp-notice-box { color: #991b1b; }
     .exp-notice-box.recoverable { background: rgba(217, 119, 6, 0.16); border-color: #f59e0b; color: #fde68a; }
     :root[data-theme="light"] .exp-notice-box.recoverable { color: #92400e; }
-    .meeting-meta { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; flex: 1; }
-    .meeting-title { font-weight: 600; font-size: 1rem; word-break: break-word; }
-    .meeting-sub { font-size: 0.82rem; color: var(--text-muted); word-break: break-word; }
+    .meeting-meta { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; flex: 1 1 260px; max-width: 100%; }
+    .meeting-title { font-weight: 600; font-size: 1rem; overflow-wrap: break-word; word-break: normal; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; line-height: 1.35; }
+    .meeting-sub { font-size: 0.82rem; color: var(--text-muted); overflow-wrap: break-word; word-break: normal; line-height: 1.42; }
     .link-box { background: var(--bg-input); border: 1px dashed #8ab4f8; padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.85rem; word-break: break-all; color: var(--link-color); }
     .auth-card { max-width: 400px; width: 100%; margin: 1.5rem auto; padding: 1.75rem 1.5rem; border-radius: 18px; gap: 0.75rem; }
     .auth-error { font-size: 0.84rem; color: #fca5a5; background: rgba(234, 67, 53, 0.16); border: 1px solid #ea4335; border-radius: 8px; padding: 0.5rem 0.7rem; text-align: center; }
@@ -476,7 +478,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .pmi-row { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; }
     .pmi-code-pill { font-family: monospace; font-size: 0.9rem; font-weight: 700; color: #22d3ee; background: rgba(0, 0, 0, 0.28); padding: 0.22rem 0.55rem; border-radius: 6px; }
     :root[data-theme="light"] .pmi-code-pill { color: #0e7490; background: #cffafe; }
-    .format-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.35); }
+    .format-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.35); white-space: nowrap; flex-shrink: 0; }
     :root[data-theme="light"] .format-badge { background: #e0f2fe; color: #0369a1; border-color: #38bdf8; }
     .format-badge.webinar { background: rgba(124, 58, 237, 0.2); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.4); }
     .format-badge.large { background: rgba(217, 119, 6, 0.2); color: #fde68a; border-color: rgba(251, 191, 36, 0.4); }
@@ -808,6 +810,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       #direct-room-card, #event-hub-card { width: calc(100% - 1.7rem); }
       .lobby-header h1 { font-size: 1.25rem; }
       .profile-setup { width: 100%; }
+      .meeting-item { flex-direction: column; align-items: stretch; padding: 0.85rem; }
+      .meeting-meta { flex: none; width: 100%; }
+      .meeting-item > .row { width: 100%; justify-content: flex-start; gap: 0.45rem; }
+      .meeting-item > .row > button,
+      .meeting-item > .row > .btn-link { flex: 1 1 calc(50% - 0.45rem); min-width: 110px; padding: 0.5rem 0.65rem; font-size: 0.82rem; }
       #call-view { padding-top: 42px; }
       #controls-dock { display: flex; justify-content: center; align-items: center; padding: 0.45rem 0.55rem calc(0.5rem + env(safe-area-inset-bottom)); gap: 0.35rem; }
       .meet-bar-left { position: fixed; top: 0; left: 0; right: 0; height: 42px; padding: 0 124px 0 10px; background: var(--bg-page); border-bottom: 1px solid var(--border); z-index: 30; justify-content: flex-start; gap: 0.4rem; }
