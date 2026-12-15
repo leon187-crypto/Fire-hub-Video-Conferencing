@@ -58,6 +58,12 @@ MAX_WS_MSG_BYTES = 220_000
 MAX_AVATAR_B64_LEN = 180_000
 WS_OUTBOUND_QUEUE_MAX = 160
 
+# Zoom-style meeting link expiration & recovery rules
+SCHEDULED_EXPIRY_DAYS = 30
+RECURRING_PMI_EXPIRY_DAYS = 365
+DELETED_RECOVERY_DAYS = 7
+INSTANT_END_GRACE_SEC = 10
+
 # Scale optimizations for 1,000-5,000 users & shared Wi-Fi networks
 LARGE_MODE_MEMBER_CAP = 100
 BATCH_BROADCAST_THRESHOLD = 100
@@ -190,6 +196,7 @@ rooms: dict[str, dict[str, dict]] = {}
 waiting_rooms: dict[str, dict[str, dict]] = {}
 room_meta: dict[str, dict] = {}
 rate_buckets: dict[str, list[float]] = {}
+instant_expire_tasks: dict[str, asyncio.Task] = {}
 
 
 def get_client_ip(request: Request) -> str:
@@ -386,6 +393,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .meeting-list { display: flex; flex-direction: column; gap: 0.75rem; }
     .meeting-item { background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    .meeting-item.is-expired { opacity: 0.82; border-color: rgba(234, 67, 53, 0.45); }
+    .meeting-item.is-deleted { opacity: 0.88; border-color: rgba(245, 158, 11, 0.5); background: rgba(120, 53, 15, 0.12); }
+    .exp-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .exp-badge.valid { background: rgba(30, 142, 62, 0.2); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }
+    .exp-badge.warn { background: rgba(217, 119, 6, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .exp-badge.expired { background: rgba(234, 67, 53, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+    :root[data-theme="light"] .exp-badge.valid { background: #dcfce7; color: #166534; }
+    :root[data-theme="light"] .exp-badge.warn { background: #fef3c7; color: #92400e; }
+    :root[data-theme="light"] .exp-badge.expired { background: #fee2e2; color: #991b1b; }
+    .exp-notice-box { background: rgba(234, 67, 53, 0.14); border: 1px solid #ea4335; color: #fecaca; border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.9rem; }
+    :root[data-theme="light"] .exp-notice-box { color: #991b1b; }
+    .exp-notice-box.recoverable { background: rgba(217, 119, 6, 0.16); border-color: #f59e0b; color: #fde68a; }
+    :root[data-theme="light"] .exp-notice-box.recoverable { color: #92400e; }
     .meeting-meta { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; flex: 1; }
     .meeting-title { font-weight: 600; font-size: 1rem; word-break: break-word; }
     .meeting-sub { font-size: 0.82rem; color: var(--text-muted); word-break: break-word; }
@@ -1512,7 +1532,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <div id="direct-room-badges" class="row"></div>
       </div>
       <div id="direct-room-time" class="meeting-sub"></div>
+      <div id="direct-room-perms" class="meeting-sub"></div>
       <div id="direct-room-link" class="link-box"></div>
+      <div id="direct-exp-notice" class="exp-notice-box hidden">
+        <span id="direct-exp-msg"></span>
+        <div class="row">
+          <button id="direct-recover-btn" type="button" class="active hidden">♻️ Recover Meeting</button>
+          <button id="direct-back-home-btn" type="button" class="secondary">← Back to My Meetings</button>
+        </div>
+      </div>
       <div id="direct-reg-box" class="reg-box hidden">
         <strong style="font-size:0.95rem;">📝 Attendee Registration Required</strong>
         <div class="meeting-sub">Please register before joining this session.</div>
@@ -1522,7 +1550,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         </div>
         <button id="direct-reg-btn" type="button" class="active">📝 Register to Join</button>
       </div>
-      <div class="row">
+      <div id="direct-room-actions" class="row">
         <button id="direct-join-btn">Join Meeting Now</button>
         <button id="direct-copy-btn" class="secondary">Copy Link</button>
         <a id="direct-ics-btn" class="btn-link secondary" href="#" download>📅 Add to Calendar (.ics)</a>
@@ -1574,7 +1602,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 <button id="pmi-regen-btn" type="button" class="secondary" style="padding:0.25rem 0.55rem;font-size:0.75rem;" title="Generate a new PMI">🔄 New PMI</button>
               </div>
             </div>
+            <div class="meeting-sub" style="font-size:0.74rem;">PMI links remain valid for 365 days from last use.</div>
           </div>
+          <div><label for="instant-title">Instant Meeting Title (Optional)</label><input id="instant-title" type="text" placeholder="e.g. Quick Team Sync" /></div>
           <div class="row">
             <div style="flex:1;min-width:160px;"><label for="instant-format">Session Format</label><select id="instant-format"><option value="regular">💬 Regular Meeting (Interactive)</option><option value="large">🏟️ Large Meeting (500–5,000)</option><option value="webinar">🎙️ Webinar (Presenter + View-Only &amp; Q&amp;A)</option></select></div>
             <div style="flex:1;min-width:130px;"><label for="instant-max-users">Max Capacity</label><select id="instant-max-users"><option value="100">100 Users</option><option value="500">500 Users</option><option value="1000">1,000 Users</option><option value="5000">5,000 Users</option></select></div>
@@ -1588,6 +1618,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <label class="checkbox-row"><input id="instant-record-chk" type="checkbox" /> Record this meeting automatically</label>
           <label class="checkbox-row"><input id="instant-bell-chk" type="checkbox" checked /> 🔔 Play entry bell when someone enters</label>
           <div><label for="instant-bell-ringtone">Entry Bell Ringtone</label><select id="instant-bell-ringtone"><option value="classic">🔔 Classic Chime</option><option value="doorbell">🚪 Ding-Dong Doorbell</option><option value="crystal">✨ Crystal Arpeggio</option><option value="piano">🎹 Soft Piano</option><option value="zen">🪷 Zen Temple Bell</option><option value="retro">🕹️ Retro Chime</option></select></div>
+          <div class="meeting-sub" style="font-size:0.75rem;">⏱️ Non-PMI instant links expire immediately after the meeting ends.</div>
           <button id="instant-btn" class="active">New Instant Meeting</button>
           <hr style="border: 0; border-top: 1px solid var(--border); width: 100%; margin: 0.25rem 0;" />
           <div><label for="room-input">Join with Meeting Code or Link</label><div class="row"><input id="room-input" type="text" placeholder="e.g. abc-defg-hij or /event/..." style="flex: 1;" /><button id="join-btn">Join</button></div></div>
@@ -1597,7 +1628,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           <div><label for="sched-title">Meeting Title</label><input id="sched-title" type="text" placeholder="e.g. All-Hands or Keynote Webinar" /></div>
           <div class="row">
             <div style="flex:1;min-width:160px;"><label for="sched-time">Date &amp; Time</label><input id="sched-time" type="datetime-local" /></div>
-            <div style="flex:1;min-width:130px;"><label for="sched-recurrence">Recurring</label><select id="sched-recurrence"><option value="none">One-Time</option><option value="daily">🔁 Daily</option><option value="weekly">🔁 Weekly</option><option value="monthly">🔁 Monthly</option></select></div>
+            <div style="flex:1;min-width:130px;"><label for="sched-recurrence">Recurring</label><select id="sched-recurrence"><option value="none">One-Time (30d expiry)</option><option value="daily">🔁 Daily (365d expiry)</option><option value="weekly">🔁 Weekly (365d expiry)</option><option value="monthly">🔁 Monthly (365d expiry)</option></select></div>
           </div>
           <div class="row">
             <div style="flex:1;min-width:160px;"><label for="sched-format">Session Format</label><select id="sched-format"><option value="regular">💬 Regular Meeting</option><option value="large">🏟️ Large Meeting (500–5,000)</option><option value="webinar">🎙️ Webinar (Presenter + Q&amp;A)</option></select></div>
@@ -1659,10 +1690,24 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </div>
 
       <div id="my-events-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>My Event Hubs</h2><button id="refresh-events-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="events-list" class="meeting-list"><div class="meeting-sub">Loading events...</div></div></div>
-      <div id="scheduled-meetings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Scheduled Meetings</h2><button id="refresh-list-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="meeting-list" class="meeting-list"><div class="meeting-sub">Loading meetings...</div></div></div>
+      <div id="scheduled-meetings-card" class="card hidden">
+        <div class="row" style="justify-content: space-between;">
+          <div>
+            <h2>🔗 Saved Meeting Links &amp; Permissions</h2>
+            <div class="meeting-sub">All meeting titles, permissions &amp; Zoom-style expiration status are preserved.</div>
+          </div>
+          <button id="refresh-list-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button>
+        </div>
+        <div id="meeting-list" class="meeting-list"><div class="meeting-sub">Loading meetings...</div></div>
+        <div id="deleted-meetings-wrap" class="hidden" style="margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
+          <div class="row" style="justify-content:space-between;margin-bottom:0.55rem;">
+            <strong style="font-size:0.95rem;color:#fde68a;">🗑️ Recently Deleted Links (Recoverable within 7 days)</strong>
+          </div>
+          <div id="deleted-meeting-list" class="meeting-list"></div>
+        </div>
+      </div>
       <div id="saved-recordings-card" class="card hidden"><div class="row" style="justify-content: space-between;"><h2>Saved Recordings (recordings/)</h2><button id="refresh-rec-btn" class="secondary" style="padding: 0.35rem 0.75rem;">Refresh</button></div><div id="recording-list" class="meeting-list"><div class="meeting-sub">Loading recordings...</div></div></div>
     </div>
-
     <section id="about-section" class="info-section reveal-section">
       <div class="section-hdr">
         <div class="section-kicker">About Fire-Hub</div>
@@ -1737,8 +1782,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <div class="faq-a hidden">In a <b>Webinar</b>, only the Host and promoted <b>Panelists</b> can turn on mic/camera/screen share. Attendees watch in view-only mode and participate via Chat and the <b>❓ Q&amp;A</b> panel. The Host can promote any attendee to Panelist anytime inside Participants (👥).</div>
           </div>
           <div class="faq-item">
-            <button type="button" class="faq-q"><span>🎪 What is an Event Hub?</span><span>▾</span></button>
-            <div class="faq-a hidden">An <b>Event Hub</b> bundles multiple meetings and webinars (such as Keynote Stage + Breakout Workshops) under one branded <code>/event/...</code> link so attendees can browse the schedule and jump into any session with one click.</div>
+            <button type="button" class="faq-q"><span>⏱️ How do Meeting Link Expiration &amp; Recovery work?</span><span>▾</span></button>
+            <div class="faq-a hidden"><b>Instant links</b> expire right after the meeting ends. <b>Scheduled (one-time) links</b> expire 30 days after their scheduled/last-used date (restarting resets the 30-day timer). <b>Recurring &amp; PMI links</b> expire after 365 days unused. <b>Deleted links</b> become invalid immediately, and hosts can recover them within 7 days!</div>
           </div>
           <div class="faq-item">
             <button type="button" class="faq-q"><span>🛡️ How does Anti-Feedback work with mic + speaker?</span><span>▾</span></button>
@@ -1781,18 +1826,19 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="legal-close-btn" class="danger" type="button" style="padding: 0.32rem 0.7rem;">✕ Close</button>
       </div>
       <p style="font-size:0.86rem; line-height:1.55;">
-        Fire-Hub uses OAuth session cookies strictly for authentication and LiveKit WebRTC for real-time audio, video, and screen sharing. Uploaded chat files, attendee registrations, and host recordings are stored only for active rooms and authorized hosts.
+        Fire-Hub uses OAuth session cookies strictly for authentication and LiveKit WebRTC for real-time audio, video, and screen sharing. Saved meeting metadata, attendee registrations, and host recordings are stored only for authorized hosts and active rooms.
       </p>
     </div>
   </div>
 
   <div id="leave-confirm-modal" class="hidden">
-    <div class="join-modal" style="max-width:380px;">
+    <div class="join-modal" style="max-width:420px;">
       <h2>Leave Meeting?</h2>
       <p id="leave-confirm-msg">Are you sure you want to leave this meeting?</p>
       <div class="row" style="width:100%; justify-content:center;">
         <button id="leave-confirm-no" class="secondary" type="button" style="flex:1;">Stay</button>
         <button id="leave-confirm-yes" class="danger" type="button" style="flex:1;">Yes, Leave</button>
+        <button id="leave-end-all-btn" class="danger hidden" type="button" style="flex:1;background:#b91c1c;">🛑 End for All</button>
       </div>
     </div>
   </div>
@@ -2147,6 +2193,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         <button id="app-marker-menu-btn" class="secondary" type="button">✏️ Floating Marker: Off</button>
         <button id="desktop-marker-menu-btn" class="secondary" type="button" title="Install Fire-Hub Desktop Marker Setup (No Python Required)">💿 Desktop Marker Setup</button>
         <button id="host-stop-share-btn" class="danger hidden">Stop Share</button>
+        <button id="host-end-meeting-btn" class="danger hidden" type="button">🛑 End Meeting for All</button>
       </div>
     </footer>
   </div>
@@ -2221,6 +2268,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const roomInput = document.getElementById("room-input");
     const joinBtn = document.getElementById("join-btn");
     const instantBtn = document.getElementById("instant-btn");
+    const instantTitle = document.getElementById("instant-title");
     const instantFormat = document.getElementById("instant-format");
     const instantMaxUsers = document.getElementById("instant-max-users");
     const instantNumRooms = document.getElementById("instant-num-rooms");
@@ -2237,7 +2285,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const directRoomTitle = document.getElementById("direct-room-title");
     const directRoomBadges = document.getElementById("direct-room-badges");
     const directRoomTime = document.getElementById("direct-room-time");
+    const directRoomPerms = document.getElementById("direct-room-perms");
     const directRoomLink = document.getElementById("direct-room-link");
+    const directExpNotice = document.getElementById("direct-exp-notice");
+    const directExpMsg = document.getElementById("direct-exp-msg");
+    const directRecoverBtn = document.getElementById("direct-recover-btn");
+    const directBackHomeBtn = document.getElementById("direct-back-home-btn");
+    const directRoomActions = document.getElementById("direct-room-actions");
     const directRegBox = document.getElementById("direct-reg-box");
     const regNameInput = document.getElementById("reg-name-input");
     const regNoteInput = document.getElementById("reg-note-input");
@@ -2295,6 +2349,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const schedCopyInviteBtn = document.getElementById("sched-copy-invite-btn");
     const schedIcsBtn = document.getElementById("sched-ics-btn");
     const meetingList = document.getElementById("meeting-list");
+    const deletedMeetingsWrap = document.getElementById("deleted-meetings-wrap");
+    const deletedMeetingList = document.getElementById("deleted-meeting-list");
     const refreshListBtn = document.getElementById("refresh-list-btn");
     const recordingList = document.getElementById("recording-list");
     const refreshRecBtn = document.getElementById("refresh-rec-btn");
@@ -2311,6 +2367,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const leaveConfirmMsg = document.getElementById("leave-confirm-msg");
     const leaveConfirmNo = document.getElementById("leave-confirm-no");
     const leaveConfirmYes = document.getElementById("leave-confirm-yes");
+    const leaveEndAllBtn = document.getElementById("leave-end-all-btn");
     const kickConfirmModal = document.getElementById("kick-confirm-modal");
     const kickConfirmMsg = document.getElementById("kick-confirm-msg");
     const kickConfirmNo = document.getElementById("kick-confirm-no");
@@ -2372,6 +2429,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     const hostBellBtn = document.getElementById("host-bell-btn");
     const bellRingtoneSelect = document.getElementById("bell-ringtone-select");
     const hostStopShareBtn = document.getElementById("host-stop-share-btn");
+    const hostEndMeetingBtn = document.getElementById("host-end-meeting-btn");
     const camFxBtn = document.getElementById("cam-fx-btn");
     const voiceFxBtn = document.getElementById("voice-fx-btn");
     const chatSoundMenuBtn = document.getElementById("chat-sound-menu-btn");
@@ -2632,9 +2690,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
     async function checkOwnerAccess() {
       try { isMainHostServer = Boolean((await (await fetch("/api/owner-status")).json()).is_main_host); } catch { isMainHostServer = false; }
-      scheduledMeetingsCard.classList.toggle("hidden", !isMainHostServer);
+      scheduledMeetingsCard.classList.toggle("hidden", !currentUser);
       savedRecordingsCard.classList.toggle("hidden", !isMainHostServer);
-      if (isMainHostServer) { loadMeetings(); loadRecordings(); }
+      if (currentUser) loadMeetings();
+      if (isMainHostServer) loadRecordings();
     }
 
     nameInput.value = localStorage.getItem("vc_display_name") || "User-" + clientId.slice(0, 4);
@@ -4910,7 +4969,6 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       isMeetingRecording = recording; recordingPill.classList.toggle("hidden", !recording);
       recordingPill.textContent = "● REC"; recordingPill.title = recording ? `Recording by ${byName}` : "";
     }
-
     function displayCaption(speaker, text) {
       if (!captionsEnabled) return;
       captionBar.classList.remove("hidden"); captionSpeaker.textContent = speaker ? `${speaker}:` : ""; captionText.textContent = text;
@@ -5054,29 +5112,80 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
       } catch { recordingList.innerHTML = `<div class="meeting-sub">Could not load recordings.</div>`; }
     }
+    function buildSavedPermsSummary(m) {
+      const parts = [];
+      parts.push(m.require_join_approval ? "Waiting Room" : "Direct Join");
+      parts.push(m.require_screen_approval ? "Screen Approval" : "Screen Open");
+      parts.push(m.allow_voice_changer === false ? "Voice FX Off" : "Voice FX On");
+      if (m.chat_view_mode === "discord") parts.push("🎮 Discord Chat");
+      if (m.record_meeting) parts.push("Auto-Record");
+      if (m.entry_bell_enabled === false) parts.push("Bell Off");
+      return parts.join(" • ");
+    }
     async function loadMeetings() {
-      if (!isMainHostServer) return;
+      if (!currentUser) return;
       try {
-        const res = await fetch("/api/meetings"); if (!res.ok) return;
-        const meetings = await res.json(); meetingList.innerHTML = "";
-        if (meetings.length === 0) { meetingList.innerHTML = `<div class="meeting-sub">No meetings scheduled yet.</div>`; return; }
-        for (const m of meetings) {
-          const item = document.createElement("div"); item.className = "meeting-item";
-          const link = getMeetingUrl(m.id);
-          const rCount = Number(m.num_rooms || 1);
-          const fmt = m.session_format || "regular";
-          const fmtLabel = FORMAT_LABELS[fmt] || "Regular Meeting";
-          const cap = Number(m.max_participants || 100);
-          const recTxt = (m.recurrence && m.recurrence !== "none") ? ` • 🔁 ${m.recurrence}` : "";
-          const regTxt = m.require_registration ? ` • 📝 Reg (${Number(m.registration_count || 0)})` : "";
-          const pmiTxt = m.is_pmi ? " • 🔑 PMI" : "";
-          item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)} <span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(fmtLabel)}</span></span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))}${recTxt} • 👥 Max ${cap} • 🚪 ${rCount} Room${rCount > 1 ? "s" : ""} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))}${regTxt}${pmiTxt} • ${m.require_join_approval ? "Waiting Room" : "Direct Join"}${m.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : ""}${m.record_meeting ? " • Auto-Record" : ""}</span></div><div class="row"><a class="btn-link secondary" href="/api/meetings/${encodeURIComponent(m.id)}/ics" download="${escapeHtml(m.id)}.ics">📅 .ics</a><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn">Join</button><button class="danger del-m-btn">Delete</button></div>`;
-          item.querySelector(".copy-m-btn").onclick = (e) => copyText(link, e.target);
-          item.querySelector(".join-m-btn").onclick = () => enterMeetingScreen(m.id, m.title);
-          item.querySelector(".del-m-btn").onclick = async () => { await fetch(`/api/meetings/${encodeURIComponent(m.id)}`, { method: "DELETE" }); loadMeetings(); };
-          meetingList.appendChild(item);
+        const res = await fetch("/api/meetings?include_deleted=1"); if (!res.ok) return;
+        const data = await res.json();
+        const meetings = Array.isArray(data) ? data : (data.meetings || []);
+        const deleted = Array.isArray(data) ? [] : (data.deleted || []);
+
+        meetingList.innerHTML = "";
+        if (meetings.length === 0) {
+          meetingList.innerHTML = `<div class="meeting-sub">No saved meeting links yet. Create an Instant or Scheduled meeting above!</div>`;
+        } else {
+          for (const m of meetings) {
+            const item = document.createElement("div");
+            item.className = `meeting-item${m.is_expired ? " is-expired" : ""}`;
+            const link = getMeetingUrl(m.id);
+            const rCount = Number(m.num_rooms || 1);
+            const fmt = m.session_format || "regular";
+            const fmtLabel = FORMAT_LABELS[fmt] || "Regular Meeting";
+            const cap = Number(m.max_participants || 100);
+            const recTxt = (m.recurrence && m.recurrence !== "none") ? ` • 🔁 ${m.recurrence}` : "";
+            const regTxt = m.require_registration ? ` • 📝 Reg (${Number(m.registration_count || 0)})` : "";
+            const pmiTxt = m.is_pmi ? " • 🔑 PMI" : "";
+            const expClass = m.is_expired ? "expired" : ((m.status_label || "").includes("Instant") ? "warn" : "valid");
+            const expLabel = m.status_label || (m.is_expired ? "Expired" : "Active");
+            const permsSummary = buildSavedPermsSummary(m);
+
+            item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(m.title)} <span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(fmtLabel)}</span> <span class="exp-badge ${expClass}">${escapeHtml(expLabel)}</span></span><span class="meeting-sub">Code: <b>${escapeHtml(m.id)}</b> • ${escapeHtml(formatDateTime(m.scheduled_at))}${recTxt} • 👥 Max ${cap} • 🚪 ${rCount} Room${rCount > 1 ? "s" : ""} • ⏱️ ${escapeHtml(formatDurationLabel(m.duration_minutes))}${regTxt}${pmiTxt}</span><span class="meeting-sub">Permissions: ${escapeHtml(permsSummary)}</span></div><div class="row"><a class="btn-link secondary" href="/api/meetings/${encodeURIComponent(m.id)}/ics" download="${escapeHtml(m.id)}.ics">📅 .ics</a><button class="secondary copy-m-btn">Copy Link</button><button class="join-m-btn"${m.is_expired ? " disabled title=\"Link expired\"" : ""}>${m.is_expired ? "Expired" : (m.scheduled_at ? "Start / Join" : "Join")}</button><button class="danger del-m-btn">Delete</button></div>`;
+            item.querySelector(".copy-m-btn").onclick = (e) => copyText(link, e.target);
+            item.querySelector(".join-m-btn").onclick = () => {
+              if (m.is_expired) return;
+              history.pushState({}, "", `/room/${encodeURIComponent(m.id)}`);
+              enterMeetingScreen(m.id, m.title);
+            };
+            item.querySelector(".del-m-btn").onclick = async () => {
+              await fetch(`/api/meetings/${encodeURIComponent(m.id)}`, { method: "DELETE" });
+              loadMeetings();
+            };
+            meetingList.appendChild(item);
+          }
         }
-      } catch { meetingList.innerHTML = `<div class="meeting-sub">Failed to load meetings.</div>`; }
+
+        if (deletedMeetingsWrap && deletedMeetingList) {
+          deletedMeetingsWrap.classList.toggle("hidden", deleted.length === 0);
+          deletedMeetingList.innerHTML = "";
+          for (const d of deleted) {
+            const item = document.createElement("div");
+            item.className = "meeting-item is-deleted";
+            const fmt = d.session_format || "regular";
+            const fmtLabel = FORMAT_LABELS[fmt] || "Regular Meeting";
+            item.innerHTML = `<div class="meeting-meta"><span class="meeting-title">${escapeHtml(d.title)} <span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(fmtLabel)}</span> <span class="exp-badge warn">🗑️ ${escapeHtml(d.status_label || "Deleted (Recoverable)")}</span></span><span class="meeting-sub">Code: <b>${escapeHtml(d.id)}</b> • Saved Permissions: ${escapeHtml(buildSavedPermsSummary(d))}</span></div><div class="row"><button class="active rec-m-btn">♻️ Recover</button><button class="danger perm-del-m-btn">Delete Forever</button></div>`;
+            item.querySelector(".rec-m-btn").onclick = async () => {
+              const r = await fetch(`/api/meetings/${encodeURIComponent(d.id)}/recover`, { method: "POST" });
+              if (!r.ok) { alert("Could not recover meeting (7-day recovery window may have expired)."); }
+              loadMeetings();
+            };
+            item.querySelector(".perm-del-m-btn").onclick = async () => {
+              await fetch(`/api/meetings/${encodeURIComponent(d.id)}?permanent=1`, { method: "DELETE" });
+              loadMeetings();
+            };
+            deletedMeetingList.appendChild(item);
+          }
+        }
+      } catch { meetingList.innerHTML = `<div class="meeting-sub">Failed to load saved meeting links.</div>`; }
     }
 
     async function loadUserPmi() {
@@ -5102,6 +5211,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (userPmiCode) {
           pmiCodeText.textContent = userPmiCode;
           showNoticeBanner(`🔑 New Personal Meeting ID generated: ${userPmiCode}`, "approved", 3000);
+          loadMeetings();
         }
       } catch {}
     });
@@ -5170,6 +5280,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       eventCreateResult.classList.remove("hidden");
       eventTitleInput.value = ""; eventDescInput.value = "";
       loadMyEvents();
+      loadMeetings();
     });
 
     eventHubBackBtn?.addEventListener("click", () => {
@@ -5367,17 +5478,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       renderAvatarPreviews();
       updateLobbyForAuth("You have signed out. Sign in with your email to continue.");
     };
-
     instantBtn.onclick = async () => {
       if (!currentUser) { updateLobbyForAuth("Please sign in with your email before creating a meeting."); return; }
       const fmt = instantFormat?.value || "regular";
       const maxCap = Number(instantMaxUsers?.value || 100);
       const usePmi = Boolean(instantUsePmiChk?.checked);
+      const customTitle = (instantTitle?.value || "").trim();
+      const chosenTitle = customTitle || (usePmi ? `${getDisplayName()}'s Personal Room` : `${getDisplayName()}'s ${fmt === "webinar" ? "Webinar" : "Meeting"}`);
       const res = await fetch("/api/meetings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: usePmi ? `${getDisplayName()}'s Personal Room` : `${getDisplayName()}'s ${fmt === "webinar" ? "Webinar" : "Meeting"}`,
+          title: chosenTitle,
           host_name: getDisplayName(),
           scheduled_at: null,
           use_pmi: usePmi,
@@ -5398,6 +5510,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (!res.ok) { alert("Could not create meeting (rate limit or invalid input)."); return; }
       const meeting = await res.json();
       if (meeting.host_key) localStorage.setItem(`vc_host_key_${meeting.id}`, meeting.host_key);
+      if (instantTitle) instantTitle.value = "";
+      loadMeetings();
       history.pushState({}, "", `/room/${meeting.id}`);
       enterMeetingScreen(meeting.id, meeting.title);
     };
@@ -5456,7 +5570,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         schedIcsBtn.download = `${meeting.id}.ics`;
       }
       schedResult.classList.remove("hidden"); schedTitle.value = "";
-      if (isMainHostServer) loadMeetings();
+      loadMeetings();
     };
     refreshListBtn.onclick = loadMeetings; refreshRecBtn.onclick = loadRecordings;
 
@@ -5476,6 +5590,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       await checkUrlForRoom();
     }
 
+    if (directBackHomeBtn) {
+      directBackHomeBtn.onclick = () => {
+        history.pushState({}, "", "/");
+        checkUrlRoute();
+      };
+    }
+
     async function checkUrlForRoom() {
       if (!currentUser) {
         directRoomCard.classList.add("hidden");
@@ -5487,7 +5608,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       lobbyHomeSections.classList.add("hidden");
       const roomId = decodeURIComponent(match[1]);
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) { alert("Invalid meeting code."); return; }
-      let meeting = { id: roomId, title: `Room ${roomId}`, scheduled_at: null, duration_minutes: 0, num_rooms: 1, require_join_approval: false, chat_view_mode: "standard", session_format: "regular", max_participants: 100, recurrence: "none", require_registration: false, is_registered: true, is_pmi: false };
+      let meeting = { id: roomId, title: `Room ${roomId}`, scheduled_at: null, duration_minutes: 0, num_rooms: 1, require_join_approval: false, require_screen_approval: true, allow_voice_changer: true, chat_view_mode: "standard", session_format: "regular", max_participants: 100, recurrence: "none", require_registration: false, is_registered: true, is_pmi: false, is_expired: false, is_deleted: false, can_recover: false, status_label: "Active", expiration_reason: "" };
       try {
         const res = await fetch(`/api/meetings/${encodeURIComponent(roomId)}`);
         if (res.ok) meeting = await res.json();
@@ -5497,24 +5618,51 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       const fmt = meeting.session_format || "regular";
       const cap = Number(meeting.max_participants || 100);
       const rCount = Number(meeting.num_rooms || 1);
+      const invalidLink = Boolean(meeting.is_expired || meeting.is_deleted);
+      const expCls = invalidLink ? "expired" : ((meeting.status_label || "").includes("Instant") ? "warn" : "valid");
       if (directRoomBadges) {
-        directRoomBadges.innerHTML = `<span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(FORMAT_LABELS[fmt] || "Regular")}</span><span class="format-badge">👥 Max ${cap}</span>${meeting.is_pmi ? `<span class="format-badge">🔑 PMI</span>` : ""}${meeting.recurrence && meeting.recurrence !== "none" ? `<span class="format-badge">🔁 ${escapeHtml(meeting.recurrence)}</span>` : ""}`;
+        directRoomBadges.innerHTML = `<span class="format-badge ${escapeHtml(fmt)}">${escapeHtml(FORMAT_LABELS[fmt] || "Regular")}</span><span class="format-badge">👥 Max ${cap}</span>${meeting.is_pmi ? `<span class="format-badge">🔑 PMI</span>` : ""}${meeting.recurrence && meeting.recurrence !== "none" ? `<span class="format-badge">🔁 ${escapeHtml(meeting.recurrence)}</span>` : ""}<span class="exp-badge ${expCls}">${escapeHtml(meeting.status_label || "Active")}</span>`;
       }
       const jt = meeting.require_join_approval ? "Waiting Room Enabled" : "Direct Join", dt = formatDurationLabel(meeting.duration_minutes), ct = meeting.chat_view_mode === "discord" ? " • 🎮 Discord Chat" : "";
       const rt = rCount > 1 ? ` • 🚪 ${rCount} Rooms` : "";
       directRoomTime.textContent = meeting.scheduled_at ? `Scheduled for: ${formatDateTime(meeting.scheduled_at)} • Duration: ${dt}${rt} • ${jt}${ct}` : `Meeting Code: ${roomId} • Duration: ${dt}${rt} • ${jt}${ct}`;
+      if (directRoomPerms) {
+        directRoomPerms.textContent = `Saved Permissions: ${buildSavedPermsSummary(meeting)}`;
+      }
       directRoomLink.textContent = getMeetingUrl(roomId);
       if (directIcsBtn) {
         directIcsBtn.href = `/api/meetings/${encodeURIComponent(roomId)}/ics`;
         directIcsBtn.download = `${roomId}.ics`;
       }
 
-      const needsReg = Boolean(meeting.require_registration && !meeting.is_registered && !meeting.is_host_owner);
+      if (directExpNotice) {
+        directExpNotice.classList.toggle("hidden", !invalidLink);
+        directExpNotice.classList.toggle("recoverable", Boolean(meeting.is_deleted && meeting.can_recover));
+        if (invalidLink && directExpMsg) {
+          directExpMsg.textContent = meeting.expiration_reason || (meeting.is_deleted ? "This meeting link was deleted." : "This meeting link has expired.");
+        }
+        if (directRecoverBtn) {
+          const showRec = Boolean(meeting.is_deleted && meeting.can_recover && meeting.is_host_owner);
+          directRecoverBtn.classList.toggle("hidden", !showRec);
+          directRecoverBtn.onclick = async () => {
+            const r = await fetch(`/api/meetings/${encodeURIComponent(roomId)}/recover`, { method: "POST" });
+            if (r.ok) {
+              loadMeetings();
+              await checkUrlForRoom();
+            } else {
+              alert("Could not recover this meeting.");
+            }
+          };
+        }
+      }
+      if (directRoomActions) directRoomActions.classList.toggle("hidden", invalidLink);
+
+      const needsReg = Boolean(!invalidLink && meeting.require_registration && !meeting.is_registered && !meeting.is_host_owner);
       if (directRegBox) {
         directRegBox.classList.toggle("hidden", !needsReg);
         if (needsReg && regNameInput && !regNameInput.value) regNameInput.value = getDisplayName();
       }
-      directJoinBtn.classList.toggle("hidden", needsReg);
+      directJoinBtn.classList.toggle("hidden", invalidLink || needsReg);
       if (directRegBtn) {
         directRegBtn.onclick = async () => {
           const rName = (regNameInput?.value || getDisplayName()).trim() || "Guest";
@@ -5530,7 +5678,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           directJoinBtn.classList.remove("hidden");
         };
       }
-      directJoinBtn.onclick = () => enterMeetingScreen(roomId, meeting.title);
+      directJoinBtn.onclick = () => {
+        if (invalidLink) return;
+        enterMeetingScreen(roomId, meeting.title);
+      };
       directCopyBtn.onclick = (e) => copyText(getMeetingUrl(roomId), e.target);
     }
     joinBtn.onclick = async () => {
@@ -5545,9 +5696,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       }
       const match = val.match(/\/room\/([^/?#]+)/), roomId = decodeURIComponent(match ? match[1] : val);
       if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(roomId) || roomId.includes("..")) return alert("Meeting code must be 3–64 characters (letters, numbers, -, _, . only).");
-      let title = `Room ${roomId}`;
-      try { const m = await (await fetch(`/api/meetings/${encodeURIComponent(roomId)}`)).json(); if (m?.title) title = m.title; } catch {}
-      history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`); enterMeetingScreen(roomId, title);
+      let meeting = null;
+      try {
+        const r = await fetch(`/api/meetings/${encodeURIComponent(roomId)}`);
+        if (r.ok) meeting = await r.json();
+      } catch {}
+      history.pushState({}, "", `/room/${encodeURIComponent(roomId)}`);
+      if (meeting && (meeting.is_expired || meeting.is_deleted)) {
+        await checkUrlForRoom();
+        return;
+      }
+      enterMeetingScreen(roomId, meeting?.title || `Room ${roomId}`);
     };
 
     /* --- Q&A Drawer Logic --- */
@@ -7317,6 +7476,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       if (chatViewMode === "discord") discordSelfStatus.textContent = micEnabled ? "🎤 Mic On" : (speakerMuted ? "🔇 Deafened" : "🔊 Listening");
       const someoneElseSharing = Boolean(activeSharer && activeSharer !== clientId);
       hostStopShareBtn.classList.toggle("hidden", !(strictHost && someoneElseSharing));
+      if (hostEndMeetingBtn) hostEndMeetingBtn.classList.toggle("hidden", !strictHost);
 
       screenBtn.classList.remove("active", "warning", "meet-blue", "hidden"); screenBtn.classList.add("icon-only");
       if (!navigator.mediaDevices?.getDisplayMedia) screenBtn.classList.add("hidden");
@@ -7381,6 +7541,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     instantBellRingtone.onchange = () => playBellTone(instantBellRingtone.value, true);
     schedBellRingtone.onchange = () => playBellTone(schedBellRingtone.value, true);
     hostStopShareBtn.onclick = () => { if (isHost) sendSignal({ type: "host_stop_share" }); controlsDock.classList.remove("more-open"); };
+    hostEndMeetingBtn?.addEventListener("click", () => {
+      controlsDock.classList.remove("more-open");
+      openLeaveConfirmModal();
+    });
 
     screenBtn.onclick = async () => {
       controlsDock.classList.remove("more-open");
@@ -7512,7 +7676,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
           return;
         }
         if (msg.type === "join_denied") { isLeavingCall = true; const r = msg.reason || "The meeting owner declined your request to join."; await performLeaveMeeting(); showNoticeBanner(`❌ ${r}`, "denied", 5000); alert(r); return; }
-        if (msg.type === "meeting_ended") { isLeavingCall = true; const r = msg.reason || "Meeting time limit reached. The meeting has ended."; await performLeaveMeeting(); showNoticeBanner(`⏰ ${r}`, "denied", 6000); alert(`⏰ ${r}`); return; }
+        if (msg.type === "meeting_ended") { isLeavingCall = true; const r = msg.reason || "The meeting has ended."; await performLeaveMeeting(); showNoticeBanner(`⏰ ${r}`, "denied", 6000); alert(`⏰ ${r}`); return; }
         if (msg.type === "meeting_time_warning") { showTimeWarningBanner(msg.minutes_left || 1); return; }
         if (msg.type === "meeting_extended") { screenWarningPopup.classList.add("hidden"); showNoticeBanner(`⏱️ ${msg.by || "Host"} extended the meeting by ${msg.minutes || 15} minutes.`, "approved", 4000); return; }
         if (msg.type === "unmute_requested_by_host") {
@@ -7859,7 +8023,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       unreadPublic = 0; unreadPrivate = 0; unreadDmByUser = {}; updateUnreadBadges(); updateQaBadge(); switchChatTab("public");
       callView.classList.add("hidden"); lobbyView.classList.remove("hidden");
       try { if (history.state?.inMeetingGuard) history.replaceState({}, "", location.pathname); } catch {}
-      checkUrlRoute(); if (isMainHostServer) { loadMeetings(); loadRecordings(); }
+      checkUrlRoute(); if (currentUser) loadMeetings(); if (isMainHostServer) loadRecordings();
     }
 
     function isInActiveMeeting() { return !isLeavingCall && !callView.classList.contains("hidden"); }
@@ -7868,6 +8032,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       try { if (!history.state || !history.state.inMeetingGuard) history.pushState({ inMeetingGuard: true, roomId: currentRoomId }, "", getMeetingUrl(currentRoomId)); } catch {}
     }
     function openLeaveConfirmModal() {
+      const strictHost = Boolean(isHost && currentHostId === clientId);
+      leaveEndAllBtn?.classList.toggle("hidden", !strictHost);
       leaveConfirmMsg.textContent = isRecordingLocally ? "Are you sure you want to leave this meeting? Your active recording will stop and save first." : "Are you sure you want to leave this meeting?";
       leaveConfirmModal.classList.remove("hidden");
     }
@@ -7875,6 +8041,12 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     leaveConfirmNo.onclick = () => { leaveConfirmModal.classList.add("hidden"); if (isInActiveMeeting()) pushMeetingBackGuard(); };
     leaveConfirmModal.onclick = (e) => { if (e.target === leaveConfirmModal) leaveConfirmNo.click(); };
     leaveConfirmYes.onclick = async () => { await performLeaveMeeting(); };
+    leaveEndAllBtn?.addEventListener("click", async () => {
+      leaveConfirmModal.classList.add("hidden");
+      if (isRecordingLocally) await stopHostRecording(true);
+      sendSignal({ type: "host_end_meeting" });
+      await performLeaveMeeting();
+    });
 
     function handlePageExit() {
       isLeavingCall = true; clearTimeout(wsReconnectTimer); clearInterval(wsPingTimer); clearInterval(realtimeSyncTimer); clearTimeout(subSyncTimer);
@@ -8552,7 +8724,11 @@ def init_db():
                 max_participants INTEGER NOT NULL DEFAULT 100,
                 recurrence TEXT NOT NULL DEFAULT 'none',
                 require_registration INTEGER NOT NULL DEFAULT 0,
-                is_pmi INTEGER NOT NULL DEFAULT 0
+                is_pmi INTEGER NOT NULL DEFAULT 0,
+                last_started_at TEXT,
+                ended_at TEXT,
+                deleted_at TEXT,
+                has_started INTEGER NOT NULL DEFAULT 0
             )
         """)
         cols = {row[1] for row in conn.execute("PRAGMA table_info(meetings)").fetchall()}
@@ -8573,6 +8749,10 @@ def init_db():
             ("recurrence", "TEXT NOT NULL DEFAULT 'none'"),
             ("require_registration", "INTEGER NOT NULL DEFAULT 0"),
             ("is_pmi", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_started_at", "TEXT"),
+            ("ended_at", "TEXT"),
+            ("deleted_at", "TEXT"),
+            ("has_started", "INTEGER NOT NULL DEFAULT 0"),
         ]
         for cname, ctype in alter_cols:
             if cname not in cols:
@@ -8632,6 +8812,120 @@ def init_db():
 init_db()
 
 
+def _parse_iso_utc(val: str | None) -> datetime | None:
+    if not val or not isinstance(val, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def compute_meeting_lifecycle(row: dict, now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    mid = row["id"]
+    is_pmi = bool(row.get("is_pmi", 0))
+    rec = row.get("recurrence") if row.get("recurrence") in VALID_RECURRENCES else "none"
+    sched_dt = _parse_iso_utc(row.get("scheduled_at"))
+    created_dt = _parse_iso_utc(row.get("created_at")) or now
+    last_started_dt = _parse_iso_utc(row.get("last_started_at"))
+    ended_dt = _parse_iso_utc(row.get("ended_at"))
+    deleted_dt = _parse_iso_utc(row.get("deleted_at"))
+
+    if deleted_dt is not None:
+        recover_until_dt = deleted_dt + timedelta(days=DELETED_RECOVERY_DAYS)
+        can_recover = now <= recover_until_dt
+        rem_sec = max(0, int((recover_until_dt - now).total_seconds()))
+        days_left = rem_sec // 86400
+        hrs_left = max(1, rem_sec // 3600)
+        if can_recover:
+            left_txt = f"{days_left}d left" if days_left >= 1 else f"{hrs_left}h left"
+            status_label = f"Deleted ({left_txt} to recover)"
+            reason = (
+                f"This meeting link was deleted and is currently invalid. "
+                f"The host can recover it within 7 days (until {recover_until_dt.strftime('%b %d, %Y %H:%M UTC')})."
+            )
+        else:
+            status_label = "Permanently Deleted"
+            reason = "This deleted meeting passed the 7-day recovery window and is permanently invalid."
+        return {
+            "link_type": "pmi" if is_pmi else ("recurring" if rec != "none" else ("scheduled" if sched_dt else "instant")),
+            "is_deleted": True,
+            "is_expired": True,
+            "can_recover": can_recover,
+            "expires_at": None,
+            "recover_until": recover_until_dt.isoformat(),
+            "status_label": status_label,
+            "expiration_reason": reason,
+        }
+
+    if is_pmi or rec != "none":
+        link_type = "pmi" if is_pmi else "recurring"
+        candidates = [d for d in (last_started_dt, sched_dt, created_dt) if d is not None]
+        base_dt = max(candidates) if candidates else now
+        expires_dt = base_dt + timedelta(days=RECURRING_PMI_EXPIRY_DAYS)
+        is_expired = now > expires_dt
+        days_left = max(0, int((expires_dt - now).total_seconds() // 86400))
+        if is_expired:
+            status_label = "Expired (365d unused)"
+            reason = "This recurring / PMI meeting link expired after 365 days without being started or used."
+        else:
+            status_label = "🟢 Live Now" if mid in rooms else f"Active ({days_left}d left)"
+            reason = ""
+        return {
+            "link_type": link_type,
+            "is_deleted": False,
+            "is_expired": is_expired,
+            "can_recover": False,
+            "expires_at": expires_dt.isoformat(),
+            "recover_until": None,
+            "status_label": status_label,
+            "expiration_reason": reason,
+        }
+
+    if sched_dt is not None:
+        base_dt = max(sched_dt, last_started_dt) if last_started_dt else sched_dt
+        expires_dt = base_dt + timedelta(days=SCHEDULED_EXPIRY_DAYS)
+        is_expired = now > expires_dt
+        days_left = max(0, int((expires_dt - now).total_seconds() // 86400))
+        if is_expired:
+            status_label = "Expired (30d passed)"
+            reason = "This scheduled meeting link expired 30 days after its scheduled / last-used date."
+        else:
+            status_label = "🟢 Live Now" if mid in rooms else f"Active ({days_left}d left)"
+            reason = ""
+        return {
+            "link_type": "scheduled",
+            "is_deleted": False,
+            "is_expired": is_expired,
+            "can_recover": False,
+            "expires_at": expires_dt.isoformat(),
+            "recover_until": None,
+            "status_label": status_label,
+            "expiration_reason": reason,
+        }
+
+    # Instant meeting: expires as soon as the meeting ends
+    is_expired = ended_dt is not None
+    if is_expired:
+        status_label = "Expired (Instant ended)"
+        reason = "This instant meeting link expired because the meeting has ended."
+    else:
+        status_label = "🟢 Live Now" if mid in rooms else "Instant (Expires on end)"
+        reason = ""
+    return {
+        "link_type": "instant",
+        "is_deleted": False,
+        "is_expired": is_expired,
+        "can_recover": False,
+        "expires_at": ended_dt.isoformat() if ended_dt else None,
+        "recover_until": None,
+        "status_label": status_label,
+        "expiration_reason": reason,
+    }
+
+
 def _db_get_user_by_email(email: str) -> dict | None:
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
@@ -8673,6 +8967,7 @@ def _db_get_meeting_row(meeting_id: str) -> dict | None:
 
 
 def _db_insert_or_update_meeting(values: tuple, is_pmi: bool = False):
+    now_iso = datetime.now(timezone.utc).isoformat()
     with _connect_db() as conn:
         if is_pmi:
             existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (values[0],)).fetchone()
@@ -8680,20 +8975,92 @@ def _db_insert_or_update_meeting(values: tuple, is_pmi: bool = False):
                 conn.execute(
                     "UPDATE meetings SET title=?, host_name=?, scheduled_at=?, host_key=COALESCE(host_key, ?), "
                     "require_screen_approval=?, record_meeting=?, require_join_approval=?, duration_minutes=?, "
-                    "chat_view_mode=?, host_email=?, entry_bell_enabled=?, entry_bell_ringtone=?, num_rooms=?, "
-                    "allow_voice_changer=?, session_format=?, max_participants=?, recurrence=?, require_registration=?, is_pmi=1 WHERE id=?",
+                    "chat_view_mode=?, host_email=COALESCE(host_email, ?), entry_bell_enabled=?, entry_bell_ringtone=?, num_rooms=?, "
+                    "allow_voice_changer=?, session_format=?, max_participants=?, recurrence=?, require_registration=?, "
+                    "is_pmi=1, deleted_at=NULL, ended_at=NULL, last_started_at=? WHERE id=?",
                     (
                         values[1], values[2], values[3], values[5],
                         values[6], values[7], values[8], values[9],
                         values[10], values[11], values[12], values[13], values[14],
-                        values[15], values[16], values[17], values[18], values[19], values[0],
+                        values[15], values[16], values[17], values[18], values[19], now_iso, values[0],
                     ),
                 )
                 return
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi, last_started_at, ended_at, deleted_at, has_started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 0)",
             values,
         )
+
+
+def _db_mark_meeting_started(meeting_id: str, host_email: str | None = None, host_name: str | None = None, meta: dict | None = None):
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with _connect_db() as conn:
+        existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE meetings SET has_started = 1, last_started_at = ?, host_email = COALESCE(host_email, ?) WHERE id = ?",
+                (now_iso, host_email, meeting_id),
+            )
+        elif meta is not None:
+            conn.execute(
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi, last_started_at, ended_at, deleted_at, has_started) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, NULL, 1)",
+                (
+                    meeting_id,
+                    f"Room {meeting_id}",
+                    (host_name or "Host")[:60],
+                    now_iso,
+                    meta.get("host_secret"),
+                    int(bool(meta.get("require_screen_approval", True))),
+                    int(bool(meta.get("auto_record", False))),
+                    int(bool(meta.get("require_join_approval", False))),
+                    int(meta.get("duration_minutes", 0)),
+                    "discord" if meta.get("chat_view_mode") == "discord" else "standard",
+                    host_email,
+                    int(bool(meta.get("entry_bell_enabled", True))),
+                    meta.get("entry_bell_ringtone", "classic"),
+                    int(meta.get("num_rooms", 1)),
+                    int(bool(meta.get("allow_voice_changer", True))),
+                    meta.get("session_format", "regular"),
+                    int(meta.get("max_users", 100)),
+                    "none",
+                    0,
+                    now_iso,
+                ),
+            )
+
+
+def _db_mark_instant_ended(meeting_id: str):
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with _connect_db() as conn:
+        conn.execute(
+            "UPDATE meetings SET ended_at = COALESCE(ended_at, ?) "
+            "WHERE id = ? AND scheduled_at IS NULL AND recurrence = 'none' AND is_pmi = 0 AND deleted_at IS NULL",
+            (now_iso, meeting_id),
+        )
+
+
+def _db_soft_delete_meeting(meeting_id: str) -> int:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with _connect_db() as conn:
+        return conn.execute(
+            "UPDATE meetings SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+            (now_iso, meeting_id),
+        ).rowcount
+
+
+def _db_recover_meeting(meeting_id: str) -> tuple[bool, str]:
+    with _connect_db() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT deleted_at FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
+        if not row:
+            return False, "Meeting not found."
+        deleted_dt = _parse_iso_utc(row["deleted_at"])
+        if deleted_dt is None:
+            return True, "Meeting is already active."
+        if datetime.now(timezone.utc) > deleted_dt + timedelta(days=DELETED_RECOVERY_DAYS):
+            return False, "The 7-day recovery window has expired."
+        conn.execute("UPDATE meetings SET deleted_at = NULL WHERE id = ?", (meeting_id,))
+        return True, "Recovered"
 
 
 def _days_in_month(year: int, month: int) -> int:
@@ -8739,42 +9106,66 @@ def get_next_occurrence(scheduled_at: str | None, recurrence: str | None, durati
     return dt.isoformat().replace("+00:00", "Z")
 
 
-def _db_list_meetings() -> list[dict]:
+def _serialize_meeting_row(r: dict, now: datetime | None = None) -> dict:
+    rec = r["recurrence"] if r.get("recurrence") in VALID_RECURRENCES else "none"
+    dur = int(r.get("duration_minutes") or 0)
+    next_at = get_next_occurrence(r.get("scheduled_at"), rec, dur)
+    life = compute_meeting_lifecycle(r, now=now)
+    return {
+        "id": r["id"],
+        "title": r["title"],
+        "host_name": r["host_name"],
+        "scheduled_at": next_at,
+        "created_at": r["created_at"],
+        "require_screen_approval": bool(r["require_screen_approval"]),
+        "record_meeting": bool(r["record_meeting"]),
+        "require_join_approval": bool(r["require_join_approval"]),
+        "duration_minutes": dur,
+        "chat_view_mode": "discord" if r.get("chat_view_mode") == "discord" else "standard",
+        "entry_bell_enabled": bool(r["entry_bell_enabled"]) if r.get("entry_bell_enabled") is not None else True,
+        "entry_bell_ringtone": r["entry_bell_ringtone"] if r.get("entry_bell_ringtone") in VALID_BELL_RINGTONES else "classic",
+        "num_rooms": max(1, min(MAX_SUB_ROOMS, int(r.get("num_rooms") or 1))),
+        "allow_voice_changer": bool(r["allow_voice_changer"]) if r.get("allow_voice_changer") is not None else True,
+        "session_format": r["session_format"] if r.get("session_format") in VALID_SESSION_FORMATS else "regular",
+        "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(r.get("max_participants") or 100))),
+        "recurrence": rec,
+        "require_registration": bool(r.get("require_registration", 0)),
+        "is_pmi": bool(r.get("is_pmi", 0)),
+        "registration_count": int(r.get("registration_count") or 0),
+        "last_started_at": r.get("last_started_at"),
+        "ended_at": r.get("ended_at"),
+        "deleted_at": r.get("deleted_at"),
+        **life,
+    }
+
+
+def _db_list_meetings(user_email: str | None = None, include_all: bool = False) -> tuple[list[dict], list[dict]]:
+    now = datetime.now(timezone.utc)
     with _connect_db() as conn:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT m.*, (SELECT COUNT(*) FROM registrations r WHERE r.meeting_id = m.id) AS registration_count "
-            "FROM meetings m"
-        ).fetchall()
-    items = []
-    for r in rows:
-        rec = r["recurrence"] if r["recurrence"] in VALID_RECURRENCES else "none"
-        dur = int(r["duration_minutes"] or 0)
-        next_at = get_next_occurrence(r["scheduled_at"], rec, dur)
-        items.append({
-            "id": r["id"],
-            "title": r["title"],
-            "host_name": r["host_name"],
-            "scheduled_at": next_at,
-            "created_at": r["created_at"],
-            "require_screen_approval": bool(r["require_screen_approval"]),
-            "record_meeting": bool(r["record_meeting"]),
-            "require_join_approval": bool(r["require_join_approval"]),
-            "duration_minutes": dur,
-            "chat_view_mode": "discord" if r["chat_view_mode"] == "discord" else "standard",
-            "entry_bell_enabled": bool(r["entry_bell_enabled"]) if r["entry_bell_enabled"] is not None else True,
-            "entry_bell_ringtone": r["entry_bell_ringtone"] if r["entry_bell_ringtone"] in VALID_BELL_RINGTONES else "classic",
-            "num_rooms": max(1, min(MAX_SUB_ROOMS, int(r["num_rooms"] or 1))),
-            "allow_voice_changer": bool(r["allow_voice_changer"]) if r["allow_voice_changer"] is not None else True,
-            "session_format": r["session_format"] if r["session_format"] in VALID_SESSION_FORMATS else "regular",
-            "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(r["max_participants"] or 100))),
-            "recurrence": rec,
-            "require_registration": bool(r["require_registration"]),
-            "is_pmi": bool(r["is_pmi"]),
-            "registration_count": int(r["registration_count"] or 0),
-        })
-    items.sort(key=lambda m: m["scheduled_at"] or m["created_at"])
-    return items
+        if include_all:
+            rows = conn.execute(
+                "SELECT m.*, (SELECT COUNT(*) FROM registrations r WHERE r.meeting_id = m.id) AS registration_count "
+                "FROM meetings m"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT m.*, (SELECT COUNT(*) FROM registrations r WHERE r.meeting_id = m.id) AS registration_count "
+                "FROM meetings m WHERE m.host_email = ?",
+                (user_email or "",),
+            ).fetchall()
+    active_items = []
+    deleted_items = []
+    for row in rows:
+        item = _serialize_meeting_row(dict(row), now=now)
+        if item["is_deleted"]:
+            if item["can_recover"]:
+                deleted_items.append(item)
+        else:
+            active_items.append(item)
+    active_items.sort(key=lambda m: (m["is_expired"], m["scheduled_at"] or m["created_at"]), reverse=False)
+    deleted_items.sort(key=lambda m: m.get("deleted_at") or "", reverse=True)
+    return active_items, deleted_items
 
 
 def _db_delete_meeting(meeting_id: str) -> int:
@@ -8834,9 +9225,9 @@ def _db_create_event(event_id: str, title: str, description: str, host_name: str
             if sfmt not in VALID_SESSION_FORMATS or sfmt == "event":
                 sfmt = "webinar"
             scap = 1000 if sfmt == "webinar" else (500 if sfmt == "large" else 100)
-            s_start = s.get("starts_at") or starts_at
+            s_start = s.get("starts_at") or starts_at or now_iso
             conn.execute(
-                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, 0, 'standard', ?, 1, 'classic', 1, 1, ?, ?, 'none', 0, 0)",
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi, last_started_at, ended_at, deleted_at, has_started) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, 0, 'standard', ?, 1, 'classic', 1, 1, ?, ?, 'none', 0, 0, NULL, NULL, NULL, 0)",
                 (mid, stitle, speaker, s_start, now_iso, hk, host_email, sfmt, scap),
             )
             sid = secrets.token_hex(8)
@@ -8891,18 +9282,19 @@ def _db_add_event_session(event_id: str, host_email: str, title: str, speaker: s
     if sfmt not in VALID_SESSION_FORMATS or sfmt == "event":
         sfmt = "webinar"
     scap = 1000 if sfmt == "webinar" else (500 if sfmt == "large" else 100)
+    s_start = starts_at or now_iso
     sid = secrets.token_hex(8)
     with _connect_db() as conn:
         max_ord = conn.execute("SELECT COALESCE(MAX(sort_order), -1) FROM event_sessions WHERE event_id = ?", (event_id,)).fetchone()[0]
         conn.execute(
-            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, 0, 'standard', ?, 1, 'classic', 1, 1, ?, ?, 'none', 0, 0)",
-            (mid, title, speaker, starts_at, now_iso, hk, host_email, sfmt, scap),
+            "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, session_format, max_participants, recurrence, require_registration, is_pmi, last_started_at, ended_at, deleted_at, has_started) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, 0, 'standard', ?, 1, 'classic', 1, 1, ?, ?, 'none', 0, 0, NULL, NULL, NULL, 0)",
+            (mid, title, speaker, s_start, now_iso, hk, host_email, sfmt, scap),
         )
         conn.execute(
             "INSERT INTO event_sessions (id, event_id, meeting_id, title, speaker, starts_at, session_format, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (sid, event_id, mid, title, speaker, starts_at, sfmt, int(max_ord) + 1),
+            (sid, event_id, mid, title, speaker, s_start, sfmt, int(max_ord) + 1),
         )
-    return {"id": sid, "meeting_id": mid, "host_key": hk, "title": title, "speaker": speaker, "starts_at": starts_at, "session_format": sfmt}
+    return {"id": sid, "meeting_id": mid, "host_key": hk, "title": title, "speaker": speaker, "starts_at": s_start, "session_format": sfmt}
 
 
 def _db_delete_event(event_id: str) -> int:
@@ -8911,7 +9303,7 @@ def _db_delete_event(event_id: str) -> int:
         return conn.execute("DELETE FROM events WHERE id = ?", (event_id,)).rowcount
 
 
-def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str, num_rooms: int, allow_voice_changer: bool):
+def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: bool, host_secret: str | None, auto_record: bool, duration_mins: int, chat_view_mode: str, entry_bell_enabled: bool, entry_bell_ringtone: str, num_rooms: int, allow_voice_changer: bool, host_email: str | None = None):
     cvm = "discord" if chat_view_mode == "discord" else "standard"
     bell_rt = entry_bell_ringtone if entry_bell_ringtone in VALID_BELL_RINGTONES else "classic"
     n_rooms = max(1, min(MAX_SUB_ROOMS, int(num_rooms or 1)))
@@ -8919,15 +9311,15 @@ def _db_upsert_meeting_policy(room_id: str, require_join: bool, require_screen: 
         existing = conn.execute("SELECT id FROM meetings WHERE id = ?", (room_id,)).fetchone()
         if existing:
             conn.execute(
-                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, entry_bell_enabled = ?, entry_bell_ringtone = ?, num_rooms = ?, allow_voice_changer = ?, host_key = COALESCE(host_key, ?) WHERE id = ?",
-                (int(require_join), int(require_screen), cvm, int(entry_bell_enabled), bell_rt, n_rooms, int(allow_voice_changer), host_secret, room_id),
+                "UPDATE meetings SET require_join_approval = ?, require_screen_approval = ?, chat_view_mode = ?, entry_bell_enabled = ?, entry_bell_ringtone = ?, num_rooms = ?, allow_voice_changer = ?, host_key = COALESCE(host_key, ?), host_email = COALESCE(host_email, ?) WHERE id = ?",
+                (int(require_join), int(require_screen), cvm, int(entry_bell_enabled), bell_rt, n_rooms, int(allow_voice_changer), host_secret, host_email, room_id),
             )
         else:
             conn.execute(
-                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO meetings (id, title, host_name, scheduled_at, created_at, host_key, require_screen_approval, record_meeting, require_join_approval, duration_minutes, chat_view_mode, host_email, entry_bell_enabled, entry_bell_ringtone, num_rooms, allow_voice_changer, last_started_at, ended_at, deleted_at, has_started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 0)",
                 (
                     room_id, f"Room {room_id}", "Host", None, datetime.now(timezone.utc).isoformat(),
-                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, int(entry_bell_enabled), bell_rt, n_rooms, int(allow_voice_changer),
+                    host_secret, int(require_screen), int(auto_record), int(require_join), int(duration_mins), cvm, host_email, int(entry_bell_enabled), bell_rt, n_rooms, int(allow_voice_changer),
                 ),
             )
 
@@ -8950,6 +9342,7 @@ async def upsert_meeting_policy(room_id: str, meta: dict):
         meta.get("entry_bell_ringtone", "classic"),
         int(meta.get("num_rooms", 1)),
         bool(meta.get("allow_voice_changer", True)),
+        meta.get("host_email"),
     )
 
 
@@ -10527,23 +10920,33 @@ async def create_meeting(payload: MeetingCreate, request: Request):
         ),
         use_pmi,
     )
-    return {
+    saved_row = await get_meeting_row(meeting_id)
+    out = _serialize_meeting_row(saved_row) if saved_row else {
         "id": meeting_id, "title": title, "host_name": host_name, "scheduled_at": scheduled_at, "created_at": created_at,
-        "host_key": host_key, "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
+        "require_screen_approval": payload.require_screen_approval, "record_meeting": payload.record_meeting,
         "require_join_approval": payload.require_join_approval, "duration_minutes": duration_minutes,
         "chat_view_mode": chat_view_mode, "entry_bell_enabled": entry_bell_enabled,
         "entry_bell_ringtone": entry_bell_ringtone, "num_rooms": num_rooms,
         "allow_voice_changer": allow_voice_changer, "session_format": session_format,
         "max_participants": max_participants, "recurrence": recurrence,
         "require_registration": require_registration, "is_pmi": use_pmi,
-        "link": f"/room/{meeting_id}",
     }
+    out["host_key"] = host_key
+    out["link"] = f"/room/{meeting_id}"
+    return out
 
 
 @app.get("/api/meetings")
-async def list_meetings(request: Request):
-    require_main_host(request)
-    return await asyncio.to_thread(_db_list_meetings)
+async def list_meetings(request: Request, include_deleted: int = 0):
+    user = require_request_user(request)
+    active_items, deleted_items = await asyncio.to_thread(
+        _db_list_meetings,
+        user["email"],
+        is_main_host_request(request),
+    )
+    if include_deleted:
+        return {"meetings": active_items, "deleted": deleted_items}
+    return active_items
 
 
 @app.get("/api/meetings/{meeting_id}")
@@ -10560,34 +10963,20 @@ async def get_meeting(meeting_id: str, request: Request):
             "allow_voice_changer": True, "session_format": "regular", "max_participants": 100,
             "recurrence": "none", "require_registration": False, "is_pmi": False,
             "is_registered": True, "is_host_owner": False, "registration_count": 0,
+            "link_type": "instant", "is_deleted": False, "is_expired": False, "can_recover": False,
+            "expires_at": None, "recover_until": None, "status_label": "Instant (Expires on end)", "expiration_reason": "",
         }
-    req_reg = bool(row.get("require_registration", 0))
-    is_owner = bool(user and row.get("host_email") and user["email"] == row["host_email"])
+    out = _serialize_meeting_row(row)
+    req_reg = out["require_registration"]
+    is_owner = bool(user and row.get("host_email") and user["email"] == row["host_email"]) or is_main_host_request(request)
     is_reg = True
     if req_reg and not is_owner:
         is_reg = bool(user and await asyncio.to_thread(_db_is_registered, meeting_id, user["email"]))
     reg_cnt = await asyncio.to_thread(_db_registration_count, meeting_id) if req_reg else 0
-    rec = row["recurrence"] if row.get("recurrence") in VALID_RECURRENCES else "none"
-    dur = int(row["duration_minutes"] or 0)
-    return {
-        "id": row["id"], "title": row["title"], "host_name": row["host_name"],
-        "scheduled_at": get_next_occurrence(row["scheduled_at"], rec, dur),
-        "require_screen_approval": bool(row["require_screen_approval"]), "record_meeting": bool(row["record_meeting"]),
-        "require_join_approval": bool(row["require_join_approval"]), "duration_minutes": dur,
-        "chat_view_mode": "discord" if row.get("chat_view_mode") == "discord" else "standard",
-        "entry_bell_enabled": bool(row.get("entry_bell_enabled", 1)),
-        "entry_bell_ringtone": row["entry_bell_ringtone"] if row.get("entry_bell_ringtone") in VALID_BELL_RINGTONES else "classic",
-        "num_rooms": max(1, min(MAX_SUB_ROOMS, int(row.get("num_rooms") or 1))),
-        "allow_voice_changer": bool(row.get("allow_voice_changer", 1)),
-        "session_format": row["session_format"] if row.get("session_format") in VALID_SESSION_FORMATS else "regular",
-        "max_participants": max(10, min(MAX_USERS_PER_ROOM, int(row.get("max_participants") or 100))),
-        "recurrence": rec,
-        "require_registration": req_reg,
-        "is_pmi": bool(row.get("is_pmi", 0)),
-        "is_registered": is_reg,
-        "is_host_owner": is_owner,
-        "registration_count": reg_cnt,
-    }
+    out["is_registered"] = is_reg
+    out["is_host_owner"] = is_owner
+    out["registration_count"] = reg_cnt
+    return out
 
 
 @app.post("/api/meetings/{meeting_id}/register")
@@ -10653,14 +11042,39 @@ async def download_meeting_ics(meeting_id: str, request: Request):
     )
 
 
-@app.delete("/api/meetings/{meeting_id}")
-async def delete_meeting(meeting_id: str, request: Request):
-    require_main_host(request)
+@app.post("/api/meetings/{meeting_id}/recover")
+async def recover_meeting(meeting_id: str, request: Request):
     validate_safe_id(meeting_id, "meeting ID")
-    deleted = await asyncio.to_thread(_db_delete_meeting, meeting_id)
-    if deleted == 0:
+    user = require_request_user(request)
+    row = await get_meeting_row(meeting_id)
+    if not row:
         raise HTTPException(status_code=404, detail="Meeting not found")
-    return {"deleted": True}
+    if row.get("host_email") != user["email"] and not is_main_host_request(request):
+        raise HTTPException(status_code=403, detail="Only the meeting host can recover this meeting.")
+    ok, msg = await asyncio.to_thread(_db_recover_meeting, meeting_id)
+    if not ok:
+        raise HTTPException(status_code=410, detail=msg)
+    return {"recovered": True, "message": msg}
+
+
+@app.delete("/api/meetings/{meeting_id}")
+async def delete_meeting(meeting_id: str, request: Request, permanent: int = 0):
+    validate_safe_id(meeting_id, "meeting ID")
+    user = require_request_user(request)
+    row = await get_meeting_row(meeting_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    if row.get("host_email") != user["email"] and not is_main_host_request(request):
+        raise HTTPException(status_code=403, detail="Only the meeting host can delete this meeting.")
+    if permanent:
+        deleted = await asyncio.to_thread(_db_delete_meeting, meeting_id)
+        if deleted == 0:
+            raise HTTPException(status_code=404, detail="Meeting not found")
+        return {"deleted": True, "permanent": True}
+    soft_del = await asyncio.to_thread(_db_soft_delete_meeting, meeting_id)
+    if soft_del == 0 and not row.get("deleted_at"):
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return {"deleted": True, "permanent": False, "recoverable_days": DELETED_RECOVERY_DAYS}
 
 
 @app.post("/api/events")
@@ -11218,6 +11632,49 @@ def broadcast_waiting_count(room_id: str):
     )
 
 
+def cancel_instant_expire(room_id: str):
+    t = instant_expire_tasks.pop(room_id, None)
+    if t and not t.done():
+        t.cancel()
+
+
+async def _instant_expire_after_grace(room_id: str):
+    try:
+        await asyncio.sleep(INSTANT_END_GRACE_SEC)
+        if not rooms.get(room_id) and not waiting_rooms.get(room_id):
+            await asyncio.to_thread(_db_mark_instant_ended, room_id)
+    except asyncio.CancelledError:
+        pass
+    finally:
+        instant_expire_tasks.pop(room_id, None)
+
+
+def schedule_instant_expire_on_empty(room_id: str):
+    cancel_instant_expire(room_id)
+    instant_expire_tasks[room_id] = asyncio.create_task(_instant_expire_after_grace(room_id))
+
+
+async def end_meeting_for_all(room_id: str, reason: str):
+    cancel_instant_expire(room_id)
+    meta = room_meta.get(room_id)
+    if meta and meta.get("is_instant"):
+        await asyncio.to_thread(_db_mark_instant_ended, room_id)
+    end_msg = json.dumps({"type": "meeting_ended", "reason": reason})
+    for uid, conn in list(rooms.get(room_id, {}).items()):
+        try:
+            await asyncio.wait_for(conn["ws"].send_text(end_msg), timeout=1.5)
+        except Exception:
+            pass
+        await close_conn_gracefully(conn, close_ws=True)
+    for wid, wconn in list(waiting_rooms.get(room_id, {}).items()):
+        try:
+            await asyncio.wait_for(wconn["ws"].send_text(end_msg), timeout=1.5)
+        except Exception:
+            pass
+        await close_conn_gracefully(wconn, close_ws=True)
+    cleanup_room_resources(room_id)
+
+
 async def run_meeting_timer(room_id: str):
     try:
         warned_5m = False
@@ -11233,20 +11690,7 @@ async def run_meeting_timer(room_id: str):
             elif remaining > 60:
                 warned_1m = False
             if remaining <= 0:
-                end_msg = json.dumps({"type": "meeting_ended", "reason": "Meeting time limit reached. The meeting has ended."})
-                for uid, conn in list(rooms.get(room_id, {}).items()):
-                    try:
-                        await asyncio.wait_for(conn["ws"].send_text(end_msg), timeout=1.5)
-                    except Exception:
-                        pass
-                    await close_conn_gracefully(conn, close_ws=True)
-                for wid, wconn in list(waiting_rooms.get(room_id, {}).items()):
-                    try:
-                        await asyncio.wait_for(wconn["ws"].send_text(end_msg), timeout=1.5)
-                    except Exception:
-                        pass
-                    await close_conn_gracefully(wconn, close_ws=True)
-                cleanup_room_resources(room_id)
+                await end_meeting_for_all(room_id, "Meeting time limit reached. The meeting has ended.")
                 return
             if remaining <= 300 and not warned_5m and meta.get("duration_minutes", 0) > 5:
                 warned_5m = True
@@ -11351,6 +11795,17 @@ async def admit_user_to_room(
     avatar_v = conn["avatar_v"]
     sub_room = max(0, min(meta.get("num_rooms", 1) - 1, int(conn.get("sub_room", 0))))
     conn["sub_room"] = sub_room
+
+    cancel_instant_expire(room_id)
+    if not meta.get("started_recorded"):
+        meta["started_recorded"] = True
+        await asyncio.to_thread(
+            _db_mark_meeting_started,
+            room_id,
+            meta.get("host_email") or conn.get("email"),
+            name,
+            meta,
+        )
 
     already_in_room = uid in rooms[room_id]
     if already_in_room and rooms[room_id][uid]["ws"] is not conn["ws"]:
@@ -11564,6 +12019,17 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
         await websocket.close(code=1008)
         return
     meeting_row = await get_meeting_row(room_id)
+    if meeting_row:
+        life = compute_meeting_lifecycle(meeting_row)
+        if life["is_deleted"] or life["is_expired"]:
+            await websocket.send_text(json.dumps({
+                "type": "join_denied",
+                "reason": life["expiration_reason"] or "This meeting link has expired or been deleted.",
+            }))
+            await websocket.close()
+            return
+
+    cancel_instant_expire(room_id)
 
     if room_id not in rooms:
         duration_mins = int(meeting_row["duration_minutes"] or 0) if meeting_row else 0
@@ -11571,15 +12037,26 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
         num_rooms = max(1, min(MAX_SUB_ROOMS, int(meeting_row.get("num_rooms") or 1))) if meeting_row else 1
         s_format = meeting_row["session_format"] if (meeting_row and meeting_row.get("session_format") in VALID_SESSION_FORMATS) else "regular"
         max_cap = max(10, min(MAX_USERS_PER_ROOM, int(meeting_row.get("max_participants") or 100))) if meeting_row else 100
+        is_instant_room = bool(
+            (not meeting_row)
+            or (
+                not meeting_row.get("scheduled_at")
+                and (meeting_row.get("recurrence") or "none") == "none"
+                and not meeting_row.get("is_pmi")
+            )
+        )
         rooms[room_id] = {}
         waiting_rooms[room_id] = {}
         room_meta[room_id] = {
             "host_id": None,
+            "host_email": meeting_row.get("host_email") if meeting_row else auth_user["email"],
             "host_secret": meeting_row.get("host_key") if meeting_row else None,
             "session_format": s_format,
             "max_users": max_cap,
             "recurrence": meeting_row.get("recurrence", "none") if meeting_row else "none",
             "require_registration": bool(meeting_row.get("require_registration", 0)) if meeting_row else False,
+            "is_instant": is_instant_room,
+            "started_recorded": False,
             "panelists": set(),
             "qa_items": [],
             "num_rooms": num_rooms,
@@ -11662,13 +12139,23 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 conn["name"] = user_name
                 conn["avatar_v"] = decode_and_store_avatar(room_id, client_id, message.get("avatar"))
 
+                latest_row = await get_meeting_row(room_id)
+                if latest_row:
+                    latest_life = compute_meeting_lifecycle(latest_row)
+                    if latest_life["is_deleted"] or latest_life["is_expired"]:
+                        await websocket.send_text(json.dumps({
+                            "type": "join_denied",
+                            "reason": latest_life["expiration_reason"] or "This meeting link has expired or been deleted.",
+                        }))
+                        await websocket.close()
+                        return
+
                 max_cap = meta.get("max_users", MAX_USERS_PER_ROOM)
                 if client_id not in rooms[room_id] and len(rooms[room_id]) >= max_cap:
                     await websocket.send_text(json.dumps({"type": "room_full", "reason": f"Room is full (maximum {max_cap} participants)."}))
                     await websocket.close()
                     return
 
-                latest_row = await get_meeting_row(room_id)
                 expected_secret = (latest_row.get("host_key") if latest_row else None) or meta.get("host_secret")
                 host_email_match = bool(latest_row and latest_row.get("host_email") and latest_row["host_email"] == auth_user["email"])
                 if expected_secret:
@@ -11680,6 +12167,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
 
                 if is_host:
                     meta["host_id"] = client_id
+                    if not meta.get("host_email"):
+                        meta["host_email"] = auth_user["email"]
 
                 if not is_host and meta.get("require_registration"):
                     is_reg = await asyncio.to_thread(_db_is_registered, room_id, auth_user["email"])
@@ -11764,6 +12253,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                     except (TypeError, ValueError):
                         dest_sub = 0
                     await admit_all_waiting_users(room_id, sub_room=dest_sub)
+
+            elif msg_type == "host_end_meeting":
+                if client_id == meta["host_id"]:
+                    await end_meeting_for_all(room_id, f"The host ({user_name}) ended this meeting.")
+                    return
 
             elif msg_type == "set_room_locked":
                 if client_id == meta["host_id"]:
@@ -12264,7 +12758,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, client_id: str,
                 broadcast_room(room_id, build_policy_payload(room_id, left_sub), sub_room=left_sub)
 
         if room_id in rooms and not rooms[room_id] and not waiting_rooms.get(room_id):
+            was_started_instant = bool(meta and meta.get("is_instant") and meta.get("started_recorded"))
             cleanup_room_resources(room_id)
+            if was_started_instant:
+                schedule_instant_expire_on_empty(room_id)
 
 
 if __name__ == "__main__":
